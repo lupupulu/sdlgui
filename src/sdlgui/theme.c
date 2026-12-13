@@ -223,12 +223,18 @@ static char *theme_join_path(const char *dir,const char *name){
     return path;
 }
 
-/* 取路径的目录部分；没有 '/' 时返回 "." */
+/* confc 在 Windows 上返回的路径可能混用两种分隔符。 */
 static char *theme_dirname(const char *path){
     if(path==NULL||path[0]=='\0'){
         return theme_dup_string(".");
     }
     const char *slash=strrchr(path,'/');
+#ifdef _WIN32
+    const char *backslash=strrchr(path,'\\');
+    if(backslash!=NULL&&(slash==NULL||backslash>slash)){
+        slash=backslash;
+    }
+#endif
     if(slash==NULL){
         return theme_dup_string(".");
     }
@@ -533,7 +539,7 @@ static int theme_load_slices(theme_t *th,const char *dir){
             }
             char *path=file[0]=='/'?theme_dup_string(file):theme_join_path(dir,file);
             if(path!=NULL){
-                slice->config.doc=toml_load(path);
+                slice->config.doc=confc_load(path);
                 free(path);
             }
             if(slice->config.doc.root==NULL){
@@ -578,7 +584,7 @@ static theme_slice_t *theme_find_slice(theme_slice_t *slices,size_t count,const 
 }
 
 void theme_set(const char *path,const char *file){
-    char *found=sdlgui_find_file_in_path(path,file);
+    char *found=confc_find_path(path,file);
     if(found==NULL){
         SDL_LogError(SDL_LOG_CATEGORY_APPLICATION,
                      _("theme_set: cannot find %s under %s"),file?file:"(null)",path?path:"(null)");
@@ -588,7 +594,7 @@ void theme_set(const char *path,const char *file){
     /* 校验整套配置后再替换当前主题；失败时只回收新配置。 */
     theme_t tmp={0};
     char *dir=theme_dirname(found);
-    tmp.config.doc=toml_load(found);
+    tmp.config.doc=confc_load(found);
     free(found);
     toml_init_cache(&tmp.config.cache,64,0);
     if(dir==NULL||tmp.config.doc.root==NULL){
