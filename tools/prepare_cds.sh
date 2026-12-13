@@ -10,7 +10,7 @@ fi
 CDS_DIR=$1
 CDS_REPO=$2
 CDS_TAG=$3
-PATCH_FILE="$(cd "$(dirname "$0")" && pwd)/patches/cds-toml-int64.patch"
+PATCH_DIR="$(cd "$(dirname "$0")" && pwd)/patches"
 
 if [ ! -e "$CDS_DIR" ] || { [ -d "$CDS_DIR" ] && [ -z "$(ls -A "$CDS_DIR")" ]; }; then
     mkdir -p "$(dirname "$CDS_DIR")"
@@ -26,9 +26,11 @@ fi
 target=$(git -C "$CDS_DIR" rev-parse --verify "refs/tags/$CDS_TAG^{commit}")
 if [ "$(git -C "$CDS_DIR" rev-parse HEAD)" != "$target" ]; then
     # 旧版已应用的颜色补丁会阻止切换 confc.h，仅撤销本项目添加的补丁。
-    if git -C "$CDS_DIR" apply --reverse --check "$PATCH_FILE" 2>/dev/null; then
-        git -C "$CDS_DIR" apply --reverse "$PATCH_FILE"
-    fi
+    for patch in "$PATCH_DIR/cds-json-yaml-int64.patch" "$PATCH_DIR/cds-toml-int64.patch"; do
+        if git -C "$CDS_DIR" apply --reverse --check "$patch" 2>/dev/null; then
+            git -C "$CDS_DIR" apply --reverse "$patch"
+        fi
+    done
     git -C "$CDS_DIR" checkout --detach "$target"
 fi
 if [ ! -f "$CDS_DIR/cds.c" ]; then
@@ -36,7 +38,9 @@ if [ ! -f "$CDS_DIR/cds.c" ]; then
     exit 1
 fi
 
-# v0.4.1 的 TOML 整数仍使用 long，Windows 下需要 64 位才能容纳 RGBA。
-if ! git -C "$CDS_DIR" apply --reverse --check "$PATCH_FILE" 2>/dev/null; then
-    git -C "$CDS_DIR" apply "$PATCH_FILE"
-fi
+# v0.4.1 的配置整数仍使用 long，Windows 下需要 64 位才能容纳 RGBA。
+for patch in "$PATCH_DIR/cds-toml-int64.patch" "$PATCH_DIR/cds-json-yaml-int64.patch"; do
+    if ! git -C "$CDS_DIR" apply --reverse --check "$patch" 2>/dev/null; then
+        git -C "$CDS_DIR" apply "$patch"
+    fi
+done

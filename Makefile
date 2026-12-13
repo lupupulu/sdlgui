@@ -71,5 +71,8 @@ test: build/theme-test
 	cp assets/default/light.toml build/fixtures/sample/
 	printf '{"color":[305420031],"text":[4294967295]}\n' > build/fixtures/sample/dark.json
 	SDLGUI_THEME_PATH='build/empty:$$SDLGUI_FIXTURE' SDLGUI_FIXTURE=build/fixtures ./build/theme-test
+	sed 's/dark.toml/dark.yaml/' assets/default/config.toml > build/fixtures/sample/config.toml
+	printf 'color: [305420031]\ntext: [4294967295]\n' > build/fixtures/sample/dark.yaml
+	SDLGUI_THEME_PATH='build/empty:$$SDLGUI_FIXTURE' SDLGUI_FIXTURE=build/fixtures ./build/theme-test
 
 -include build/theme-test.d
