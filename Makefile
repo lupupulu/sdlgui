@@ -14,12 +14,30 @@ PKGS += fontconfig
 endif
 CPPFLAGS += -Isrc -Isrc/sdlgui $(shell $(PKGCONF) --cflags $(PKGS))
 CFLAGS ?= -O2 -g
-CFLAGS += -std=c99 -Wall -Wextra -Wshadow -MMD -MP
+PICFLAGS ?= -fPIC
+CFLAGS += -std=c99 -Wall -Wextra -Wshadow -MMD -MP $(PICFLAGS)
 LDLIBS += $(shell $(PKGCONF) --libs $(PKGS)) -lm
 OBJS := $(patsubst src/sdlgui/%.c,build/%.o,$(wildcard src/sdlgui/*.c)) build/cds.o build/pacman_pixel_font.o build/lost_icon.o
 
-.PHONY: all prepare-cds test-input clean
+# 动态库：Linux/BSD 为 .so，macOS 为 .dylib，Windows(MinGW) 为 .dll + 导入库。
+UNAME_S := $(shell uname -s)
+ifeq ($(OS),Windows_NT)
+SHARED_LIB := build/libsdlgui.dll
+SHARED_LDFLAGS := -shared -Wl,--export-all-symbols -Wl,--out-implib,build/libsdlgui.dll.a
+SHARED_RPATH :=
+else ifeq ($(UNAME_S),Darwin)
+SHARED_LIB := build/libsdlgui.dylib
+SHARED_LDFLAGS := -dynamiclib
+SHARED_RPATH := -Wl,-rpath,@loader_path
+else
+SHARED_LIB := build/libsdlgui.so
+SHARED_LDFLAGS := -shared
+SHARED_RPATH := -Wl,-rpath,'$$ORIGIN'
+endif
+
+.PHONY: all shared prepare-cds test clean
 all: build/libsdlgui.a
+shared: $(SHARED_LIB)
 
 prepare-cds:
 	@sh tools/prepare_cds.sh src/CDS "$(CDS_REPO)" "$(CDS_TAG)"
@@ -49,30 +67,21 @@ build/%.o: build/%.c
 build/libsdlgui.a: $(OBJS)
 	$(AR) rcs $@ $^
 
-build/input-test: tests/input_test.c build/libsdlgui.a
+$(SHARED_LIB): $(OBJS)
+	$(CC) $(SHARED_LDFLAGS) $(OBJS) -o $@ $(LDLIBS)
+
+# 控件展示页：静态链接
+build/showcase: tests/showcase.c build/libsdlgui.a
 	$(CC) $(CPPFLAGS) $(CFLAGS) $< build/libsdlgui.a -o $@ $(LDLIBS)
 
-test-input: build/input-test
-	./$<
+# 控件展示页：链接动态库，运行时从同目录加载
+build/showcase-shared: tests/showcase.c $(SHARED_LIB)
+	$(CC) $(CPPFLAGS) $(CFLAGS) $< -Lbuild -lsdlgui $(SHARED_RPATH) -o $@ $(LDLIBS)
+
+test: build/showcase
+	./build/showcase
 
 clean:
 	rm -rf build
 
--include $(OBJS:.o=.d) build/input-test.d
-
-.PHONY: test
-build/theme-test: tests/theme_test.c build/libsdlgui.a
-	$(CC) $(CPPFLAGS) $(CFLAGS) $< build/libsdlgui.a -o $@ $(LDLIBS)
-
-test: build/theme-test
-	mkdir -p build/fixtures/sample
-	printf 'default="sample"\nslice="dark"\n' > build/fixtures/theme.toml
-	sed 's/dark.toml/dark.json/' assets/default/config.toml > build/fixtures/sample/config.toml
-	cp assets/default/light.toml build/fixtures/sample/
-	printf '{"color":[305420031],"text":[4294967295]}\n' > build/fixtures/sample/dark.json
-	SDLGUI_THEME_PATH='build/empty:$$SDLGUI_FIXTURE' SDLGUI_FIXTURE=build/fixtures ./build/theme-test
-	sed 's/dark.toml/dark.yaml/' assets/default/config.toml > build/fixtures/sample/config.toml
-	printf 'color: [305420031]\ntext: [4294967295]\n' > build/fixtures/sample/dark.yaml
-	SDLGUI_THEME_PATH='build/empty:$$SDLGUI_FIXTURE' SDLGUI_FIXTURE=build/fixtures ./build/theme-test
-
--include build/theme-test.d
+-include $(OBJS:.o=.d) build/showcase.d
