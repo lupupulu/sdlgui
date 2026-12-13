@@ -824,6 +824,23 @@ void widget_selector_set_item(widget_selector_t *selector,size_t i,const char *t
     layout_update_sons((sublayout_t *)selector);
 }
 
+void widget_selector_set_index(widget_selector_t *selector,size_t index){
+    if(selector==NULL||index>=selector->item_count){
+        return;
+    }
+    selector->now_button=index;
+    selector->last_left=0;
+    layout_set_animation(&selector->l.l,NULL);
+    if(selector->vertical){
+        selector->to_x=index*selector->item_height;
+        selector->thumb->y=selector->l.l.y+selector->to_x;
+    }else{
+        selector->to_x=index*selector->item_width;
+        selector->thumb->x=selector->l.l.x+selector->to_x;
+    }
+    selector->from_x=selector->to_x;
+}
+
 void widget_selector_set_item_width(widget_selector_t *selector,float width){
     if(selector==NULL||width<=0.0f||selector->item_count==0){
         return;

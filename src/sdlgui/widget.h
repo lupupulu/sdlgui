@@ -180,6 +180,8 @@ widget_selector_t *widget_slider_vertical_create(void *parent,align_pos_t align_
 
 /* 设置/重设第 i 项文字（会重建该项文字纹理）和项目宽度。 */
 void widget_selector_set_item(widget_selector_t *selector,size_t i,const char *text);
+/* 直接选中第 index 项（不做动画，不触发 callback），用于重建页面后恢复状态。 */
+void widget_selector_set_index(widget_selector_t *selector,size_t index);
 void widget_selector_set_item_width(widget_selector_t *selector,float width);
 /* 切换为纵向导航，保留回调、选中项和每项尺寸。 */
 void widget_selector_set_vertical(widget_selector_t *selector,int vertical);

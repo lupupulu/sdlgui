@@ -75,6 +75,17 @@ SDL_Window *sdlgui_get_window(void);
 void sdlgui_set_renderer(SDL_Renderer *r);
 SDL_Renderer *sdlgui_get_renderer(void);
 
+/* 设置窗口最小尺寸（逻辑点）。Android 上窗口由系统全屏管理，此函数不起作用。
+ * 传 0 表示该方向不限制。 */
+void sdlgui_set_min_window_size(int width,int height);
+
+/* Android：按 files 清单（APK assets 里的相对路径，NULL 结尾，通常由
+ * tools/gen_android_assets.py 在构建时生成）把资源解压到应用内部存储的
+ * android-assets/<asset_root> 下，返回这个目录的绝对路径（调用方用 SDL_free
+ * 释放）；其他平台直接返回 NULL。解压后的路径可以给 confc/IMG_Load 等只认
+ * 文件系统的接口用，典型用法是解压后设置 SDLGUI_THEME_PATH。 */
+char *sdlgui_prepare_assets(const char *asset_root,const char *const *files);
+
 void sdlgui_set_mouse_pos(float x,float y);
 float sdlgui_get_mouse_x(void);
 float sdlgui_get_mouse_y(void);
@@ -107,5 +118,9 @@ void sdlgui_disable_live_resize(void);
 /* 逻辑坐标（窗口点）到物理像素的比例：普通屏幕为 1.0，Retina 为 2.0。
  * 布局和绘制都用逻辑坐标，字体在内部按这个比例栅格化，保证高分屏清晰。 */
 float sdlgui_get_scale(void);
+
+/* 逻辑窗口尺寸（布局坐标）：普通平台等于窗口尺寸，Android 等于像素尺寸
+ * 除以屏幕密度。布局根节点用它，而不是直接读 SDL_GetWindowSize。 */
+void sdlgui_get_logical_size(int *width,int *height);
 
 #endif

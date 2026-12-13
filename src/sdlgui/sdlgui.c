@@ -203,19 +203,55 @@ float sdlgui_get_scale(void){
     return ui_scale;
 }
 
+void sdlgui_get_logical_size(int *width,int *height){
+    if(width!=NULL){
+        *width=logical_width;
+    }
+    if(height!=NULL){
+        *height=logical_height;
+    }
+}
+
 /* 让逻辑坐标与窗口点一一对应，物理输出由 SDL 放大到 Retina 像素。
- * ui_scale 供字体栅格化使用，避免高分屏上文字只有一半大小。 */
+ * ui_scale 供字体栅格化使用，避免高分屏上文字只有一半大小。
+ * Android 的窗口坐标是物理像素，显示密度就是 HiDPI 比例，逻辑坐标取
+ * 像素尺寸除以密度，这样同一套布局在手机上按 dp 渲染。 */
 void sdlgui_sync_render_geometry(void){
     if(window==NULL||renderer==NULL){
         return;
     }
 
     int w=0,h=0;
-    int pixel_w=0,pixel_h=0;
     if(!SDL_GetWindowSize(window,&w,&h)||w<=0||h<=0){
         return;
     }
 
+#ifdef SDL_PLATFORM_ANDROID
+    if(!ui_scale_locked){
+        float density=SDL_GetWindowDisplayScale(window);
+        if(density>0.0f){
+            ui_scale=density;
+        }
+    }
+    if(ui_scale<=0.0f){
+        ui_scale=1.0f;
+    }
+    int logical_w=(int)SDL_roundf((float)w/ui_scale);
+    int logical_h=(int)SDL_roundf((float)h/ui_scale);
+    if(logical_w<1||logical_h<1){
+        return;
+    }
+    if(logical_w!=logical_width||logical_h!=logical_height){
+        if(SDL_SetRenderLogicalPresentation(renderer,logical_w,logical_h,SDL_LOGICAL_PRESENTATION_STRETCH)){
+            logical_width=logical_w;
+            logical_height=logical_h;
+        }else{
+            SDL_LogWarn(SDL_LOG_CATEGORY_APPLICATION,
+                        _("SetRenderLogicalPresentation failed: %s"),SDL_GetError());
+        }
+    }
+#else
+    int pixel_w=0,pixel_h=0;
     if(SDL_GetWindowSizeInPixels(window,&pixel_w,&pixel_h)&&pixel_w>0&&pixel_h>0){
         float scale=(float)pixel_w/(float)w;
         /* 字体和文字纹理在启动时按当时的缩放栅格化；之后换显示器只调整
@@ -234,6 +270,7 @@ void sdlgui_sync_render_geometry(void){
                         _("SetRenderLogicalPresentation failed: %s"),SDL_GetError());
         }
     }
+#endif
 }
 
 
@@ -444,6 +481,10 @@ static char *sdlgui_resolve_asset_path(const char *path){
     return result;
 }
 
+#ifdef SDL_PLATFORM_ANDROID
+static bool SDLCALL sdlgui_android_pointer_watch(void *userdata,SDL_Event *event);
+#endif
+
 void sdlgui_init(const char *title,int width,int height,const char *iconpath,const char *theme){
     /* 内建主题只使用 C locale；加载主题后再由 theme_set() 启用 gettext */
     setlocale(LC_ALL,"C");
@@ -465,6 +506,10 @@ void sdlgui_init(const char *title,int width,int height,const char *iconpath,con
 
     /* 先确定 Retina 缩放和逻辑坐标，后面字体按这个比例栅格化 */
     sdlgui_sync_render_geometry();
+
+#ifdef SDL_PLATFORM_ANDROID
+    SDL_AddEventWatch(sdlgui_android_pointer_watch,NULL);
+#endif
 
 #ifdef SDLGUI_FONT_BACKEND_FONTCONFIG
     if(!FcInit()){
@@ -490,6 +535,8 @@ void sdlgui_init(const char *title,int width,int height,const char *iconpath,con
      * 外部主题已经在 theme_set() 里启用完整的 gettext 本地化。 */
     sdlgui_setup_ctype();
 
+#ifndef SDL_PLATFORM_ANDROID
+    /* Android 没有窗口图标的概念，跳过避免 SDL 报不支持 */
     if(iconpath!=NULL){
         /* macOS 上窗口图标无效，但开发时其他平台仍然需要 */
         char *resolved=sdlgui_resolve_asset_path(iconpath);
@@ -504,10 +551,14 @@ void sdlgui_init(const char *title,int width,int height,const char *iconpath,con
             SDL_DestroySurface(icon);
         }
     }
+#endif
 
 
 }
 void sdlgui_quit(void){
+#ifdef SDL_PLATFORM_ANDROID
+    SDL_RemoveEventWatch(sdlgui_android_pointer_watch,NULL);
+#endif
     input_quit();
     layout_quit();
     theme_quit();
@@ -577,7 +628,47 @@ SDL_Renderer *sdlgui_get_renderer(void){
     return renderer;
 }
 
+void sdlgui_set_min_window_size(int width,int height){
+#ifdef SDL_PLATFORM_ANDROID
+    /* Android 的窗口随时由系统全屏管理，没有可拖拽的最小尺寸 */
+    (void)width;
+    (void)height;
+#else
+    if(window==NULL){
+        return;
+    }
+    SDL_SetWindowMinimumSize(window,width>0?width:0,height>0?height:0);
+#endif
+}
 
+
+
+#ifdef SDL_PLATFORM_ANDROID
+/* Android 的鼠标/触摸事件坐标是物理像素，布局和控件使用逻辑 dp。
+ * 在事件入队前统一换算，控件拿到的坐标和桌面平台一致。 */
+static bool SDLCALL sdlgui_android_pointer_watch(void *userdata,SDL_Event *event){
+    (void)userdata;
+    float scale=ui_scale>0.0f?ui_scale:1.0f;
+    switch(event->type){
+    case SDL_EVENT_MOUSE_MOTION:
+        event->motion.x/=scale;
+        event->motion.y/=scale;
+        break;
+    case SDL_EVENT_MOUSE_BUTTON_DOWN:
+    case SDL_EVENT_MOUSE_BUTTON_UP:
+        event->button.x/=scale;
+        event->button.y/=scale;
+        break;
+    case SDL_EVENT_MOUSE_WHEEL:
+        event->wheel.mouse_x/=scale;
+        event->wheel.mouse_y/=scale;
+        break;
+    default:
+        break;
+    }
+    return true;
+}
+#endif
 
 /* ---- 统一事件处理 ---- */
 
@@ -585,6 +676,42 @@ int sdlgui_handle_event(const SDL_Event *event){
     if(event==NULL){
         return 1;
     }
+
+
+#ifdef SDL_PLATFORM_ANDROID
+    /* 单指上下拖动滚动手指下的 list/tab；点击仍由合成的鼠标事件处理。
+     * 手指坐标是窗口归一化坐标，乘逻辑窗口尺寸换算成 dp。 */
+    {
+        static int touch_active=0;
+        static int touch_moved=0;
+        static float touch_start_x=0.0f;
+        static float touch_start_y=0.0f;
+        static float touch_last_y=0.0f;
+
+        if(event->type==SDL_EVENT_FINGER_DOWN&&!touch_active){
+            touch_active=1;
+            touch_moved=0;
+            touch_start_x=event->tfinger.x;
+            touch_start_y=event->tfinger.y;
+            touch_last_y=event->tfinger.y;
+        }else if(event->type==SDL_EVENT_FINGER_MOTION&&touch_active){
+            int logical_w=0,logical_h=0;
+            sdlgui_get_logical_size(&logical_w,&logical_h);
+            if(!touch_moved&&SDL_fabsf((event->tfinger.y-touch_start_y)*(float)logical_h)>10.0f){
+                touch_moved=1;
+            }
+            if(touch_moved){
+                float delta=-(event->tfinger.y-touch_last_y)*(float)logical_h;
+                layout_scroll_at(touch_start_x*(float)logical_w,
+                    touch_start_y*(float)logical_h,delta);
+            }
+            touch_last_y=event->tfinger.y;
+        }else if(event->type==SDL_EVENT_FINGER_UP||event->type==SDL_EVENT_FINGER_CANCELED){
+            touch_active=0;
+            touch_moved=0;
+        }
+    }
+#endif
 
     /* 焦点输入框优先处理文本和编辑键 */
     if(layout_input_event(event)){

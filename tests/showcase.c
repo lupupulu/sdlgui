@@ -4,52 +4,86 @@
  * 覆盖按钮、复选框、开关、选择器、输入框、提示消息、滚动列表与滑块，
  * 同时用于快速检查主题、字体和图标是否加载正常。
  *
+ * 页面按窗口宽度重排：宽窗口左右两栏，窄窗口（手机竖屏）单列，
+ * 内容超出时整页可以上下滚动。
+ *
  * 运行：make test（或先 make build/showcase 再手动启动）
  */
 #include <SDL3/SDL.h>
+#include <SDL3/SDL_main.h>
 #include <SDL3_ttf/SDL_ttf.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include "sdlgui.h"
+
+#ifdef SDL_PLATFORM_ANDROID
+/* 由 build/android_assets.c 生成，清单来自 assets 目录 */
+extern const char *const sdlgui_showcase_assets[];
+#endif
 
 #define WINDOW_W 980.0f
 #define WINDOW_H 720.0f
 
-#define LEFT_X 40.0f
-#define LIST_X 520.0f
-#define LIST_Y 110.0f
-#define LIST_W 420.0f
-#define LIST_H 470.0f
+#define ROW_COUNT 10
+#define SWATCH_COUNT 4
 
+typedef struct {
+    layout_t l;                     /* 整页内容容器，作为 tab 的子布局 */
+    layout_tab_t *tab;
+
+    layout_label_t *title;
+    layout_label_t *subtitle;
+
+    layout_label_t *button_section;
+    widget_button_t *normal_button;
+    widget_button_t *subtitle_button;
+
+    layout_label_t *checkbox_section;
+    widget_checkbox_t *checkbox;
+    layout_label_t *checkbox_label;
+    widget_switch_t *switch_widget;
+    layout_label_t *switch_label;
+
+    layout_label_t *selector_section;
+    widget_selector_t *selector;
+
+    layout_label_t *input_section;
+    layout_rect_t *input_box;
+    layout_input_t *input;
+
+    layout_label_t *message_section;
+    widget_button_t *message_button;
+
+    layout_label_t *swatch_section;
+    layout_rect_t *swatches[SWATCH_COUNT];
+
+    layout_label_t *list_section;
+    layout_rect_t *list_panel;
+    layout_list_t *list;
+    widget_slider_t *slider;
+
+    layout_label_t *footer;
+
+    layout_t *rows[ROW_COUNT];
+    layout_label_t *row_labels[ROW_COUNT];
+
+    int wide;
+}showcase_t;
+
+static showcase_t *showcase;
 static TTF_Font *title_font;
 static TTF_Font *body_font;
 static TTF_Font *subtitle_font;
 
-static layout_list_t *demo_list;
-static widget_slider_t *demo_slider;
-
-static void place(layout_t *layout,float x,float y){
-    layout->x=x;
-    layout->y=y;
+static void set_box(layout_t *l,float x,float y,float width,float height){
+    l->x=x;
+    l->y=y;
+    l->width=width;
+    l->height=height;
 }
 
-static layout_label_t *make_label(float x,float y,float w,float h,
-    align_pos_t text_align,TTF_Font *font,const char *text,unsigned color){
-    layout_label_t *label=layout_label_create(
-        layout_root_get_layout(),
-        w,h,
-        ALIGN_POS_FREE,ALIGN_SIZE_FIXED,
-        text_align,
-        font,text,color
-    );
-    if(label!=NULL){
-        place(&label->l,x,y);
-    }
-    return label;
-}
-
-static layout_label_t *section(float x,float y,const char *text){
-    return make_label(x,y,400.0f,22.0f,ALIGN_POS_LEFT,subtitle_font,text,
-        theme_get_text_color(TEXT_TITLE));
+static void set_label_box(layout_label_t *label,float x,float y,float width,float height){
+    set_box(&label->l,x,y,width,height);
 }
 
 static void on_button(int status,void *data){
@@ -67,6 +101,9 @@ static void on_switch(int on,void *data){
     sdlgui_message_fmt("开关：%s",on?"打开":"关闭");
 }
 
+static int rebuild_requested=0;
+static size_t theme_index=0;
+
 static void on_selector(size_t now,size_t from,void *data){
     static const char *names[]={"浅色","深色","跟随系统"};
     (void)from;
@@ -78,6 +115,9 @@ static void on_selector(size_t now,size_t from,void *data){
     }else{
         theme_select_system();
     }
+    /* 控件的颜色/字体是创建时从主题读取的，切换切片后需要重建整个页面 */
+    theme_index=now<3?now:0;
+    rebuild_requested=1;
     sdlgui_message_fmt("配色切片：%s",names[now<3?now:0]);
 }
 
@@ -90,235 +130,349 @@ static void on_input(const char *text,void *data){
     sdlgui_message_fmt("输入内容：%s",text);
 }
 
-/* 列表里的每一行：交替底色 + 一行文字 */
-static layout_t *make_row(int index){
-    char text[96];
-    layout_rect_t *row;
-    layout_label_t *label;
+/* 页面里所有控件都由这里按当前宽度重新摆放；tab 负责整体滚动和裁剪。 */
+static void showcase_layout(void *p){
+    showcase_t *view=p;
+    layout_t *l=&view->l;
+    float width=view->tab->l.width;
+    float height=view->tab->l.height;
+    if(width<1.0f){
+        width=1.0f;
+    }
+    if(height<1.0f){
+        height=1.0f;
+    }
+    l->width=width;
+    float margin=width>=600.0f?24.0f:16.0f;
+    float gap=12.0f;
+    float inner=width-margin*2.0f;
+    if(inner<120.0f){
+        inner=120.0f;
+    }
 
-    SDL_snprintf(text,sizeof(text),"列表项 %d —— 滚轮或右侧滑块可滚动",index+1);
-    row=layout_rect_create(
-        layout_root_get_layout(),
-        LIST_W-16.0f,52.0f,
-        ALIGN_POS_FREE,ALIGN_SIZE_FIXED,
-        theme_get_color(index%2==0?"color.1":"color.0")
-    );
-    if(row==NULL){
-        return NULL;
+    int wide=inner>=760.0f;
+    view->wide=wide;
+
+    float left_w=wide?SDL_min(440.0f,inner*0.52f):inner;
+
+    float x=margin+l->x;
+    float y=margin+l->y;
+
+    /* 标题 */
+    set_label_box(view->title,x,y,left_w,40.0f);
+    y+=44.0f;
+    set_label_box(view->subtitle,x,y,left_w,24.0f);
+    y+=32.0f;
+
+    /* 按钮 */
+    set_label_box(view->button_section,x,y,left_w,22.0f);
+    y+=24.0f;
+    float normal_w=wide?150.0f:SDL_min(150.0f,(left_w-gap)*0.45f);
+    float subtitle_w=wide?190.0f:SDL_min(190.0f,left_w-gap-normal_w);
+    set_box(&view->normal_button->l,x,y,normal_w,32.0f);
+    set_box(&view->subtitle_button->l,x+normal_w+gap,y,subtitle_w,32.0f);
+    y+=32.0f+14.0f;
+
+    /* 复选框与开关 */
+    set_label_box(view->checkbox_section,x,y,left_w,22.0f);
+    y+=26.0f;
+    set_box(&view->checkbox->l,x,y+2.0f,18.0f,18.0f);
+    set_label_box(view->checkbox_label,x+26.0f,y,SDL_max(80.0f,left_w-26.0f),22.0f);
+    y+=26.0f;
+    float switch_w=view->switch_widget->l.width;
+    set_box(&view->switch_widget->l,x,y+1.0f,switch_w,32.0f);
+    set_label_box(view->switch_label,x+switch_w+12.0f,y,SDL_max(80.0f,left_w-switch_w-12.0f),22.0f);
+    y+=34.0f+12.0f;
+
+    /* 选择器 */
+    set_label_box(view->selector_section,x,y,left_w,22.0f);
+    y+=26.0f;
+    float selector_item=SDL_min(110.0f,(left_w-8.0f)/3.0f);
+    widget_selector_set_item_width(view->selector,selector_item);
+    set_box(&view->selector->l.l,x,y,selector_item*3.0f,34.0f);
+    y+=34.0f+12.0f;
+
+    /* 输入框 */
+    set_label_box(view->input_section,x,y,left_w,22.0f);
+    y+=26.0f;
+    set_box(&view->input_box->l,x,y,left_w,46.0f);
+    set_box(&view->input->l,x,y,left_w,46.0f);
+    y+=46.0f+14.0f;
+
+    /* 提示消息 */
+    set_label_box(view->message_section,x,y,left_w,22.0f);
+    y+=26.0f;
+    set_box(&view->message_button->l,x,y,wide?150.0f:SDL_min(150.0f,left_w),32.0f);
+    y+=32.0f+14.0f;
+
+    /* 主题色板 */
+    set_label_box(view->swatch_section,x,y,left_w,22.0f);
+    y+=26.0f;
+    for(int i=0;i<SWATCH_COUNT;i++){
+        set_box(&view->swatches[i]->l,x+60.0f*i,y,44.0f,44.0f);
     }
-    label=layout_label_create(
-        row,
-        LIST_W-48.0f,24.0f,
-        ALIGN_POS_LEFT,ALIGN_SIZE_FIXED,
-        ALIGN_POS_LEFT,
-        body_font,text,theme_get_text_color(TEXT_CONTEXT)
-    );
-    if(label==NULL){
-        layout_delete(&row->l);
-        return NULL;
+    y+=44.0f+16.0f;
+
+    float column_bottom=y;
+
+    /* 列表与滑块 */
+    float panel_x=x;
+    float panel_y=y;
+    float panel_w=left_w;
+    float panel_h=SDL_max(240.0f,SDL_min(320.0f,height*0.36f));
+    if(wide){
+        panel_x=x+left_w+gap*2.0f;
+        panel_w=inner-left_w-gap*2.0f;
+        panel_y=margin+l->y;
+        set_label_box(view->list_section,panel_x,panel_y,panel_w,22.0f);
+        panel_y+=26.0f;
+        panel_h=SDL_max(320.0f,SDL_min(470.0f,height-margin*2.0f-46.0f));
+    }else{
+        set_label_box(view->list_section,x,y,left_w,22.0f);
+        panel_y=y+26.0f;
     }
-    return &row->l;
+
+    set_box(&view->list_panel->l,panel_x,panel_y,panel_w,panel_h);
+    float slider_w=theme_get_size("slider.width");
+    float row_w=SDL_max(120.0f,panel_w-slider_w-14.0f);
+
+    set_box(&view->list->l,panel_x,panel_y,panel_w-slider_w-8.0f,panel_h);
+    set_box(&view->slider->l,panel_x+panel_w-slider_w-3.0f,panel_y+4.0f,
+        slider_w,SDL_max(0.0f,panel_h-8.0f));
+
+    for(int i=0;i<ROW_COUNT;i++){
+        set_box(view->rows[i],0.0f,0.0f,row_w,52.0f);
+        set_label_box(view->row_labels[i],0.0f,0.0f,SDL_max(60.0f,row_w-32.0f),24.0f);
+    }
+
+    float list_bottom=panel_y+panel_h+16.0f;
+    if(list_bottom>column_bottom){
+        column_bottom=list_bottom;
+    }
+
+    set_label_box(view->footer,x,column_bottom,left_w,22.0f);
+    column_bottom+=22.0f+margin;
+
+    /* 防止整页高度为 0 时 tab 无法计算滚动范围 */
+    l->height=column_bottom>height?column_bottom:height;
+
 }
 
 static int build_page(void){
-    widget_button_t *button;
-    widget_checkbox_t *checkbox;
-    widget_switch_t *toggle;
-    widget_selector_t *selector;
-    layout_input_t *input;
-    layout_rect_t *input_box;
-    layout_rect_t *list_panel;
-    layout_label_t *label;
-    int i;
+    layout_tab_t *tab=layout_tab_create(
+        layout_root_get_layout(),
+        100.0f,
+        100.0f,
+        ALIGN_POS_CENTER,ALIGN_SIZE_FILL,
+        0,
+        (layout_t *)NULL
+    );
+    if(tab==NULL){
+        SDL_LogError(SDL_LOG_CATEGORY_APPLICATION,"tab is NULL");
+        return 0;
+    }
+
+    showcase_t *view=layout_create(
+        sizeof(*view),NULL,0.0f,0.0f,
+        NULL,showcase_layout,NULL,NULL,
+        ALIGN_POS_FREE,ALIGN_SIZE_FIXED
+    );
+    if(view==NULL){
+        SDL_LogError(SDL_LOG_CATEGORY_APPLICATION,"page is NULL");
+        layout_delete(&tab->l);
+        return 0;
+    }
+    view->tab=tab;
+    if(!layout_tab_add(tab,&view->l)){
+        SDL_LogError(SDL_LOG_CATEGORY_APPLICATION,"tab add failed");
+        layout_delete(&view->l);
+        layout_delete(&tab->l);
+        return 0;
+    }
+    showcase=view;
+
+    layout_t *parent=&view->l;
 
     title_font=theme_obtain_font(theme_get_font(TEXT_TITLE),theme_get_text_size(TEXT_TITLE));
     subtitle_font=theme_obtain_font(theme_get_font(TEXT_SUBTITLE),theme_get_text_size(TEXT_SUBTITLE));
     body_font=theme_obtain_font(theme_get_font(TEXT_CONTEXT),theme_get_text_size(TEXT_CONTEXT));
     if(title_font==NULL||subtitle_font==NULL||body_font==NULL){
+        SDL_LogError(SDL_LOG_CATEGORY_APPLICATION,"fonts are NULL");
         return 0;
     }
 
-    make_label(LEFT_X,24.0f,900.0f,40.0f,ALIGN_POS_LEFT,title_font,
-        "SDLGUI 控件展示",theme_get_text_color(TEXT_TITLE));
-    make_label(LEFT_X,70.0f,900.0f,26.0f,ALIGN_POS_LEFT,subtitle_font,
-        "按钮 / 复选框 / 开关 / 选择器 / 输入框 / 列表 / 滑块 / 提示消息",
+    view->title=layout_label_create(parent,100.0f,40.0f,ALIGN_POS_FREE,ALIGN_SIZE_FIXED,
+        ALIGN_POS_LEFT,title_font,"SDLGUI 控件展示",theme_get_text_color(TEXT_TITLE));
+    view->subtitle=layout_label_create(parent,100.0f,24.0f,ALIGN_POS_FREE,ALIGN_SIZE_FIXED,
+        ALIGN_POS_LEFT,subtitle_font,"按钮 / 开关 / 选择器 / 输入框 / 列表 / 滑块",
         theme_get_text_color(TEXT_SUBTITLE));
 
-    /* 按钮 */
-    section(LEFT_X,110.0f,"按钮");
-    button=widget_button_create(
-        layout_root_get_layout(),150.0f,
-        ALIGN_POS_FREE,ALIGN_SIZE_FIXED,
-        "普通按钮",on_button,"按钮被点击"
-    );
-    if(button==NULL){
-        return 0;
-    }
-    place(&button->l,LEFT_X,136.0f);
+    view->button_section=layout_label_create(parent,100.0f,22.0f,ALIGN_POS_FREE,ALIGN_SIZE_FIXED,
+        ALIGN_POS_LEFT,subtitle_font,"按钮",theme_get_text_color(TEXT_TITLE));
+    view->normal_button=widget_button_create(parent,150.0f,ALIGN_POS_FREE,ALIGN_SIZE_FIXED,
+        "普通按钮",on_button,"按钮被点击");
+    view->subtitle_button=widget_button_create_subtitle(parent,190.0f,ALIGN_POS_FREE,ALIGN_SIZE_FIXED,
+        "副标题按钮",on_button,"副标题按钮被点击");
 
-    button=widget_button_create_subtitle(
-        layout_root_get_layout(),190.0f,
-        ALIGN_POS_FREE,ALIGN_SIZE_FIXED,
-        "副标题按钮",on_button,"副标题按钮被点击"
-    );
-    if(button==NULL){
-        return 0;
-    }
-    place(&button->l,LEFT_X+166.0f,136.0f);
+    view->checkbox_section=layout_label_create(parent,100.0f,22.0f,ALIGN_POS_FREE,ALIGN_SIZE_FIXED,
+        ALIGN_POS_LEFT,subtitle_font,"复选框与开关",theme_get_text_color(TEXT_TITLE));
+    view->checkbox=widget_checkbox_create(parent,ALIGN_POS_FREE,ALIGN_SIZE_FIXED,
+        on_checkbox,NULL);
+    view->checkbox_label=layout_label_create(parent,100.0f,22.0f,ALIGN_POS_FREE,ALIGN_SIZE_FIXED,
+        ALIGN_POS_LEFT,body_font,"启用选项",theme_get_text_color(TEXT_CONTEXT));
+    view->switch_widget=widget_switch_create(parent,ALIGN_POS_FREE,ALIGN_SIZE_FIXED,
+        on_switch,NULL);
+    view->switch_label=layout_label_create(parent,100.0f,22.0f,ALIGN_POS_FREE,ALIGN_SIZE_FIXED,
+        ALIGN_POS_LEFT,body_font,"开关",theme_get_text_color(TEXT_CONTEXT));
 
-    /* 复选框 / 开关 */
-    section(LEFT_X,198.0f,"复选框与开关");
-    checkbox=widget_checkbox_create(
-        layout_root_get_layout(),
-        ALIGN_POS_FREE,ALIGN_SIZE_FIXED,
-        on_checkbox,NULL
-    );
-    if(checkbox==NULL){
-        return 0;
+    view->selector_section=layout_label_create(parent,100.0f,22.0f,ALIGN_POS_FREE,ALIGN_SIZE_FIXED,
+        ALIGN_POS_LEFT,subtitle_font,"选择器（切换主题切片）",theme_get_text_color(TEXT_TITLE));
+    view->selector=widget_selector_create(parent,ALIGN_POS_FREE,ALIGN_SIZE_FIXED,110.0f,
+        on_selector,NULL,"浅色","深色","跟随系统",NULL);
+    if(view->selector!=NULL){
+        widget_selector_set_index(view->selector,theme_index);
+        /* 重建页面时手指/鼠标可能还按着，避免新控件把它当成一次新的点击 */
+        view->selector->last_left=sdlgui_get_mouse_left()!=0?1u:0u;
     }
-    place(&checkbox->l,LEFT_X,224.0f);
-    make_label(LEFT_X+26.0f,222.0f,200.0f,22.0f,ALIGN_POS_LEFT,body_font,
-        "启用选项",theme_get_text_color(TEXT_CONTEXT));
 
-    toggle=widget_switch_create(
-        layout_root_get_layout(),
-        ALIGN_POS_FREE,ALIGN_SIZE_FIXED,
-        on_switch,NULL
-    );
-    if(toggle==NULL){
-        return 0;
-    }
-    place(&toggle->l,LEFT_X+220.0f,216.0f);
-    make_label(LEFT_X+220.0f+64.0f,222.0f,160.0f,22.0f,ALIGN_POS_LEFT,body_font,
-        "开关",theme_get_text_color(TEXT_CONTEXT));
+    view->input_section=layout_label_create(parent,100.0f,22.0f,ALIGN_POS_FREE,ALIGN_SIZE_FIXED,
+        ALIGN_POS_LEFT,subtitle_font,"输入框",theme_get_text_color(TEXT_TITLE));
+    view->input_box=layout_rect_create(parent,100.0f,46.0f,ALIGN_POS_FREE,ALIGN_SIZE_FIXED,
+        theme_get_color("button.normal"));
+    view->input=layout_input_create(parent,100.0f,46.0f,ALIGN_POS_FREE,ALIGN_SIZE_FIXED,
+        "在这里输入文字，回车提交",body_font,theme_get_text_color(TEXT_CONTEXT),96,
+        on_input,NULL);
 
-    /* 选择器 */
-    section(LEFT_X,282.0f,"选择器（切换主题切片）");
-    selector=widget_selector_create(
-        layout_root_get_layout(),
-        ALIGN_POS_FREE,ALIGN_SIZE_FIXED,
-        110.0f,
-        on_selector,NULL,
-        "浅色","深色","跟随系统",NULL
-    );
-    if(selector==NULL){
-        return 0;
-    }
-    place(&selector->l.l,LEFT_X,308.0f);
+    view->message_section=layout_label_create(parent,100.0f,22.0f,ALIGN_POS_FREE,ALIGN_SIZE_FIXED,
+        ALIGN_POS_LEFT,subtitle_font,"提示消息",theme_get_text_color(TEXT_TITLE));
+    view->message_button=widget_button_create(parent,150.0f,ALIGN_POS_FREE,ALIGN_SIZE_FIXED,
+        "显示提示",on_button,"这是一条 SDLGUI 提示消息");
 
-    /* 输入框 */
-    section(LEFT_X,368.0f,"输入框");
-    input_box=layout_rect_create(
-        layout_root_get_layout(),
-        420.0f,46.0f,
-        ALIGN_POS_FREE,ALIGN_SIZE_FIXED,
-        theme_get_color("button.normal")
-    );
-    if(input_box==NULL){
-        return 0;
-    }
-    place(&input_box->l,LEFT_X,394.0f);
-
-    input=layout_input_create(
-        layout_root_get_layout(),
-        420.0f,46.0f,
-        ALIGN_POS_FREE,ALIGN_SIZE_FIXED,
-        "在这里输入文字，回车提交",
-        body_font,
-        theme_get_text_color(TEXT_CONTEXT),
-        96,
-        on_input,NULL
-    );
-    if(input==NULL){
-        return 0;
-    }
-    place(&input->l,LEFT_X,394.0f);
-
-    /* 提示消息 */
-    section(LEFT_X,462.0f,"提示消息");
-    button=widget_button_create(
-        layout_root_get_layout(),150.0f,
-        ALIGN_POS_FREE,ALIGN_SIZE_FIXED,
-        "显示提示",on_button,"这是一条 SDLGUI 提示消息"
-    );
-    if(button==NULL){
-        return 0;
-    }
-    place(&button->l,LEFT_X,488.0f);
-
-    /* 主题色板 */
-    section(LEFT_X,548.0f,"主题色板");
-    for(i=0;i<4;i++){
+    view->swatch_section=layout_label_create(parent,100.0f,22.0f,ALIGN_POS_FREE,ALIGN_SIZE_FIXED,
+        ALIGN_POS_LEFT,subtitle_font,"主题色板",theme_get_text_color(TEXT_TITLE));
+    for(int i=0;i<SWATCH_COUNT;i++){
         char key[16];
-        layout_rect_t *swatch;
         SDL_snprintf(key,sizeof(key),"color.%d",i);
-        swatch=layout_rect_create(
-            layout_root_get_layout(),
-            44.0f,44.0f,
-            ALIGN_POS_FREE,ALIGN_SIZE_FIXED,
-            theme_get_color(key)
-        );
-        if(swatch==NULL){
+        view->swatches[i]=layout_rect_create(parent,44.0f,44.0f,ALIGN_POS_FREE,ALIGN_SIZE_FIXED,
+            theme_get_color(key));
+    }
+
+    view->list_section=layout_label_create(parent,100.0f,22.0f,ALIGN_POS_FREE,ALIGN_SIZE_FIXED,
+        ALIGN_POS_LEFT,subtitle_font,"列表与滑块",theme_get_text_color(TEXT_TITLE));
+    view->list_panel=layout_rect_create(parent,100.0f,240.0f,ALIGN_POS_FREE,ALIGN_SIZE_FIXED,
+        theme_get_color("color.1"));
+    if(view->list_panel==NULL){
+        SDL_LogError(SDL_LOG_CATEGORY_APPLICATION,"list_panel is NULL");
+        return 0;
+    }
+    view->list=layout_list_create(view->list_panel,100.0f,240.0f,
+        ALIGN_POS_FREE,ALIGN_SIZE_FIXED,0,NULL);
+    if(view->list==NULL){
+        SDL_LogError(SDL_LOG_CATEGORY_APPLICATION,"list is NULL");
+        return 0;
+    }
+    for(int i=0;i<ROW_COUNT;i++){
+        char text[96];
+        layout_rect_t *row;
+        layout_label_t *label;
+
+        SDL_snprintf(text,sizeof(text),"列表项 %d —— 滚轮或滑块可滚动",i+1);
+        row=layout_rect_create(NULL,100.0f,52.0f,ALIGN_POS_FREE,ALIGN_SIZE_FIXED,
+            theme_get_color(i%2==0?"color.1":"color.0"));
+        if(row==NULL){
+            SDL_LogError(SDL_LOG_CATEGORY_APPLICATION,"row is NULL");
             return 0;
         }
-        place(&swatch->l,LEFT_X+60.0f*i,574.0f);
-    }
-
-    /* 列表 + 滑块 */
-    section(LIST_X,84.0f,"列表与滑块");
-    list_panel=layout_rect_create(
-        layout_root_get_layout(),
-        LIST_W,LIST_H,
-        ALIGN_POS_FREE,ALIGN_SIZE_FIXED,
-        theme_get_color("color.1")
-    );
-    if(list_panel==NULL){
-        return 0;
-    }
-    place(&list_panel->l,LIST_X,LIST_Y);
-
-    demo_list=layout_list_create(
-        list_panel,
-        LIST_W-14.0f,LIST_H,
-        ALIGN_POS_LEFT,ALIGN_SIZE_FIXED,
-        0,
-        NULL
-    );
-    if(demo_list==NULL){
-        return 0;
-    }
-    for(i=0;i<10;i++){
-        layout_t *row=make_row(i);
-        if(row==NULL||!layout_list_add(demo_list,row)){
+        label=layout_label_create(row,100.0f,24.0f,ALIGN_POS_LEFT,ALIGN_SIZE_FIXED,
+            ALIGN_POS_LEFT,body_font,text,theme_get_text_color(TEXT_CONTEXT));
+        if(label==NULL){
+            SDL_LogError(SDL_LOG_CATEGORY_APPLICATION,"row label is NULL");
+            return 0;
+        }
+        view->rows[i]=&row->l;
+        view->row_labels[i]=label;
+        if(!layout_list_add(view->list,&row->l)){
+            SDL_LogError(SDL_LOG_CATEGORY_APPLICATION,"list add failed");
             return 0;
         }
     }
-
-    demo_slider=widget_slider_create(
-        list_panel,
-        ALIGN_POS_RIGHT,ALIGN_SIZE_FILL_HEIGHT,
+    view->slider=widget_slider_create(view->list_panel,
         ALIGN_POS_FREE,ALIGN_SIZE_FIXED,
-        layout_list_get_content_height(demo_list),
-        0,
-        on_slider,demo_list
-    );
-    if(demo_slider==NULL){
+        ALIGN_POS_FREE,ALIGN_SIZE_FIXED,
+        layout_list_get_content_height(view->list),0,
+        on_slider,view->list);
+    if(view->slider==NULL){
+        SDL_LogError(SDL_LOG_CATEGORY_APPLICATION,"slider is NULL");
         return 0;
     }
 
-    label=make_label(LEFT_X,660.0f,900.0f,24.0f,ALIGN_POS_LEFT,subtitle_font,
-        "Esc 退出；右侧列表可以用滚轮或滑块滚动。",
+    view->footer=layout_label_create(parent,100.0f,22.0f,ALIGN_POS_FREE,ALIGN_SIZE_FIXED,
+        ALIGN_POS_LEFT,subtitle_font,"Esc 退出；列表可以滚动（手机上是整页滚动）。",
         theme_get_text_color(TEXT_SUBTITLE));
-    return label!=NULL;
+
+#define SHOWCASE_FAILED(field) do{ if((field)==NULL){ SDL_LogError(SDL_LOG_CATEGORY_APPLICATION,#field " is NULL"); return 0; } }while(0)
+    SHOWCASE_FAILED(view->title);
+    SHOWCASE_FAILED(view->subtitle);
+    SHOWCASE_FAILED(view->button_section);
+    SHOWCASE_FAILED(view->normal_button);
+    SHOWCASE_FAILED(view->subtitle_button);
+    SHOWCASE_FAILED(view->checkbox_section);
+    SHOWCASE_FAILED(view->checkbox);
+    SHOWCASE_FAILED(view->checkbox_label);
+    SHOWCASE_FAILED(view->switch_widget);
+    SHOWCASE_FAILED(view->switch_label);
+    SHOWCASE_FAILED(view->selector_section);
+    SHOWCASE_FAILED(view->selector);
+    SHOWCASE_FAILED(view->input_section);
+    SHOWCASE_FAILED(view->input_box);
+    SHOWCASE_FAILED(view->input);
+    SHOWCASE_FAILED(view->message_section);
+    SHOWCASE_FAILED(view->message_button);
+    SHOWCASE_FAILED(view->swatch_section);
+    SHOWCASE_FAILED(view->swatches[SWATCH_COUNT-1]);
+    SHOWCASE_FAILED(view->list_section);
+    SHOWCASE_FAILED(view->slider);
+    SHOWCASE_FAILED(view->footer);
+    return 1;
 }
 
-int main(void){
+/* 主题切片切换后控件颜色不会自动更新，重建整页让新配色生效。 */
+static int rebuild_page_ui(void){
+    if(showcase==NULL||showcase->tab==NULL){
+        return 0;
+    }
+    layout_delete(&showcase->tab->l);
+    showcase=NULL;
+    if(!build_page()){
+        return 0;
+    }
+    layout_root_update();
+    return 1;
+}
+
+int main(int argc,char *argv[]){
     int running=1;
+    (void)argc;
+    (void)argv;
+
+#ifdef SDL_PLATFORM_ANDROID
+    /* APK 里的 assets 只有 SDL IO 能读，先解压到内部存储再交给主题加载 */
+    SDL_Init(SDL_INIT_VIDEO);
+    char *asset_dir=sdlgui_prepare_assets("assets",sdlgui_showcase_assets);
+    if(asset_dir!=NULL){
+        setenv("SDLGUI_THEME_PATH",asset_dir,1);
+        SDL_free(asset_dir);
+    }
+#endif
 
     sdlgui_init("SDLGUI 控件展示",(int)WINDOW_W,(int)WINDOW_H,NULL,NULL);
     if(sdlgui_get_window()==NULL){
         return 1;
     }
+    sdlgui_set_min_window_size(360,480);
+#ifdef SDL_PLATFORM_ANDROID
+    SDL_SetWindowFullscreen(sdlgui_get_window(),true);
+#endif
     layout_root_update();
 
     if(!build_page()){
@@ -336,9 +490,17 @@ int main(void){
             }
         }
 
-        if(demo_slider!=NULL&&demo_list!=NULL){
-            demo_slider->all_height=layout_list_get_content_height(demo_list);
-            widget_slider_set(demo_slider,layout_list_get_slide(demo_list));
+        if(rebuild_requested){
+            rebuild_requested=0;
+            if(!rebuild_page_ui()){
+                SDL_LogError(SDL_LOG_CATEGORY_APPLICATION,"showcase: failed to rebuild page");
+                running=0;
+            }
+        }
+
+        if(showcase!=NULL&&showcase->slider!=NULL&&showcase->list!=NULL){
+            showcase->slider->all_height=layout_list_get_content_height(showcase->list);
+            widget_slider_set(showcase->slider,layout_list_get_slide(showcase->list));
         }
 
         sdlgui_render_frame();

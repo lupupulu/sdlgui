@@ -66,9 +66,12 @@ void layout_root_update(void){
     sdlgui_sync_render_geometry();
 
     int w=0,h=0;
-    if(!SDL_GetWindowSize(sdlgui_get_window(),&w,&h)){
-        SDL_LogError(SDL_LOG_CATEGORY_APPLICATION,_("Get size of window failed: %s"),SDL_GetError());
-        return;
+    sdlgui_get_logical_size(&w,&h);
+    if(w<=0||h<=0){
+        if(!SDL_GetWindowSize(sdlgui_get_window(),&w,&h)){
+            SDL_LogError(SDL_LOG_CATEGORY_APPLICATION,_("Get size of window failed: %s"),SDL_GetError());
+            return;
+        }
     }
     if(w<=0||h<=0){
         return;   /* 最小化时保留上一次的布局尺寸 */
@@ -421,6 +424,69 @@ static void layout_mouse_dispatch(layout_t *son,int within_clip){
     }else if(!button_down){
         son->mouse_tracking=0;
     }
+}
+
+/* (x,y) 下最内层的可滚动 list/tab；tab 的内容在 to_draw 里，单独递归。 */
+static layout_t *layout_scroll_find(layout_t *l,float x,float y){
+    if(l==NULL||!layout_traversable(l)||!l->enable){
+        return NULL;
+    }
+    int inside=x>=l->x&&x<=l->x+l->width&&y>=l->y&&y<=l->y+l->height;
+    if(!inside){
+        return NULL;
+    }
+
+    if(l->update==layout_tab_update){
+        layout_tab_t *tab=(layout_tab_t *)l;
+        layout_t *content=&tab->to_draw;
+        for(size_t i=content->son_size;i>0;i--){
+            layout_t *son=content->sons[i-1];
+            if(son==NULL||son->delete_pending||!son->enable){
+                continue;
+            }
+            layout_t *found=layout_scroll_find(son,x,y);
+            if(found!=NULL){
+                return found;
+            }
+        }
+    }else if(l->update!=layout_list_update){
+        for(size_t i=l->son_size;i>0;i--){
+            layout_t *son=l->sons[i-1];
+            if(son==NULL||son->delete_pending||!son->enable){
+                continue;
+            }
+            layout_t *found=layout_scroll_find(son,x,y);
+            if(found!=NULL){
+                return found;
+            }
+        }
+    }
+
+    if(l->update==layout_list_update&&((layout_list_t *)l)->can_be_slided){
+        return l;
+    }
+    if(l->update==layout_tab_update&&((layout_tab_t *)l)->can_be_slided){
+        return l;
+    }
+    return NULL;
+}
+
+int layout_scroll_at(float x,float y,float delta){
+    layout_t *target=layout_scroll_find(&root,x,y);
+    if(target==NULL||delta==0.0f){
+        return 0;
+    }
+    if(target->update==layout_list_update){
+        layout_list_t *list=(layout_list_t *)target;
+        layout_list_set_slide(list,layout_list_get_slide(list)+delta);
+        return 1;
+    }
+    if(target->update==layout_tab_update){
+        layout_tab_t *tab=(layout_tab_t *)target;
+        layout_tab_set_slide(tab,tab->now+delta);
+        return 1;
+    }
+    return 0;
 }
 
 void layout_mouse(void *p){

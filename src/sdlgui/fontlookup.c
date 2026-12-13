@@ -25,43 +25,11 @@
 #include <stdlib.h>
 #include <string.h>
 
-#ifdef SDLGUI_FONT_BACKEND_WINDOWS
-#include <SDL3/SDL.h>
-#include <unistd.h>
-
-char *sdlgui_font_lookup(const char *name,int *index){
-    if(index!=NULL){
-        *index=0;
-    }
-    const char *file="segoeui.ttf";
-    if(name!=NULL&&strcmp(name,"monospace")==0){
-        file="consola.ttf";
-    }else if(name!=NULL&&strcmp(name,"serif")==0){
-        file="times.ttf";
-    }
-    const char *dir=getenv("WINDIR");
-    char path[1024];
-    snprintf(path,sizeof(path),"%s/Fonts/%s",dir!=NULL?dir:"C:/Windows",file);
-    if(access(path,R_OK)!=0){
-        /* Wine 的默认前缀可能没有 Windows 系统字体。 */
-        const char *base=SDL_GetBasePath();
-        if(base==NULL){
-            return NULL;
-        }
-        snprintf(path,sizeof(path),"%sassets/NotoSans-Regular.ttf",base);
-    }
-    return access(path,R_OK)==0?strdup(path):NULL;
-}
-#elif defined(SDLGUI_FONT_BACKEND_CORETEXT)
-
-#include <CoreFoundation/CoreFoundation.h>
-#include <CoreText/CoreText.h>
-#include <stdint.h>
-#include <strings.h>
-
 /* ---- 读取 OpenType/TrueType 的 name 表，按 PostScript 名找 face 序号 ----
- * CoreText 只告诉我们字体文件，不告诉我们 .ttc 里的第几个 face；
- * SDL3_ttf 打开 .ttc 时需要 face 序号，所以这里自己读 name 表。 */
+ * 系统字体只是一个 .ttc 文件时，需要告诉 SDL3_ttf 打开第几个 face，
+ * 所以这里自己读 name 表。CoreText 和 Android 后端共用。 */
+#if defined(SDLGUI_FONT_BACKEND_CORETEXT)||defined(SDLGUI_FONT_BACKEND_ANDROID)
+#include <stdint.h>
 
 static uint16_t font_read_be16(const unsigned char *p){
     return (uint16_t)(((uint16_t)p[0]<<8)|p[1]);
@@ -173,6 +141,7 @@ static int font_sfnt_ps_name(FILE *fp,long base,char *out,size_t out_size){
     return font_copy_name(raw,best_length,best_rank==2,out,out_size);
 }
 
+#if defined(SDLGUI_FONT_BACKEND_CORETEXT)
 /* 不是字体集合时返回 0；找不到匹配的 PostScript 名时也返回 0 */
 static int font_face_index(const char *path,const char *ps_name){
     if(path==NULL||ps_name==NULL||ps_name[0]=='\0'){
@@ -207,6 +176,42 @@ static int font_face_index(const char *path,const char *ps_name){
     fclose(fp);
     return index;
 }
+#endif
+#endif
+
+#ifdef SDLGUI_FONT_BACKEND_WINDOWS
+#include <SDL3/SDL.h>
+#include <unistd.h>
+
+char *sdlgui_font_lookup(const char *name,int *index){
+    if(index!=NULL){
+        *index=0;
+    }
+    const char *file="segoeui.ttf";
+    if(name!=NULL&&strcmp(name,"monospace")==0){
+        file="consola.ttf";
+    }else if(name!=NULL&&strcmp(name,"serif")==0){
+        file="times.ttf";
+    }
+    const char *dir=getenv("WINDIR");
+    char path[1024];
+    snprintf(path,sizeof(path),"%s/Fonts/%s",dir!=NULL?dir:"C:/Windows",file);
+    if(access(path,R_OK)!=0){
+        /* Wine 的默认前缀可能没有 Windows 系统字体。 */
+        const char *base=SDL_GetBasePath();
+        if(base==NULL){
+            return NULL;
+        }
+        snprintf(path,sizeof(path),"%sassets/NotoSans-Regular.ttf",base);
+    }
+    return access(path,R_OK)==0?strdup(path):NULL;
+}
+#elif defined(SDLGUI_FONT_BACKEND_CORETEXT)
+
+#include <CoreFoundation/CoreFoundation.h>
+#include <CoreText/CoreText.h>
+#include <stdint.h>
+#include <strings.h>
 
 /* ---- CoreText 解析 ---- */
 
@@ -474,6 +479,108 @@ char *sdlgui_font_lookup(const char *name,int *index){
 
     free(spec);
     return path;
+}
+
+#elif defined(SDLGUI_FONT_BACKEND_ANDROID)
+
+#include <unistd.h>
+
+/* Android 没有 fontconfig，系统字体固定放在 /system/fonts。
+ * 主题配置里的通用族名映射到系统自带字体；CJK 的 .ttc 再按 PostScript
+ * 名挑简体中文 face，避免中文显示成日文字形。 */
+static const char *const android_sans_fonts[]={
+    "NotoSansCJK-Regular.ttc",
+    "NotoSansCJKsc-Regular.otf",
+    "NotoSansSC-Regular.otf",
+    "Roboto-Regular.ttf",
+    "NotoSans-Regular.ttf",
+    "DroidSans.ttf",
+    NULL
+};
+static const char *const android_serif_fonts[]={
+    "NotoSerifCJK-Regular.ttc",
+    "NotoSerifCJKsc-Regular.otf",
+    "NotoSerifSC-Regular.otf",
+    "NotoSerif-Regular.ttf",
+    "DroidSerif-Regular.ttf",
+    NULL
+};
+static const char *const android_mono_fonts[]={
+    "DroidSansMono.ttf",
+    "NotoSansMono-Regular.ttf",
+    "CutiveMono.ttf",
+    "RobotoMono-Regular.ttf",
+    NULL
+};
+
+/* 在 .ttc 里按 PostScript 名子串找 face；找到返回序号，否则 -1 */
+static int android_face_contains(const char *path,const char *needle){
+    FILE *fp=fopen(path,"rb");
+    if(fp==NULL){
+        return -1;
+    }
+    int index=-1;
+    unsigned char header[12];
+    if(font_read_at(fp,0,header,sizeof(header))&&memcmp(header,"ttcf",4)==0){
+        uint32_t count=font_read_be32(header+8);
+        if(count>256){
+            count=256;
+        }
+        for(uint32_t i=0;i<count;i++){
+            unsigned char offset[4];
+            if(!font_read_at(fp,12+(long)i*4,offset,sizeof(offset))){
+                break;
+            }
+            char name[256];
+            if(font_sfnt_ps_name(fp,(long)font_read_be32(offset),name,sizeof(name))&&
+                strstr(name,needle)!=NULL){
+                index=(int)i;
+                break;
+            }
+        }
+    }
+    fclose(fp);
+    return index;
+}
+
+char *sdlgui_font_lookup(const char *name,int *index){
+    if(index!=NULL){
+        *index=0;
+    }
+    char family[128]="sans-serif";
+    if(name!=NULL&&name[0]!='\0'){
+        size_t n=strcspn(name,":");
+        if(n>=sizeof(family)){
+            n=sizeof(family)-1;
+        }
+        memcpy(family,name,n);
+        family[n]='\0';
+    }
+
+    /* 先判断 sans：fontconfig 的 "sans-serif" 里也含有 "serif" */
+    const char *const *fonts=android_sans_fonts;
+    if(strstr(family,"mono")!=NULL){
+        fonts=android_mono_fonts;
+    }else if(strstr(family,"sans")==NULL&&strstr(family,"serif")!=NULL){
+        fonts=android_serif_fonts;
+    }
+
+    for(size_t i=0;fonts[i]!=NULL;i++){
+        char path[256];
+        int length=snprintf(path,sizeof(path),"/system/fonts/%s",fonts[i]);
+        if(length<=0||(size_t)length>=sizeof(path)||access(path,R_OK)!=0){
+            continue;
+        }
+        if(index!=NULL&&strstr(fonts[i],"CJK")!=NULL&&strstr(fonts[i],".ttc")!=NULL){
+            int face=android_face_contains(path,"CJKSC");
+            if(face<0){
+                face=0;
+            }
+            *index=face;
+        }
+        return strdup(path);
+    }
+    return NULL;
 }
 
 #else

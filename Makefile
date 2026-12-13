@@ -35,7 +35,7 @@ SHARED_LDFLAGS := -shared
 SHARED_RPATH := -Wl,-rpath,'$$ORIGIN'
 endif
 
-.PHONY: all shared prepare-cds test clean
+.PHONY: all shared prepare-cds test clean android
 all: build/libsdlgui.a
 shared: $(SHARED_LIB)
 
@@ -73,6 +73,10 @@ $(SHARED_LIB): $(OBJS)
 # 控件展示页：静态链接
 build/showcase: tests/showcase.c build/libsdlgui.a
 	$(CC) $(CPPFLAGS) $(CFLAGS) $< build/libsdlgui.a -o $@ $(LDLIBS)
+
+# Android APK：手工交叉编译 + aapt2/d8/apksigner 打包（不需要 Gradle）
+android:
+	@sh tools/android/build_showcase.sh $(if $(ABI),$(ABI),x86_64)
 
 # 控件展示页：链接动态库，运行时从同目录加载
 build/showcase-shared: tests/showcase.c $(SHARED_LIB)
