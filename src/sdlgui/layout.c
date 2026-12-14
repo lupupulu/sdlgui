@@ -50,7 +50,23 @@ static int layout_mouse_traversable(const layout_t *l){
 static void draft_text_init(draft_text_t *d,align_pos_t align_pos,align_size_t align_size,
     TTF_Font *font,char *context,float wl,float hl,unsigned color);
 
-static layout_t root={.son_resizable=1,.enable=1,.active=1,.update=layout_update};
+static int layout_tab_event(void *p,layout_event_t ev,...);
+static int layout_list_event(void *p,layout_event_t ev,...);
+
+int layout_dispatch(void *p,layout_event_t ev){
+    sublayout_t *sl=p;
+    return sl&&sl->event?sl->event(p,ev):LAYOUT_EVENT_UNHANDLED;
+}
+
+static int layout_default_event(void *p,layout_event_t ev,...){
+    if(ev!=LAYOUT_EV_UPDATE){
+        return LAYOUT_EVENT_UNHANDLED;
+    }
+    layout_update(p);
+    return 0;
+}
+
+static layout_t root={.son_resizable=1,.enable=1,.active=1,.event=layout_default_event};
 
 void layout_root_resize(int w,int h){
     root.width=w;
@@ -81,7 +97,7 @@ void layout_root_update(void){
 
     layout_mouse(&root);
     sdlgui_consume_wheel();   /* 滚轮增量只在本帧的鼠标遍历中生效 */
-    layout_update(&root);
+    layout_dispatch(&root,LAYOUT_EV_UPDATE);
     layout_update_sons((sublayout_t *)&root);
     widget_messages_update();
 }
@@ -165,8 +181,8 @@ static void layout_sublayout_draw(sublayout_t *sl){
     SDL_Rect old;
     int had_clip=0;
     int visible=layout_clip_begin(l->x,l->y,l->width,l->height,&old,&had_clip);
-    if(visible&&l->enable&&sl->draw){
-        sl->draw(sl);
+    if(visible&&l->enable){
+        layout_dispatch(sl,LAYOUT_EV_DRAW);
     }
 
     /* 延后绘制的子布局仍排在同级最后，保持原有覆盖顺序。 */
@@ -212,7 +228,7 @@ void layout_rect_draw(void *p){
     SDL_RenderFillRect(renderer,&box);
 }
 
-void *layout_create(size_t siz,layout_t *parent,float w,float h,layout_draw_func draw,layout_update_func update,layout_clear_func clear,layout_mouse_func mouse,align_pos_t align_pos,align_size_t align_size){
+void *layout_create(size_t siz,layout_t *parent,float w,float h,layout_event_func event,align_pos_t align_pos,align_size_t align_size){
     if(siz<sizeof(layout_t)){
         return NULL;
     }
@@ -247,10 +263,7 @@ void *layout_create(size_t siz,layout_t *parent,float w,float h,layout_draw_func
     new->parent=(sublayout_t*)parent;   /* layout_t 与 sublayout_t 前缀相同，可互转 */
     new->width=w;
     new->height=h;
-    new->draw=draw;
-    new->update=update;
-    new->clear=clear;
-    new->mouse=mouse;
+    new->event=event?event:layout_default_event;
 
     return new;
 }
@@ -320,6 +333,7 @@ int layout_attach(layout_t *child,layout_t *parent){
     layout_detach(child);
     parent->sons[parent->son_size++]=child;
     child->parent=(sublayout_t *)parent;
+    layout_dispatch(child,LAYOUT_EV_PARENT_UPDATE);
     return 1;
 }
 
@@ -334,9 +348,7 @@ void layout_delete(layout_t *l){
         free(l->sons);
         l->sons=NULL;
     }
-    if(l->clear){
-        l->clear(l);
-    }
+    layout_dispatch(l,LAYOUT_EV_CLEAR);
     if(l->need_free){
         free(l);
     }
@@ -357,10 +369,8 @@ void layout_update_sons(sublayout_t *sl){
         if(!son->enable){
             /* 被覆盖的父布局仍须随窗口调整边界。 */
             layout_align((sublayout_t *)son);
-        }else if(son->update){
-            son->update(son);
-        }else if(son->animation!=NULL){
-            layout_update(son);
+        }else{
+            layout_dispatch(son,LAYOUT_EV_UPDATE);
         }
         if(son->delete_pending){
             layout_detach(son);
@@ -413,8 +423,8 @@ static void layout_mouse_dispatch(layout_t *son,int within_clip){
     if(!visit){
         return;
     }
-    if(son->enable&&son->active&&!son->overlay&&son->mouse){
-        son->mouse(son);
+    if(son->enable&&son->active&&!son->overlay){
+        layout_dispatch(son,LAYOUT_EV_MOUSE_UPDATE);
     }
 
     if(inside){
@@ -436,7 +446,7 @@ static layout_t *layout_scroll_find(layout_t *l,float x,float y){
         return NULL;
     }
 
-    if(l->update==layout_tab_update){
+    if(l->event==layout_tab_event){
         layout_tab_t *tab=(layout_tab_t *)l;
         layout_t *content=&tab->to_draw;
         for(size_t i=content->son_size;i>0;i--){
@@ -449,7 +459,7 @@ static layout_t *layout_scroll_find(layout_t *l,float x,float y){
                 return found;
             }
         }
-    }else if(l->update!=layout_list_update){
+    }else if(l->event!=layout_list_event){
         for(size_t i=l->son_size;i>0;i--){
             layout_t *son=l->sons[i-1];
             if(son==NULL||son->delete_pending||!son->enable){
@@ -462,10 +472,10 @@ static layout_t *layout_scroll_find(layout_t *l,float x,float y){
         }
     }
 
-    if(l->update==layout_list_update&&((layout_list_t *)l)->can_be_slided){
+    if(l->event==layout_list_event&&((layout_list_t *)l)->can_be_slided){
         return l;
     }
-    if(l->update==layout_tab_update&&((layout_tab_t *)l)->can_be_slided){
+    if(l->event==layout_tab_event&&((layout_tab_t *)l)->can_be_slided){
         return l;
     }
     return NULL;
@@ -476,12 +486,12 @@ int layout_scroll_at(float x,float y,float delta){
     if(target==NULL||delta==0.0f){
         return 0;
     }
-    if(target->update==layout_list_update){
+    if(target->event==layout_list_event){
         layout_list_t *list=(layout_list_t *)target;
         layout_list_set_slide(list,layout_list_get_slide(list)+delta);
         return 1;
     }
-    if(target->update==layout_tab_update){
+    if(target->event==layout_tab_event){
         layout_tab_t *tab=(layout_tab_t *)target;
         layout_tab_set_slide(tab,tab->now+delta);
         return 1;
@@ -511,12 +521,12 @@ void layout_mouse(void *p){
 
 
 
-void layout_set_animation(layout_t *layout,layout_animate_func animation){
+void layout_set_animation(layout_t *layout,int enabled){
     if(layout==NULL){
         return;
     }
-    layout->animation=animation;
-    layout->animation_start=animation!=NULL?SDL_GetTicks():0;
+    layout->animating=enabled!=0;
+    layout->animation_start=enabled?SDL_GetTicks():0;
 }
 
 static float align_position(align_axis_t mode,float origin,float extent,float child,float offset,float current){
@@ -557,14 +567,22 @@ void layout_update(void *p){
         return;
     }
     layout_align((sublayout_t *)layout);
-    if(layout->enable&&layout->animation!=NULL){
-        layout->animation(layout,SDL_GetTicks()-layout->animation_start);
+    if(layout->enable&&layout->animating){
+        layout_dispatch(layout,LAYOUT_EV_ANIMATE);
+    }
+}
+
+static int layout_rect_event(void *p,layout_event_t ev,...){
+    switch(ev){
+    case LAYOUT_EV_DRAW: layout_rect_draw(p);return 0;
+    case LAYOUT_EV_UPDATE: layout_update(p);return 0;
+    default: return LAYOUT_EVENT_UNHANDLED;
     }
 }
 
 layout_rect_t *layout_rect_create(void *parent,float w,float h,align_pos_t align_pos,align_size_t align_size,unsigned color){
     layout_t *p=parent?parent:&root;
-    layout_rect_t *r=layout_create(sizeof(layout_rect_t),p,w,h,layout_rect_draw,layout_update,NULL,NULL,align_pos,align_size);
+    layout_rect_t *r=layout_create(sizeof(layout_rect_t),p,w,h,layout_rect_event,align_pos,align_size);
     r->color=color;
     return r;
 }
@@ -656,6 +674,15 @@ static void layout_label_clear(void *p){
     label->text.context=NULL;
 }
 
+static int layout_label_event(void *p,layout_event_t ev,...){
+    switch(ev){
+    case LAYOUT_EV_DRAW: layout_label_draw(p);return 0;
+    case LAYOUT_EV_UPDATE: layout_label_update(p);return 0;
+    case LAYOUT_EV_CLEAR: layout_label_clear(p);return 0;
+    default: return LAYOUT_EVENT_UNHANDLED;
+    }
+}
+
 layout_label_t *layout_label_create(void *parent,float w,float h,align_pos_t align_pos,align_size_t align_size,
     align_pos_t text_align,TTF_Font *font,const char *context,unsigned color){
     if(font==NULL||w<=0.0f||h<=0.0f){
@@ -676,10 +703,7 @@ layout_label_t *layout_label_create(void *parent,float w,float h,align_pos_t ali
         p,
         w,
         h,
-        layout_label_draw,
-        layout_label_update,
-        layout_label_clear,
-        NULL,
+        layout_label_event,
         align_pos,align_size
     );
     if(label==NULL){
@@ -939,12 +963,63 @@ static void draft_fill_rrect(float x,float y,float w,float h,float r,SDL_Color c
     }
 }
 
-draft_default_t *draft_create_default(layout_draw_func draw,align_pos_t align_pos,align_size_t align_size,float w,float h,unsigned color,unsigned border_color){
+static int draft_icon_text_event(void *p,layout_event_t ev,...){
+    switch(ev){
+    case LAYOUT_EV_DRAW: draft_draw_icon_text(p);return 0;
+    case LAYOUT_EV_UPDATE: draft_update_layout(p);return 0;
+    case LAYOUT_EV_CLEAR: draft_icon_text_clear(p);return 0;
+    default: return LAYOUT_EVENT_UNHANDLED;
+    }
+}
+
+static int draft_rect_event(void *p,layout_event_t ev,...){
+    switch(ev){
+    case LAYOUT_EV_DRAW: draft_draw_rect(p);return 0;
+    case LAYOUT_EV_UPDATE: draft_update_layout(p);return 0;
+    default: return LAYOUT_EVENT_UNHANDLED;
+    }
+}
+
+static int draft_rrect_event(void *p,layout_event_t ev,...){
+    switch(ev){
+    case LAYOUT_EV_DRAW: draft_draw_rrect(p);return 0;
+    case LAYOUT_EV_UPDATE: draft_update_layout(p);return 0;
+    default: return LAYOUT_EVENT_UNHANDLED;
+    }
+}
+
+static int draft_text_event(void *p,layout_event_t ev,...){
+    switch(ev){
+    case LAYOUT_EV_DRAW: draft_draw_text(p);return 0;
+    case LAYOUT_EV_UPDATE: draft_update_layout(p);return 0;
+    case LAYOUT_EV_CLEAR: draft_text_clear(p);return 0;
+    default: return LAYOUT_EVENT_UNHANDLED;
+    }
+}
+
+static int draft_texture_event(void *p,layout_event_t ev,...){
+    switch(ev){
+    case LAYOUT_EV_DRAW: draft_draw_texture(p);return 0;
+    case LAYOUT_EV_UPDATE: draft_update_layout(p);return 0;
+    case LAYOUT_EV_CLEAR: draft_texture_clear(p);return 0;
+    default: return LAYOUT_EVENT_UNHANDLED;
+    }
+}
+
+static int draft_triangle_event(void *p,layout_event_t ev,...){
+    switch(ev){
+    case LAYOUT_EV_DRAW: draft_draw_triangle(p);return 0;
+    case LAYOUT_EV_UPDATE: draft_update_layout(p);return 0;
+    default: return LAYOUT_EVENT_UNHANDLED;
+    }
+}
+
+draft_default_t *draft_create_default(layout_event_func event,align_pos_t align_pos,align_size_t align_size,float w,float h,unsigned color,unsigned border_color){
     draft_default_t *d=calloc(1,sizeof(*d));
     if(d==NULL){
         return NULL;
     }
-    d->draw=draw?draw:draft_draw_rect;
+    d->event=event?event:draft_rect_event;
     d->parent=NULL;
     d->align_pos=align_pos;
     d->align_size=align_size;
@@ -1031,7 +1106,7 @@ draft_triangle_t *draft_create_triangle(align_pos_t align_pos,align_size_t align
     if(d==NULL){
         return NULL;
     }
-    d->draw=draft_draw_triangle;
+    d->event=draft_triangle_event;
     d->parent=NULL;
     d->align_pos=align_pos;
     d->align_size=align_size;
@@ -1102,7 +1177,7 @@ draft_rrect_t *draft_create_rrect(align_pos_t align_pos,align_size_t align_size,
             r=0.0f;
         }
     }
-    d->draw=draft_draw_rrect;
+    d->event=draft_rrect_event;
     d->parent=NULL;
     d->align_pos=align_pos;
     d->align_size=align_size;
@@ -1149,7 +1224,7 @@ void draft_draw_rrect(void *p){
 /* 初始化一块已经是零值的内存；嵌入到其它 draft 时也复用这里。 */
 static void draft_text_init(draft_text_t *d,align_pos_t align_pos,align_size_t align_size,
     TTF_Font *font,char *context,float wl,float hl,unsigned color){
-    d->draw=draft_draw_text;
+    d->event=draft_text_event;
     d->parent=NULL;
     d->align_pos=align_pos;
     d->align_size=align_size;
@@ -1635,7 +1710,7 @@ draft_texture_t *draft_create_texture(align_pos_t align_pos,align_size_t align_s
     if(d==NULL){
         return NULL;
     }
-    d->draw=draft_draw_texture;
+    d->event=draft_texture_event;
     d->parent=NULL;
     d->align_pos=align_pos;
     d->align_size=align_size;
@@ -1671,7 +1746,7 @@ static draft_texture_t *draft_create_texture_from_surface(align_pos_t align_pos,
         SDL_DestroyTexture(tex);
         return NULL;
     }
-    d->draw=draft_draw_texture;
+    d->event=draft_texture_event;
     d->parent=NULL;
     d->align_pos=align_pos;
     d->align_size=align_size;
@@ -2011,7 +2086,7 @@ draft_texture_t *draft_create_icon_with_text(align_pos_t align_pos,align_size_t 
         SDL_DestroyTexture(canvas);
         return NULL;
     }
-    d->draw=draft_draw_texture;
+    d->event=draft_texture_event;
     d->parent=NULL;
     d->align_pos=align_pos;
     d->align_size=align_size;
@@ -2087,7 +2162,7 @@ draft_icon_text_t *draft_create_icon_text(align_pos_t align_pos,align_size_t ali
         return NULL;
     }
 
-    d->draw=draft_draw_icon_text;
+    d->event=draft_icon_text_event;
     d->icon=icon;
     d->icon_size=icon_size;
     d->gap=gap;
@@ -2305,9 +2380,18 @@ bbox_rrect_t *bbox_create_rrect(align_pos_t align_pos,align_size_t align_size,fl
     return bbox;
 }
 
+static int layout_button_event(void *p,layout_event_t ev,...){
+    switch(ev){
+    case LAYOUT_EV_UPDATE: layout_update(p);return 0;
+    case LAYOUT_EV_CLEAR: layout_button_clear(p);return 0;
+    case LAYOUT_EV_MOUSE_UPDATE: layout_button_mouse(p);return 0;
+    default: return LAYOUT_EVENT_UNHANDLED;
+    }
+}
+
 layout_button_t *layout_button_create(void *parent,float w,float h,align_pos_t align_pos,align_size_t align_size,button_callback_func callback,void *data,...){
     layout_t *p=parent?parent:&root;
-    layout_button_t *l=layout_create(sizeof(layout_button_t),p,w,h,NULL,layout_update,layout_button_clear,layout_button_mouse,align_pos,align_size);
+    layout_button_t *l=layout_create(sizeof(layout_button_t),p,w,h,layout_button_event,align_pos,align_size);
     if(l==NULL){
         return NULL;
     }
@@ -2618,10 +2702,8 @@ static void layout_list_begin(layout_list_t *l){
 
         if(!item->enable){
             layout_align((sublayout_t *)item);
-        }else if(item->update!=NULL){
-            item->update(item);
         }else{
-            layout_update(item);
+            layout_dispatch(item,LAYOUT_EV_UPDATE);
         }
         layout_update_sons((sublayout_t *)item);
         prev=item;
@@ -2641,10 +2723,20 @@ static void layout_list_end(layout_list_t *l){
     l->sons.arr[l->i]->parent=(sublayout_t *)l->sons.arr[l->i-1];
 }
 
+static int layout_list_event(void *p,layout_event_t ev,...){
+    switch(ev){
+    case LAYOUT_EV_DRAW: layout_list_draw(p);return 0;
+    case LAYOUT_EV_UPDATE: layout_list_update(p);return 0;
+    case LAYOUT_EV_CLEAR: layout_list_clear(p);return 0;
+    case LAYOUT_EV_MOUSE_UPDATE: layout_list_mouse(p);return 0;
+    default: return LAYOUT_EVENT_UNHANDLED;
+    }
+}
+
 layout_list_t *layout_list_create(void *parent,float w,float h,align_pos_t align_pos,align_size_t align_size,int direction,...){
     layout_t *parent_layout=parent?parent:&root;
     layout_list_t *l=layout_create(
-        sizeof(layout_list_t),parent_layout,w,h,layout_list_draw,layout_list_update,layout_list_clear,layout_list_mouse,align_pos,align_size);
+        sizeof(layout_list_t),parent_layout,w,h,layout_list_event,align_pos,align_size);
     if(l==NULL){
         return NULL;
     }
@@ -2825,10 +2917,8 @@ static void layout_tab_position_children(layout_tab_t *tab){
         }
         if(!item->enable){
             layout_align((sublayout_t *)item);
-        }else if(item->update!=NULL){
-            item->update(item);
         }else{
-            layout_update(item);
+            layout_dispatch(item,LAYOUT_EV_UPDATE);
         }
         layout_update_sons((sublayout_t *)item);
     }
@@ -3037,6 +3127,16 @@ void layout_tab_set_content_height(layout_tab_t *tab,float height){
     }
 }
 
+static int layout_tab_event(void *p,layout_event_t ev,...){
+    switch(ev){
+    case LAYOUT_EV_DRAW: layout_tab_draw(p);return 0;
+    case LAYOUT_EV_UPDATE: layout_tab_update(p);return 0;
+    case LAYOUT_EV_CLEAR: layout_tab_clear(p);return 0;
+    case LAYOUT_EV_MOUSE_UPDATE: layout_tab_mouse(p);return 0;
+    default: return LAYOUT_EVENT_UNHANDLED;
+    }
+}
+
 layout_tab_t *layout_tab_create(void *parent,float w,float h,align_pos_t align_pos,align_size_t align_size,double content_height,...){
     if(w<=0.0f||h<=0.0f){
         return NULL;
@@ -3048,10 +3148,7 @@ layout_tab_t *layout_tab_create(void *parent,float w,float h,align_pos_t align_p
         parent_layout,
         w,
         h,
-        layout_tab_draw,
-        layout_tab_update,
-        layout_tab_clear,
-        layout_tab_mouse,
+        layout_tab_event,
         align_pos,align_size
     );
     if(tab==NULL){

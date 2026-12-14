@@ -969,6 +969,16 @@ static void input_draw(void *p){
     draft_draw_text(input->text_draft);
 }
 
+static int input_layout_event(void *p,layout_event_t ev,...){
+    switch(ev){
+    case LAYOUT_EV_DRAW: input_draw(p);return 0;
+    case LAYOUT_EV_UPDATE: input_update(p);return 0;
+    case LAYOUT_EV_CLEAR: input_layout_clear(p);return 0;
+    case LAYOUT_EV_MOUSE_UPDATE: input_mouse(p);return 0;
+    default: return LAYOUT_EVENT_UNHANDLED;
+    }
+}
+
 layout_input_t *layout_input_create(void *parent,float w,float h,align_pos_t align_pos,align_size_t align_size,
     const char *text,TTF_Font *font,unsigned color,size_t max_bytes,
     input_callback_func callback,void *data){
@@ -981,10 +991,7 @@ layout_input_t *layout_input_create(void *parent,float w,float h,align_pos_t ali
         parent,
         w,
         h,
-        input_draw,
-        input_update,
-        input_layout_clear,
-        input_mouse,
+        input_layout_event,
         align_pos,align_size
     );
     if(input==NULL){
@@ -1364,8 +1371,7 @@ static void input_caret_animation(void *p,Uint64 elapsed){
 
 static void input_restart_caret(widget_input_t *widget){
     widget->caret_visible=widget_input_is_focused(widget);
-    layout_set_animation(widget->overlay,
-        widget->caret_visible&&widget->caret_blink_time>=2?input_caret_animation:NULL);
+    layout_set_animation(widget->overlay,widget->caret_visible&&widget->caret_blink_time>=2);
 }
 
 static void input_color_animation(void *p,Uint64 elapsed){
@@ -1379,7 +1385,7 @@ static void input_color_animation(void *p,Uint64 elapsed){
         widget->box->border_color=widget->shown_border;
     }
     if(elapsed>=widget->animation_time){
-        layout_set_animation(&widget->l,NULL);
+        layout_set_animation(&widget->l,0);
     }
 }
 
@@ -1481,7 +1487,7 @@ static void input_widget_update(void *p){
         widget->anim_from_border=widget->shown_border;
         widget->anim_to_color=back_color;
         widget->anim_to_border=border_color;
-        layout_set_animation(&widget->l,input_color_animation);
+        layout_set_animation(&widget->l,1);
         if(widget->animation_time==0){
             input_color_animation(widget,0);
         }
@@ -1777,6 +1783,38 @@ static void input_widget_submit(const char *text,void *data){
     }
 }
 
+static int input_overlay_event(void *p,layout_event_t ev,...){
+    switch(ev){
+    case LAYOUT_EV_DRAW: input_overlay_draw(p);return 0;
+    case LAYOUT_EV_UPDATE: layout_update(p);return 0;
+    case LAYOUT_EV_ANIMATE:
+        input_caret_animation(p,SDL_GetTicks()-((layout_t *)p)->animation_start);
+        return 0;
+    default: return LAYOUT_EVENT_UNHANDLED;
+    }
+}
+
+static int input_placeholder_event(void *p,layout_event_t ev,...){
+    switch(ev){
+    case LAYOUT_EV_DRAW: input_placeholder_draw(p);return 0;
+    case LAYOUT_EV_UPDATE: layout_update(p);return 0;
+    default: return LAYOUT_EVENT_UNHANDLED;
+    }
+}
+
+static int input_widget_event(void *p,layout_event_t ev,...){
+    switch(ev){
+    case LAYOUT_EV_DRAW: input_widget_draw(p);return 0;
+    case LAYOUT_EV_UPDATE: input_widget_update(p);return 0;
+    case LAYOUT_EV_CLEAR: input_widget_clear(p);return 0;
+    case LAYOUT_EV_MOUSE_UPDATE: input_widget_mouse(p);return 0;
+    case LAYOUT_EV_ANIMATE:
+        input_color_animation(p,SDL_GetTicks()-((layout_t *)p)->animation_start);
+        return 0;
+    default: return LAYOUT_EVENT_UNHANDLED;
+    }
+}
+
 widget_input_t *widget_input_create_raw(void *parent,float w,float h,float r,align_pos_t align_pos,align_size_t align_size,
     TTF_Font *font,const char *text,
     unsigned color,unsigned hover_color,unsigned focus_color,
@@ -1794,10 +1832,7 @@ widget_input_t *widget_input_create_raw(void *parent,float w,float h,float r,ali
         parent,
         w,
         h,
-        input_widget_draw,
-        input_widget_update,
-        input_widget_clear,
-        input_widget_mouse,
+        input_widget_event,
         align_pos,align_size
     );
     if(widget==NULL){
@@ -1860,11 +1895,11 @@ widget_input_t *widget_input_create_raw(void *parent,float w,float h,float r,ali
     widget->box=draft_create_rrect(ALIGN_POS_FREE,ALIGN_SIZE_FIXED,w,h,widget->corner_radius,color,border_color);
     widget->clear_bg=draft_create_rrect(ALIGN_POS_FREE,ALIGN_SIZE_FIXED,1.0f,1.0f,1.0f,0,0);
     widget->placeholder_box=layout_create(sizeof(layout_t),(layout_t *)widget,
-        1.0f,1.0f,input_placeholder_draw,layout_update,NULL,NULL,ALIGN_POS_FREE,ALIGN_SIZE_FIXED);
+        1.0f,1.0f,input_placeholder_event,ALIGN_POS_FREE,ALIGN_SIZE_FIXED);
     widget->input=layout_input_create(widget,1.0f,1.0f,ALIGN_POS_FREE,ALIGN_SIZE_FIXED,text,font,text_color,0,
         input_widget_submit,widget);
     widget->overlay=layout_create(sizeof(layout_t),(layout_t *)widget,
-        1.0f,1.0f,input_overlay_draw,layout_update,NULL,NULL,ALIGN_POS_FREE,ALIGN_SIZE_FIXED);
+        1.0f,1.0f,input_overlay_event,ALIGN_POS_FREE,ALIGN_SIZE_FIXED);
     if(widget->box==NULL||widget->clear_bg==NULL||
        widget->placeholder_box==NULL||widget->input==NULL||widget->overlay==NULL){
         layout_delete((layout_t *)widget);

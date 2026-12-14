@@ -64,6 +64,8 @@ static unsigned button_status_color(const widget_button_t *data,int status){
     return data->base_color;
 }
 
+static int selector_label_event(void *p,layout_event_t ev,...);
+
 static void button_draw(void *p){
     widget_button_t *button=p;
     draft_draw_rrect(button->background);
@@ -87,13 +89,13 @@ static void button_animation(void *p,Uint64 elapsed){
     if(elapsed<button->duration){
         return;
     }
-    layout_set_animation(&button->l,NULL);
+    layout_set_animation(&button->l,0);
     if(button->trigger_hold){
         button->trigger_hold=0;
         if(button->pending_status!=BUTTON_STATUS_TRIGGER){
             button->origin_color=button->background->color;
             button->target_color=button_status_color(button,button->pending_status);
-            layout_set_animation(&button->l,button_animation);
+            layout_set_animation(&button->l,1);
         }
     }
 }
@@ -113,10 +115,22 @@ static void button_callback(int status,void *data){
         widget->pending_status=BUTTON_STATUS_TRIGGER;
     }
 
-    layout_set_animation(&widget->l,button_animation);
+    layout_set_animation(&widget->l,1);
 
     if(status==BUTTON_STATUS_TRIGGER&&widget->callback!=NULL){
         widget->callback(status,widget->data);
+    }
+}
+
+static int button_event(void *p,layout_event_t ev,...){
+    switch(ev){
+    case LAYOUT_EV_DRAW: button_draw(p);return 0;
+    case LAYOUT_EV_UPDATE: layout_update(p);return 0;
+    case LAYOUT_EV_CLEAR: button_clear_visuals(p);return 0;
+    case LAYOUT_EV_ANIMATE:
+        button_animation(p,SDL_GetTicks()-((layout_t *)p)->animation_start);
+        return 0;
+    default: return LAYOUT_EVENT_UNHANDLED;
     }
 }
 
@@ -134,10 +148,7 @@ static widget_button_t *widget_button_create_internal(void *parent,float w,float
         parent,
         w,
         h,
-        button_draw,
-        layout_update,
-        button_clear_visuals,
-        NULL,
+        button_event,
         align_pos,align_size
     );
     if(widget==NULL){
@@ -293,7 +304,7 @@ static void switch_animation(void *p,Uint64 elapsed){
     float progress=sw->start_progress+(sw->on?step:-step);
     sw->progress=SDL_clamp(progress,0.0f,1.0f);
     if(sw->progress==(sw->on?1.0f:0.0f)){
-        layout_set_animation(&sw->l,NULL);
+        layout_set_animation(&sw->l,0);
     }
 }
 
@@ -319,7 +330,9 @@ static void switch_update(void *p){
     on_block->height=track_h;
     on_block->r=sw->corner_radius;
     on_block->color=sw->on_color;
-    sw->knob->x=sw->l.x+SDL_max(0.0f,sw->l.width-sw->knob->width)*sw->progress;
+    /* 旋钮中心沿轨道两端的圆心移动。 */
+    float travel=SDL_max(0.0f,track_w-track_h);
+    sw->knob->x=track_x+(track_w-sw->knob->width-travel)/2.0f+travel*sw->progress;
 }
 
 /* layout_button 只上报按钮状态，这里翻译成开关切换 */
@@ -333,6 +346,18 @@ static void switch_button_callback(int status,void *data){
 
     if(sw->callback!=NULL){
         sw->callback(sw->on?1:0,sw->data);
+    }
+}
+
+static int switch_event(void *p,layout_event_t ev,...){
+    switch(ev){
+    case LAYOUT_EV_DRAW: switch_draw(p);return 0;
+    case LAYOUT_EV_UPDATE: switch_update(p);return 0;
+    case LAYOUT_EV_CLEAR: switch_clear(p);return 0;
+    case LAYOUT_EV_ANIMATE:
+        switch_animation(p,SDL_GetTicks()-((layout_t *)p)->animation_start);
+        return 0;
+    default: return LAYOUT_EVENT_UNHANDLED;
     }
 }
 
@@ -358,10 +383,7 @@ widget_switch_t *widget_switch_create_raw(void *parent,float w,float track_h,flo
         parent,
         w,
         height,
-        switch_draw,
-        switch_update,
-        switch_clear,
-        NULL,
+        switch_event,
         align_pos,align_size
     );
     if(sw==NULL){
@@ -447,7 +469,7 @@ void widget_switch_set(widget_switch_t *sw,int on){
 
     sw->start_progress=sw->progress;
     sw->on=state;
-    layout_set_animation(&sw->l,switch_animation);
+    layout_set_animation(&sw->l,1);
     switch_update(sw);
 }
 
@@ -521,7 +543,7 @@ static selector_label_t *selector_label_at(widget_selector_t *selector,size_t in
     size_t seen=0;
     for(size_t i=0;i<selector->l.l.son_size;i++){
         layout_t *son=selector->l.l.sons[i];
-        if(son==NULL||son->draw!=selector_label_draw){
+        if(son==NULL||son->event!=selector_label_event){
             continue;
         }
         if(seen==index){
@@ -586,7 +608,7 @@ static void selector_animation(void *p,Uint64 elapsed){
         selector->thumb->x=selector->l.l.x+position;
     }
     if(elapsed>=selector->animation_time){
-        layout_set_animation(&selector->l.l,NULL);
+        layout_set_animation(&selector->l.l,0);
     }
 }
 
@@ -627,7 +649,7 @@ static void selector_update(void *p){
     thumb->auto_radius=0;
     thumb->color=selector->selected_color;
     thumb->border_color=0;
-    if(selector->l.l.animation==NULL){
+    if(!selector->l.l.animating){
         if(selector->vertical){
             thumb->y=selector->l.l.y+selector->now_button*selector->item_height;
         }else{
@@ -648,9 +670,9 @@ static void selector_select(widget_selector_t *selector,size_t index){
     selector->to_x=index*(selector->vertical?selector->item_height:selector->item_width);
     selector->now_button=index;
     if(selector->animation_time!=0){
-        layout_set_animation(&selector->l.l,selector_animation);
+        layout_set_animation(&selector->l.l,1);
     }else{
-        layout_set_animation(&selector->l.l,NULL);
+        layout_set_animation(&selector->l.l,0);
         selector_update(selector);
     }
 
@@ -683,6 +705,28 @@ static void selector_mouse(void *p){
     selector->last_left=pressed?1u:0u;
 }
 
+static int selector_event(void *p,layout_event_t ev,...){
+    switch(ev){
+    case LAYOUT_EV_DRAW: selector_draw(p);return 0;
+    case LAYOUT_EV_UPDATE: selector_update(p);return 0;
+    case LAYOUT_EV_CLEAR: selector_clear(p);return 0;
+    case LAYOUT_EV_MOUSE_UPDATE: selector_mouse(p);return 0;
+    case LAYOUT_EV_ANIMATE:
+        selector_animation(p,SDL_GetTicks()-((layout_t *)p)->animation_start);
+        return 0;
+    default: return LAYOUT_EVENT_UNHANDLED;
+    }
+}
+
+static int selector_label_event(void *p,layout_event_t ev,...){
+    switch(ev){
+    case LAYOUT_EV_DRAW: selector_label_draw(p);return 0;
+    case LAYOUT_EV_UPDATE: layout_update(p);return 0;
+    case LAYOUT_EV_CLEAR: selector_label_clear(p);return 0;
+    default: return LAYOUT_EVENT_UNHANDLED;
+    }
+}
+
 static widget_selector_t *selector_create(void *parent,align_pos_t align_pos,align_size_t align_size,float item_width,
     float height,float r,TTF_Font *font,const char *const *items,size_t count,
     unsigned track_color,unsigned selected_color,unsigned text_color,
@@ -703,10 +747,7 @@ static widget_selector_t *selector_create(void *parent,align_pos_t align_pos,ali
         parent,
         width,
         track_height,
-        selector_draw,
-        selector_update,
-        selector_clear,
-        selector_mouse,
+        selector_event,
         align_pos,align_size
     );
     if(selector==NULL){
@@ -765,10 +806,7 @@ static widget_selector_t *selector_create(void *parent,align_pos_t align_pos,ali
             (layout_t *)selector,
             item_width,
             height,
-            selector_label_draw,
-            layout_update,
-            selector_label_clear,
-            NULL,
+            selector_label_event,
             vertical?ALIGN_POS(ALIGN_START,ALIGN_START,0,height*i):ALIGN_POS(ALIGN_START,ALIGN_CENTER,item_width*i,0),
             vertical?ALIGN_SIZE_FIXED:ALIGN_SIZE_FILL_HEIGHT
         );
@@ -830,7 +868,7 @@ void widget_selector_set_index(widget_selector_t *selector,size_t index){
     }
     selector->now_button=index;
     selector->last_left=0;
-    layout_set_animation(&selector->l.l,NULL);
+    layout_set_animation(&selector->l.l,0);
     if(selector->vertical){
         selector->to_x=index*selector->item_height;
         selector->thumb->y=selector->l.l.y+selector->to_x;
@@ -854,7 +892,7 @@ void widget_selector_set_item_width(widget_selector_t *selector,float width){
     size_t index=0;
     for(size_t i=0;i<selector->l.l.son_size;i++){
         layout_t *son=selector->l.l.sons[i];
-        if(son==NULL||son->draw!=selector_label_draw){
+        if(son==NULL||son->event!=selector_label_event){
             continue;
         }
         selector_label_t *label=(selector_label_t *)son;
@@ -869,7 +907,7 @@ void widget_selector_set_item_width(widget_selector_t *selector,float width){
     }
 
     if(!selector->vertical){
-        layout_set_animation(&selector->l.l,NULL);
+        layout_set_animation(&selector->l.l,0);
     }
     selector_update(selector);
     layout_update_sons((sublayout_t *)selector);
@@ -880,7 +918,7 @@ void widget_selector_set_vertical(widget_selector_t *selector,int vertical){
         return;
     }
     selector->vertical=vertical?1u:0u;
-    layout_set_animation(&selector->l.l,NULL);
+    layout_set_animation(&selector->l.l,0);
     widget_selector_set_item_width(selector,selector->item_width);
 }
 
@@ -1058,7 +1096,7 @@ static void tabs_resize_selector(widget_tabs_t *tabs){
     size_t label_index=0;
     for(size_t i=0;i<selector->l.l.son_size;i++){
         layout_t *label=selector->l.l.sons[i];
-        if(label==NULL||label->draw!=selector_label_draw){
+        if(label==NULL||label->event!=selector_label_event){
             continue;
         }
         label->width=item_width;
@@ -1268,6 +1306,14 @@ void widget_tabs_select(widget_tabs_t *tabs,size_t index){
     }
 }
 
+static int tabs_event(void *p,layout_event_t ev,...){
+    switch(ev){
+    case LAYOUT_EV_UPDATE: tabs_update(p);return 0;
+    case LAYOUT_EV_CLEAR: tabs_clear(p);return 0;
+    default: return LAYOUT_EVENT_UNHANDLED;
+    }
+}
+
 widget_tabs_t *widget_tabs_create(void *parent,align_pos_t align_pos,align_size_t align_size,widget_size_func get_size,widget_selector_t *selector){
     float width=0.0f;
     float height=0.0f;
@@ -1296,10 +1342,7 @@ widget_tabs_t *widget_tabs_create(void *parent,align_pos_t align_pos,align_size_
         parent,
         width,
         height,
-        NULL,
-        tabs_update,
-        tabs_clear,
-        NULL,
+        tabs_event,
         align_pos,align_size
     );
     if(tabs==NULL){
@@ -1411,6 +1454,7 @@ static void sidebar_apply_width(widget_sidebar_t *view){
     float open=sidebar_open_amount(view);
     float compact_width=sidebar_compact_width(view);
     float expanded_width=sidebar_expanded_width(view);
+    int was_compact=view->compact;
     view->compact=sidebar_target_progress(view)==0.0f;
     view->sidebar_width=sidebar_snap_pixel(compact_width+(expanded_width-compact_width)*open);
 
@@ -1429,6 +1473,9 @@ static void sidebar_apply_width(widget_sidebar_t *view){
         controls->height=SDL_max(0.0f,view->l.height-top);
         view->controls_alpha=(unsigned)(SDL_clamp((open-0.55f)/0.45f,0.0f,1.0f)*255.0f+0.5f);
         controls->enable=view->controls_alpha>0;
+        if(was_compact!=view->compact){
+            layout_dispatch(controls,LAYOUT_EV_PARENT_UPDATE);
+        }
         controls->active=!view->compact&&!view->animating;
     }
 }
@@ -1441,7 +1488,7 @@ static void sidebar_animation(void *p,Uint64 elapsed){
     if(elapsed>=view->animation_time||view->expand_progress==target){
         view->expand_progress=target;
         view->animating=0;
-        layout_set_animation(&view->l,NULL);
+        layout_set_animation(&view->l,0);
     }
 }
 
@@ -1727,7 +1774,7 @@ int widget_sidebar_handle_event(widget_sidebar_t *view,const SDL_Event *event){
                 view->collapsed=!view->collapsed;
                 view->expand_from_progress=view->expand_progress;
                 view->animating=1;
-                layout_set_animation(&view->l,sidebar_animation);
+                layout_set_animation(&view->l,1);
                 sidebar_update(view);
             }else if(pressed==target&&target<view->count){
                 widget_tabs_select(view->tabs,target);
@@ -1776,6 +1823,18 @@ static draft_text_t *sidebar_create_text(TTF_Font *font,const char *text,float w
     return label;
 }
 
+static int sidebar_event(void *p,layout_event_t ev,...){
+    switch(ev){
+    case LAYOUT_EV_DRAW: sidebar_draw(p);return 0;
+    case LAYOUT_EV_UPDATE: sidebar_update(p);return 0;
+    case LAYOUT_EV_CLEAR: sidebar_clear(p);return 0;
+    case LAYOUT_EV_ANIMATE:
+        sidebar_animation(p,SDL_GetTicks()-((layout_t *)p)->animation_start);
+        return 0;
+    default: return LAYOUT_EVENT_UNHANDLED;
+    }
+}
+
 widget_sidebar_t *widget_sidebar_create(layout_t *parent,align_pos_t align_pos,align_size_t align_size,float content_min_width,
     const char *title,const widget_sidebar_item_t *items,size_t count){
     if(parent==NULL||items==NULL||count==0||count>=SIDEBAR_DIVIDER){
@@ -1788,7 +1847,7 @@ widget_sidebar_t *widget_sidebar_create(layout_t *parent,align_pos_t align_pos,a
     }
 
     widget_sidebar_t *view=layout_create(sizeof(*view),parent,parent->width,parent->height,
-        sidebar_draw,sidebar_update,sidebar_clear,NULL,align_pos,align_size);
+        sidebar_event,align_pos,align_size);
     if(view==NULL){
         return NULL;
     }
@@ -1892,7 +1951,7 @@ static void slider_animation(void *p,Uint64 elapsed){
     int inside=mouse_x>=slider->l.x&&mouse_x<=slider->l.x+slider->l.width
             && mouse_y>=slider->l.y&&mouse_y<=slider->l.y+slider->l.height;
     if(slider->dragging||inside){
-        layout_set_animation(&slider->l,slider_animation);
+        layout_set_animation(&slider->l,1);
         elapsed=0;
     }
 
@@ -1918,7 +1977,7 @@ static void slider_update(void *p){
     if(!slider_can_scroll(slider)){
         slider->offset=0.0f;
         slider->dragging=0;
-        layout_set_animation(&slider->l,slider_animation);
+        layout_set_animation(&slider->l,1);
         slider->slider->color=0;
         return;
     }
@@ -1988,6 +2047,19 @@ float widget_slider_get(const widget_slider_t *slider){
     return slider!=NULL?slider->offset:0.0f;
 }
 
+static int slider_event(void *p,layout_event_t ev,...){
+    switch(ev){
+    case LAYOUT_EV_DRAW: slider_draw(p);return 0;
+    case LAYOUT_EV_UPDATE: slider_update(p);return 0;
+    case LAYOUT_EV_CLEAR: slider_clear(p);return 0;
+    case LAYOUT_EV_MOUSE_UPDATE: slider_mouse(p);return 0;
+    case LAYOUT_EV_ANIMATE:
+        slider_animation(p,SDL_GetTicks()-((layout_t *)p)->animation_start);
+        return 0;
+    default: return LAYOUT_EVENT_UNHANDLED;
+    }
+}
+
 widget_slider_t *widget_slider_create(void *parent,align_pos_t align_pos,align_size_t align_size,align_pos_t slider_pos,align_size_t slider_size,
     float all_height,int direction,slider_callback_func callback,void *data){
     (void)slider_pos;
@@ -2007,10 +2079,7 @@ widget_slider_t *widget_slider_create(void *parent,align_pos_t align_pos,align_s
         p,
         width,
         height,
-        slider_draw,
-        slider_update,
-        slider_clear,
-        slider_mouse,
+        slider_event,
         align_pos,align_size
     );
     if(slider==NULL){
@@ -2042,7 +2111,7 @@ widget_slider_t *widget_slider_create(void *parent,align_pos_t align_pos,align_s
         return NULL;
     }
 
-    layout_set_animation(&slider->l,slider_animation);
+    layout_set_animation(&slider->l,1);
     slider_update(slider);
     return slider;
 }
@@ -2182,6 +2251,15 @@ static void item_clear(void *p){
     item->widget=NULL;
 }
 
+static int item_event(void *p,layout_event_t ev,...){
+    switch(ev){
+    case LAYOUT_EV_DRAW: item_draw(p);return 0;
+    case LAYOUT_EV_UPDATE: item_update(p);return 0;
+    case LAYOUT_EV_CLEAR: item_clear(p);return 0;
+    default: return LAYOUT_EVENT_UNHANDLED;
+    }
+}
+
 widget_item_t *widget_item_create_raw(void *parent,align_pos_t align_pos,align_size_t align_size,float w,float h,
     draft_texture_t *text,int type,void *widget){
     if(h<=0.0f){
@@ -2196,10 +2274,7 @@ widget_item_t *widget_item_create_raw(void *parent,align_pos_t align_pos,align_s
         parent,
         w,
         h,
-        item_draw,
-        item_update,
-        item_clear,
-        NULL,
+        item_event,
         align_pos,align_size
     );
     if(item==NULL){
@@ -2444,6 +2519,14 @@ static float message_max_width(void){
     return SDL_max(1.0f,SDL_floorf(layout_root_width()*ratio));
 }
 
+static int message_event(void *p,layout_event_t ev,...){
+    switch(ev){
+    case LAYOUT_EV_DRAW: message_draw(p);return 0;
+    case LAYOUT_EV_CLEAR: message_clear(p);return 0;
+    default: return LAYOUT_EVENT_UNHANDLED;
+    }
+}
+
 widget_message_t *widget_message_create(const char *text){
     if(text==NULL||text[0]=='\0'){
         return NULL;
@@ -2455,7 +2538,7 @@ widget_message_t *widget_message_create(const char *text){
 
     widget_message_t *view=layout_create(
         sizeof(*view),layout_root_get_layout(),0.0f,0.0f,
-        message_draw,NULL,message_clear,NULL,ALIGN_POS_BOTTOM,ALIGN_SIZE_FIXED
+        message_event,ALIGN_POS_BOTTOM,ALIGN_SIZE_FIXED
     );
     if(view==NULL){
         return NULL;
@@ -2515,7 +2598,7 @@ void widget_messages_update(void){
     /* 等常规更新遍历结束再摘除到期消息。逆序排列使最新消息始终靠近底边。 */
     for(size_t i=root->son_size;i>0;i--){
         layout_t *l=root->sons[i-1];
-        if(l->draw!=message_draw){
+        if(l->event!=message_event){
             continue;
         }
         widget_message_t *view=(widget_message_t *)l;
@@ -2560,7 +2643,7 @@ static void checkbox_animation(void *p,Uint64 elapsed){
     float step=cb->animation_time?(float)elapsed/(float)cb->animation_time:1.0f;
     cb->progress=SDL_clamp(cb->start_progress+(cb->on?step:-step),0.0f,1.0f);
     if(cb->progress==(float)cb->on){
-        layout_set_animation(&cb->l,NULL);
+        layout_set_animation(&cb->l,0);
     }
 }
 
@@ -2570,7 +2653,7 @@ void widget_checkbox_set(widget_checkbox_t *cb,int on){
     }
     cb->on=on!=0;
     cb->start_progress=cb->progress;
-    layout_set_animation(&cb->l,checkbox_animation);
+    layout_set_animation(&cb->l,1);
     layout_update(&cb->l);
 }
 
@@ -2672,11 +2755,23 @@ static void checkbox_draw(void *p){
     }
 }
 
+static int checkbox_event(void *p,layout_event_t ev,...){
+    switch(ev){
+    case LAYOUT_EV_DRAW: checkbox_draw(p);return 0;
+    case LAYOUT_EV_UPDATE: layout_update(p);return 0;
+    case LAYOUT_EV_CLEAR: checkbox_clear(p);return 0;
+    case LAYOUT_EV_ANIMATE:
+        checkbox_animation(p,SDL_GetTicks()-((layout_t *)p)->animation_start);
+        return 0;
+    default: return LAYOUT_EVENT_UNHANDLED;
+    }
+}
+
 widget_checkbox_t *widget_checkbox_create(void *parent,align_pos_t align_pos,align_size_t align_size,
     switch_callback_func callback,void *data){
     float size=theme_get_size("checkbox.size");
     widget_checkbox_t *cb=layout_create(
-        sizeof(*cb),parent,size,size,checkbox_draw,layout_update,checkbox_clear,NULL,align_pos,align_size
+        sizeof(*cb),parent,size,size,checkbox_event,align_pos,align_size
     );
     if(cb==NULL){
         return NULL;
@@ -2736,7 +2831,7 @@ static void tab_animation(void *p,Uint64 elapsed){
     if(tab->progress!=(float)tab->opening){
         return;
     }
-    layout_set_animation(l,NULL);
+    layout_set_animation(l,0);
     if(tab->opening){
         parent->enable=0;
         l->active=1;
@@ -2756,10 +2851,21 @@ static void tab_update(void *p){
     tab->l.color=theme_get_color("color.1");
 }
 
+static int tab_event(void *p,layout_event_t ev,...){
+    switch(ev){
+    case LAYOUT_EV_DRAW: layout_rect_draw(p);return 0;
+    case LAYOUT_EV_UPDATE: tab_update(p);return 0;
+    case LAYOUT_EV_ANIMATE:
+        tab_animation(p,SDL_GetTicks()-((layout_t *)p)->animation_start);
+        return 0;
+    default: return LAYOUT_EVENT_UNHANDLED;
+    }
+}
+
 widget_tab_t *widget_tab_create(void *parent){
     layout_t *host=parent?parent:layout_root_get_layout();
     widget_tab_t *tab=layout_create(
-        sizeof(*tab),host,host->width,host->height,layout_rect_draw,tab_update,NULL,NULL,
+        sizeof(*tab),host,host->width,host->height,tab_event,
         ALIGN_POS(ALIGN_FREE,ALIGN_START,0,0),ALIGN_SIZE_FILL
     );
     if(tab){
@@ -2786,7 +2892,7 @@ void widget_tab_enable(widget_tab_t *tab){
     l->active=0;
     tab->opening=1;
     tab->from=tab->progress;
-    layout_set_animation(l,tab_animation);
+    layout_set_animation(l,1);
     tab_update(tab);
 }
 
@@ -2802,6 +2908,6 @@ void widget_tab_disable(widget_tab_t *tab){
     tab->opening=0;
     tab->from=tab->progress;
     layout_input_blur();
-    layout_set_animation(l,tab_animation);
+    layout_set_animation(l,1);
     tab_update(tab);
 }

@@ -75,7 +75,7 @@ typedef struct {
     draft_texture_t *knob;
     float progress;
     float start_progress;
-    int on:1;
+    unsigned on:1;
     unsigned controllable:1;   /* 0 时忽略鼠标点击，widget_switch_set() 仍可设置 */
     unsigned off_color;
     unsigned on_color;

@@ -26,6 +26,7 @@
 #include <SDL3/SDL.h>
 #include <SDL3_ttf/SDL_ttf.h>
 
+typedef struct sublayout_t sublayout_t;
 typedef struct layout_t layout_t;
 
 /* 每个轴独立定位。起点是左/上，终点是右/下，偏移量向右/下为正。 */
@@ -81,33 +82,34 @@ typedef struct {
 #define ALIGN_SIZE_SCALE(w_,h_) ALIGN_SIZE(ALIGN_SCALE,ALIGN_SCALE,w_,h_)
 #define ALIGN_SIZE_OFFSET(w_,h_) ALIGN_SIZE(ALIGN_OFFSET,ALIGN_OFFSET,w_,h_)
 
-typedef void(*layout_update_func)(void *l);
-typedef void(*layout_animate_func)(void *layout,Uint64 elapsed);
-typedef void(*layout_draw_func)(void *l);
-typedef void(*layout_clear_func)(void *l);
-typedef void(*layout_mouse_func)(void *l);
+typedef enum {
+    LAYOUT_EV_CLEAR,
+    LAYOUT_EV_UPDATE,
+    LAYOUT_EV_DRAW,
+    LAYOUT_EV_MOUSE_UPDATE,
+    LAYOUT_EV_ANIMATE,
+    LAYOUT_EV_PARENT_UPDATE  // 父节点样式改变，用于指定切换到样式，如侧栏切换等
+}layout_event_t;
 
-typedef struct sublayout_t {
-    struct sublayout_t *parent;   /* 自引用必须带 tag，否则 typedef 名字在这里还不可见 */
-    layout_update_func update;
-    layout_draw_func draw;
-    align_pos_t align_pos;
-    align_size_t align_size;
-    float x;
-    float y;
-    float width;
-    float height;
-}sublayout_t;
+/* 返回值 0表示正常 127表示功能缺失 其余的由具体回调函数保留 */
+typedef int(*layout_event_func)(void *l,layout_event_t ev,...);
+
+#define LAYOUT_EVENT_UNHANDLED 127
+int layout_dispatch(void *p,layout_event_t ev);
+
 #define SUBLAYOUT_DEF          \
     sublayout_t *parent;       \
-    layout_update_func update; \
-    layout_draw_func draw;     \
+    layout_event_func event;   \
     align_pos_t align_pos;     \
     align_size_t align_size;   \
     float x;                   \
     float y;                   \
     float width;               \
     float height;
+
+struct sublayout_t{
+    SUBLAYOUT_DEF
+};
 
 struct layout_t{
     SUBLAYOUT_DEF
@@ -131,16 +133,14 @@ struct layout_t{
     layout_t **sons;  // 依赖此布局的子布局
     size_t son_size;
 
-    layout_animate_func animation;
+    unsigned animating:1;
     Uint64 animation_start;
-    layout_clear_func clear;
-    layout_mouse_func mouse;
 };
 
 /* parent==NULL 时创建不挂接的孤儿布局；使用前需要 layout_attach()。
  * update/mouse 只处理该布局自身；子布局的遍历由 layout_update_sons()/layout_mouse()
- * 统一递归完成。容器布局没有自己的鼠标行为时 mouse 传 NULL。 */
-void *layout_create(size_t siz,layout_t *parent,float w,float h,layout_draw_func draw,layout_update_func update,layout_clear_func clear,layout_mouse_func mouse,align_pos_t align_pos,align_size_t align_size);
+ * 统一递归完成。event 传 NULL 时仅执行默认布局更新。 */
+void *layout_create(size_t siz,layout_t *parent,float w,float h,layout_event_func event,align_pos_t align_pos,align_size_t align_size);
 void layout_delete(layout_t *l);
 
 int layout_attach(layout_t *child,layout_t *parent);
@@ -150,8 +150,8 @@ int layout_set_overlay(layout_t *parent,layout_t *child);
 
 void layout_update_sons(sublayout_t *l);   /* 调用子布局的 update，并递归更新子布局的子树 */
 void layout_update(void *l); /* 更新对齐并推进本布局的动画 */
-/* 登记或重新开始动画。回调接收布局和已经过的毫秒数，传 NULL 停止。 */
-void layout_set_animation(layout_t *layout,layout_animate_func animation);
+/* 非零值启动或重启 LAYOUT_EV_ANIMATE 事件，0 停止。 */
+void layout_set_animation(layout_t *layout,int enabled);
 void layout_mouse(void *l);  /* 调用子布局的 mouse，并递归遍历子布局的子树 */
 
 
@@ -171,7 +171,7 @@ typedef struct {
     unsigned border_color;
 }draft_default_t;
 
-draft_default_t *draft_create_default(layout_draw_func draw,align_pos_t align_pos,align_size_t align_size,float w,float h,unsigned color,unsigned border_color);
+draft_default_t *draft_create_default(layout_event_func event,align_pos_t align_pos,align_size_t align_size,float w,float h,unsigned color,unsigned border_color);
 void draft_draw_rect(void *l);
 void draft_draw_circle_w(void *l);
 void draft_draw_circle_h(void *l);

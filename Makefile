@@ -35,7 +35,7 @@ SHARED_LDFLAGS := -shared
 SHARED_RPATH := -Wl,-rpath,'$$ORIGIN'
 endif
 
-.PHONY: all shared prepare-cds test clean android
+.PHONY: all shared prepare-cds test check clean android
 all: build/libsdlgui.a
 shared: $(SHARED_LIB)
 
@@ -82,10 +82,14 @@ android:
 build/showcase-shared: tests/showcase.c $(SHARED_LIB)
 	$(CC) $(CPPFLAGS) $(CFLAGS) $< -Lbuild -lsdlgui $(SHARED_RPATH) -o $@ $(LDLIBS)
 
+check: build/showcase build/showcase-shared
+	SDL_VIDEODRIVER=dummy SDL_RENDER_DRIVER=software ./build/showcase --check
+	SDL_VIDEODRIVER=dummy SDL_RENDER_DRIVER=software ./build/showcase-shared --check
+
 test: build/showcase
 	./build/showcase
 
 clean:
 	rm -rf build
 
--include $(OBJS:.o=.d) build/showcase.d
+-include $(OBJS:.o=.d) build/showcase.d build/showcase-shared.d

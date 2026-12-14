@@ -180,9 +180,11 @@ static void showcase_layout(void *p){
     set_label_box(view->checkbox_label,x+26.0f,y,SDL_max(80.0f,left_w-26.0f),22.0f);
     y+=26.0f;
     float switch_w=view->switch_widget->l.width;
-    set_box(&view->switch_widget->l,x,y+1.0f,switch_w,32.0f);
-    set_label_box(view->switch_label,x+switch_w+12.0f,y,SDL_max(80.0f,left_w-switch_w-12.0f),22.0f);
-    y+=34.0f+12.0f;
+    float switch_h=view->switch_widget->l.height;
+    float row_h=SDL_max(switch_h,22.0f);
+    set_box(&view->switch_widget->l,x,y+(row_h-switch_h)/2.0f,switch_w,switch_h);
+    set_label_box(view->switch_label,x+switch_w+12.0f,y+(row_h-22.0f)/2.0f,SDL_max(80.0f,left_w-switch_w-12.0f),22.0f);
+    y+=row_h+12.0f;
 
     /* 选择器 */
     set_label_box(view->selector_section,x,y,left_w,22.0f);
@@ -190,7 +192,7 @@ static void showcase_layout(void *p){
     float selector_item=SDL_min(110.0f,(left_w-8.0f)/3.0f);
     widget_selector_set_item_width(view->selector,selector_item);
     set_box(&view->selector->l.l,x,y,selector_item*3.0f,34.0f);
-    y+=34.0f+12.0f;
+    y+=row_h+12.0f;
 
     /* 输入框 */
     set_label_box(view->input_section,x,y,left_w,22.0f);
@@ -258,6 +260,28 @@ static void showcase_layout(void *p){
 
 }
 
+static int showcase_event(void *p,layout_event_t ev,...){
+    switch(ev){
+    case LAYOUT_EV_UPDATE: showcase_layout(p);return 0;
+    default: return LAYOUT_EVENT_UNHANDLED;
+    }
+}
+
+/* 默认的西文字体可能没有展示页所需的汉字。 */
+static void add_chinese_fallback(TTF_Font *font,float size){
+    if(TTF_FontHasGlyph(font,0x5f00)){
+        return;
+    }
+    const char *names[]={"Noto Sans CJK SC","Microsoft YaHei","PingFang SC",NULL};
+    for(int i=0;names[i];i++){
+        TTF_Font *fallback=theme_obtain_font(names[i],size);
+        if(fallback&&fallback!=font&&TTF_FontHasGlyph(fallback,0x5f00)){
+            TTF_AddFallbackFont(font,fallback);
+            return;
+        }
+    }
+}
+
 static int build_page(void){
     layout_tab_t *tab=layout_tab_create(
         layout_root_get_layout(),
@@ -274,11 +298,12 @@ static int build_page(void){
 
     showcase_t *view=layout_create(
         sizeof(*view),NULL,0.0f,0.0f,
-        NULL,showcase_layout,NULL,NULL,
+        showcase_event,
         ALIGN_POS_FREE,ALIGN_SIZE_FIXED
     );
     if(view==NULL){
         SDL_LogError(SDL_LOG_CATEGORY_APPLICATION,"page is NULL");
+        layout_detach(&tab->l);
         layout_delete(&tab->l);
         return 0;
     }
@@ -286,6 +311,7 @@ static int build_page(void){
     if(!layout_tab_add(tab,&view->l)){
         SDL_LogError(SDL_LOG_CATEGORY_APPLICATION,"tab add failed");
         layout_delete(&view->l);
+        layout_detach(&tab->l);
         layout_delete(&tab->l);
         return 0;
     }
@@ -300,6 +326,10 @@ static int build_page(void){
         SDL_LogError(SDL_LOG_CATEGORY_APPLICATION,"fonts are NULL");
         return 0;
     }
+
+    add_chinese_fallback(title_font,theme_get_text_size(TEXT_TITLE));
+    add_chinese_fallback(subtitle_font,theme_get_text_size(TEXT_SUBTITLE));
+    add_chinese_fallback(body_font,theme_get_text_size(TEXT_CONTEXT));
 
     view->title=layout_label_create(parent,100.0f,40.0f,ALIGN_POS_FREE,ALIGN_SIZE_FIXED,
         ALIGN_POS_LEFT,title_font,"SDLGUI 控件展示",theme_get_text_color(TEXT_TITLE));
@@ -441,19 +471,39 @@ static int rebuild_page_ui(void){
     if(showcase==NULL||showcase->tab==NULL){
         return 0;
     }
+    int on=showcase->switch_widget->on;
+    int checked=showcase->checkbox->on;
+    layout_detach(&showcase->tab->l);
     layout_delete(&showcase->tab->l);
     showcase=NULL;
     if(!build_page()){
         return 0;
     }
+    widget_switch_set(showcase->switch_widget,on);
+    widget_checkbox_set(showcase->checkbox,checked);
     layout_root_update();
     return 1;
 }
 
+static int check_switch(int on){
+    widget_switch_t *sw=showcase->switch_widget;
+    sdlgui_set_mouse_pos(sw->l.x+sw->l.width/2,sw->l.y+sw->l.height/2);
+    layout_root_update();
+    sdlgui_set_mouse_button(1,0,0,0,0);
+    layout_root_update();
+    sdlgui_set_mouse_button(0,0,0,0,0);
+    layout_root_update();
+    sw->l.animation_start=SDL_GetTicks()-sw->animation_time;
+    sdlgui_render_frame();
+
+    float center=sw->knob->x+sw->knob->width/2;
+    float end=sw->track->height/2;
+    float expected=sw->track->x+(on?sw->track->width-end:end);
+    return sw->on==on&&sw->progress==on&&SDL_fabsf(center-expected)<0.5f;
+}
+
 int main(int argc,char *argv[]){
     int running=1;
-    (void)argc;
-    (void)argv;
 
 #ifdef SDL_PLATFORM_ANDROID
     /* APK 里的 assets 只有 SDL IO 能读，先解压到内部存储再交给主题加载 */
@@ -481,6 +531,17 @@ int main(int argc,char *argv[]){
         return 1;
     }
     layout_root_update();
+
+    if(argc>1&&SDL_strcmp(argv[1],"--check")==0){
+        int ok=check_switch(1);
+        on_selector(1,0,NULL);
+        ok=ok&&rebuild_page_ui()&&showcase->switch_widget->on&&check_switch(0);
+        if(!ok){
+            SDL_LogError(SDL_LOG_CATEGORY_APPLICATION,"showcase: switch check failed");
+        }
+        sdlgui_quit();
+        return ok?0:1;
+    }
 
     while(running){
         SDL_Event event;

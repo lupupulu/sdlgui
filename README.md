@@ -9,6 +9,7 @@ SDLGUI 是从 pacman-gui 提取的 C99 界面库，提供 SDL3 布局、主题�
 ```sh
 make            # 静态库 build/libsdlgui.a
 make shared     # 动态库 build/libsdlgui.so（macOS 为 .dylib，Windows 为 .dll + .dll.a）
+make check      # 无窗口测试静态和动态链接，验证开关点击、切换主题和滑块位置
 make test       # 编译并运行控件展示页 build/showcase
 make build/showcase-shared   # 链接动态库的展示页，验证 .so 可用
 ```
@@ -59,3 +60,16 @@ adb install -r build/android/sdlgui-showcase-x86_64.apk
 APK 里的 assets 不能直接用 fopen 读取：展示页启动时调用 `sdlgui_prepare_assets()`，
 按 `tools/gen_android_assets.py` 生成的清单把 `assets/` 解压到应用内部存储，再设置
 `SDLGUI_THEME_PATH` 和窗口图标路径。应用接入 Android 时照此处理主题资源即可。
+
+## 布局事件
+
+`layout_create` 的宽高参数后只接收一个 `layout_event_func`，再传入位置和尺寸对齐参数。
+`layout_dispatch(p,ev)` 对布局和绘图对象使用同一入口。处理成功返回 0，未处理返回
+`LAYOUT_EVENT_UNHANDLED`，其他返回值由处理函数定义。传入空处理函数时，普通布局仍会执行默认更新。
+
+自定义布局在 `LAYOUT_EV_UPDATE` 中调用 `layout_update(p)` 完成对齐和动画推进。
+`layout_set_animation(layout,1)` 启动或重启动画，随后更新时会收到 `LAYOUT_EV_ANIMATE`，
+传 0 停止。鼠标、绘制、清理分别使用 `LAYOUT_EV_MOUSE_UPDATE`、`LAYOUT_EV_DRAW`、
+`LAYOUT_EV_CLEAR`。重新挂接和侧栏紧凑模式变化会通知相应子布局 `LAYOUT_EV_PARENT_UPDATE`。
+
+本次变更调整了布局结构体及构造函数签名，使用动态库的程序也需要重新编译。
