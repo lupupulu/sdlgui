@@ -34,16 +34,7 @@
 /* 图标+文字控件里，图标高度相对控件高度的比例 */
 #define ICON_TEXT_SCALE 0.6f
 
-/* timer 是已过去的时间，whole 是总时长；返回 origin -> target 的插值颜色 */
-static unsigned color_gradient(unsigned target,unsigned origin,Uint64 timer,Uint64 whole){
-    if(whole==0||timer>=whole){
-        return target;
-    }
-    if(timer==0){
-        return origin;
-    }
-
-    float t=(float)timer/(float)whole;
+static unsigned color_interpolate(unsigned target,unsigned origin,float t){
     unsigned tr=(target>>24)&0xFF, tg=(target>>16)&0xFF, tb=(target>>8)&0xFF, ta=target&0xFF;
     unsigned or=(origin>>24)&0xFF, og=(origin>>16)&0xFF, ob=(origin>>8)&0xFF, oa=origin&0xFF;
 
@@ -52,6 +43,13 @@ static unsigned color_gradient(unsigned target,unsigned origin,Uint64 timer,Uint
     unsigned b=(unsigned)((float)ob+((float)tb-(float)ob)*t+0.5f);
     unsigned a=(unsigned)((float)oa+((float)ta-(float)oa)*t+0.5f);
     return (r<<24)|(g<<16)|(b<<8)|a;
+}
+
+static unsigned color_gradient(unsigned target,unsigned origin,Uint64 timer,Uint64 whole){
+    if(whole==0||timer>=whole){
+        return target;
+    }
+    return color_interpolate(target,origin,(float)timer/(float)whole);
 }
 
 static unsigned button_status_color(const widget_button_t *data,int status){
@@ -287,14 +285,12 @@ widget_button_t *widget_button_create_subtitle(void *parent,float width,align_po
 static void switch_draw(void *p){
     widget_switch_t *sw=p;
     draft_draw_rrect(sw->track);
-    draft_draw_rrect(sw->on_block);
     draft_draw_texture(sw->knob);
 }
 
 static void switch_clear(void *p){
     widget_switch_t *sw=p;
     free(sw->track);
-    free(sw->on_block);
     free(sw->knob); /* 旋钮纹理由调用方持有 */
 }
 
@@ -312,7 +308,6 @@ static void switch_update(void *p){
     widget_switch_t *sw=p;
     layout_update(&sw->l);
     draft_rrect_t *track=sw->track;
-    draft_rrect_t *on_block=sw->on_block;
     float track_w=track->width;
     float track_h=track->height;
     if(track_w<=0.0f||track_h<=0.0f){
@@ -322,14 +317,9 @@ static void switch_update(void *p){
     float track_x=sw->l.x+(sw->l.width-track_w)/2.0f;
     track->x=track_x;
     track->y=sw->l.y+(sw->l.height-track_h)/2.0f;
-    track->color=sw->off_color;
+    /* 固定轨道轮廓，颜色和旋钮共用进度，反向切换时也保持连续。 */
+    track->color=color_interpolate(sw->on_color,sw->off_color,sw->progress);
     track->r=sw->corner_radius;
-    on_block->x=track_x;
-    on_block->y=track->y;
-    on_block->width=track_w*sw->progress;
-    on_block->height=track_h;
-    on_block->r=sw->corner_radius;
-    on_block->color=sw->on_color;
     /* 旋钮中心沿轨道两端的圆心移动。 */
     float travel=SDL_max(0.0f,track_w-track_h);
     sw->knob->x=track_x+(track_w-sw->knob->width-travel)/2.0f+travel*sw->progress;
@@ -414,22 +404,20 @@ widget_switch_t *widget_switch_create_raw(void *parent,float w,float track_h,flo
     }
 
     sw->track=draft_create_rrect(ALIGN_POS_CENTER,ALIGN_SIZE_FIXED,track_w,track_h,corner_radius,off_color,0);
-    sw->on_block=draft_create_rrect(ALIGN_POS_CENTER_Y,ALIGN_SIZE_FIXED,0.0f,track_h,corner_radius,on_color,0);
     sw->knob=draft_create_texture(ALIGN_POS_CENTER_Y,ALIGN_SIZE_FIXED,knob_icon,0.0f,knob_h);
-    if(sw->track==NULL||sw->on_block==NULL||sw->knob==NULL){
+    if(sw->track==NULL||sw->knob==NULL){
         layout_detach(&sw->l);
         layout_delete(&sw->l);
         return NULL;
     }
     sw->track->parent=(sublayout_t *)sw;
-    sw->on_block->parent=(sublayout_t *)sw;
     sw->knob->parent=(sublayout_t *)sw;
     switch_update(sw);
     return sw;
 }
 
 widget_switch_t *widget_switch_create(void *parent,align_pos_t align_pos,align_size_t align_size,switch_callback_func callback,void *data){
-    float track_h=theme_get_size("button.height");
+    float track_h=theme_get_size("switch.height");
     float knob_h=theme_get_size("switch.icon_height");
     if(knob_h<=0.0f){
         knob_h=track_h;

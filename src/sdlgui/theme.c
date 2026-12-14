@@ -144,6 +144,7 @@ static const theme_number_rule_t theme_number_rules[]={
     {.key="button.height",.legacy_key="button_height",.fallback=32.0,.kind=THEME_SIZE},
     {.key="button.animation_time",.legacy_key="button_animation_time",.fallback=150.0,.kind=THEME_TIME},
     {.key="button.rrect",.legacy_key="rect_round_corner",.fallback=5.0,.kind=THEME_RADIUS},
+    {.key="switch.height",.legacy_key=NULL,.fallback=20.0,.kind=THEME_SIZE},
     {.key="switch.width",.legacy_key="switch_width",.fallback=44.0,.kind=THEME_SIZE},
     {.key="switch.icon_height",.legacy_key="switch_icon_height",.fallback=20.0,.kind=THEME_NONNEGATIVE_SIZE},
     {.key="switch.animation_time",.legacy_key="switch_animation_time",.fallback=150.0,.kind=THEME_TIME},

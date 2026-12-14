@@ -2,3 +2,6 @@
 /src/CDS/
 __pycache__/
 *.pyc
+
+# SVG 导出的位图
+*.[pP][nN][gG]

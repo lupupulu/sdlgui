@@ -487,19 +487,33 @@ static int rebuild_page_ui(void){
 
 static int check_switch(int on){
     widget_switch_t *sw=showcase->switch_widget;
+    /* 先结束切换主题后恢复开关状态的动画。 */
+    sw->l.animation_start=SDL_GetTicks()-sw->animation_time;
+    layout_root_update();
+    sw->animation_time=10000;
     sdlgui_set_mouse_pos(sw->l.x+sw->l.width/2,sw->l.y+sw->l.height/2);
     layout_root_update();
     sdlgui_set_mouse_button(1,0,0,0,0);
     layout_root_update();
     sdlgui_set_mouse_button(0,0,0,0,0);
     layout_root_update();
+    /* 固定在动画中点，检查轨道颜色与旋钮是否同步。 */
+    sw->l.animation_start=SDL_GetTicks()-sw->animation_time/2;
+    layout_dispatch(sw,LAYOUT_EV_UPDATE);
+    float middle=sw->knob->x+sw->knob->width/2;
+    if(!sw->l.animating||SDL_fabsf(sw->progress-0.5f)>0.01f||
+        SDL_fabsf(middle-sw->track->x-sw->track->width/2)>0.5f||
+        (sw->on_color!=sw->off_color&&(sw->track->color==sw->off_color||sw->track->color==sw->on_color))){
+        return 0;
+    }
     sw->l.animation_start=SDL_GetTicks()-sw->animation_time;
     sdlgui_render_frame();
 
     float center=sw->knob->x+sw->knob->width/2;
     float end=sw->track->height/2;
     float expected=sw->track->x+(on?sw->track->width-end:end);
-    return sw->on==on&&sw->progress==on&&SDL_fabsf(center-expected)<0.5f;
+    return sw->on==on&&sw->progress==on&&
+        sw->track->color==(on?sw->on_color:sw->off_color)&&SDL_fabsf(center-expected)<0.5f;
 }
 
 int main(int argc,char *argv[]){

@@ -71,7 +71,6 @@ typedef void (*switch_callback_func)(int on,void *data);
 typedef struct {
     layout_t l;
     draft_rrect_t *track;
-    draft_rrect_t *on_block;
     draft_texture_t *knob;
     float progress;
     float start_progress;
