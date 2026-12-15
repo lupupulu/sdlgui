@@ -19,7 +19,7 @@ make build/showcase-shared   # 链接动态库的展示页，验证 .so 可用
 `-Isrc -Isrc/sdlgui` 并链接 SDL3、SDL3_ttf、SDL3_image 和平台字体库；改用动态库时加
 `-Lbuild -lsdlgui`（Linux/macOS 可用 `-Wl,-rpath,'$ORIGIN'` 从程序目录加载）。
 
-`tests/showcase.c` 是控件展示/测试页：按钮、复选框、开关、选择器（切换主题切片）、输入框、
+`tests/showcase.c` 是控件展示/测试页：按钮、复选框、消息开关、选择器（切换主题切片）、输入框、
 提示消息、滚动列表和滑块，同时用来检查主题、字体和图标是否正常。页面会按窗口宽度重排：
 宽窗口分左右两栏，窄窗口（手机竖屏）单列，内容超出时可以滚动。运行需要图形会话。
 

@@ -48,8 +48,7 @@ typedef struct {
     widget_selector_t *selector;
 
     layout_label_t *input_section;
-    layout_rect_t *input_box;
-    layout_input_t *input;
+    widget_input_t *input;
 
     layout_label_t *message_section;
     widget_button_t *message_button;
@@ -86,23 +85,43 @@ static void set_label_box(layout_label_t *label,float x,float y,float width,floa
     set_box(&label->l,x,y,width,height);
 }
 
+/* 消息开关打开时才显示各个测试回调产生的消息。 */
+static int showcase_messages=1;
+
 static void on_button(int status,void *data){
     (void)status;
-    sdlgui_message((const char *)data);
+    if(showcase_messages){
+        sdlgui_message((const char *)data);
+    }
 }
 
 static void on_checkbox(int on,void *data){
     (void)data;
-    sdlgui_message_fmt("复选框：%s",on?"已勾选":"未勾选");
+    if(showcase_messages){
+        sdlgui_message_fmt("复选框：%s",on?"已勾选":"未勾选");
+    }
 }
 
 static void on_switch(int on,void *data){
     (void)data;
-    sdlgui_message_fmt("开关：%s",on?"打开":"关闭");
+    showcase_messages=on?1:0;
+}
+
+/* 直接设置开关状态，不播放切换动画；用于初始化和重建页面时恢复状态。 */
+static void set_switch_immediate(widget_switch_t *sw,int on){
+    if(sw==NULL){
+        return;
+    }
+    sw->on=on?1u:0u;
+    sw->progress=on?1.0f:0.0f;
+    sw->start_progress=sw->progress;
+    layout_set_animation(&sw->l,0);
+    layout_dispatch(sw,LAYOUT_EV_UPDATE);
 }
 
 static int rebuild_requested=0;
-static size_t theme_index=0;
+/* 启动时主题跟随系统，所以选择器默认停在“跟随系统”这一项。 */
+static size_t theme_index=2;
 
 static void on_selector(size_t now,size_t from,void *data){
     static const char *names[]={"浅色","深色","跟随系统"};
@@ -118,7 +137,9 @@ static void on_selector(size_t now,size_t from,void *data){
     /* 控件的颜色/字体是创建时从主题读取的，切换切片后需要重建整个页面 */
     theme_index=now<3?now:0;
     rebuild_requested=1;
-    sdlgui_message_fmt("配色切片：%s",names[now<3?now:0]);
+    if(showcase_messages){
+        sdlgui_message_fmt("配色切片：%s",names[now<3?now:0]);
+    }
 }
 
 static void on_slider(float offset,void *data){
@@ -127,7 +148,9 @@ static void on_slider(float offset,void *data){
 
 static void on_input(const char *text,void *data){
     (void)data;
-    sdlgui_message_fmt("输入内容：%s",text);
+    if(showcase_messages){
+        sdlgui_message_fmt("输入内容：%s",text);
+    }
 }
 
 /* 页面里所有控件都由这里按当前宽度重新摆放；tab 负责整体滚动和裁剪。 */
@@ -197,7 +220,6 @@ static void showcase_layout(void *p){
     /* 输入框 */
     set_label_box(view->input_section,x,y,left_w,22.0f);
     y+=26.0f;
-    set_box(&view->input_box->l,x,y,left_w,46.0f);
     set_box(&view->input->l,x,y,left_w,46.0f);
     y+=46.0f+14.0f;
 
@@ -334,7 +356,7 @@ static int build_page(void){
     view->title=layout_label_create(parent,100.0f,40.0f,ALIGN_POS_FREE,ALIGN_SIZE_FIXED,
         ALIGN_POS_LEFT,title_font,"SDLGUI 控件展示",theme_get_text_color(TEXT_TITLE));
     view->subtitle=layout_label_create(parent,100.0f,24.0f,ALIGN_POS_FREE,ALIGN_SIZE_FIXED,
-        ALIGN_POS_LEFT,subtitle_font,"按钮 / 开关 / 选择器 / 输入框 / 列表 / 滑块",
+        ALIGN_POS_LEFT,subtitle_font,"按钮 / 消息开关 / 选择器 / 输入框 / 列表 / 滑块",
         theme_get_text_color(TEXT_SUBTITLE));
 
     view->button_section=layout_label_create(parent,100.0f,22.0f,ALIGN_POS_FREE,ALIGN_SIZE_FIXED,
@@ -345,7 +367,7 @@ static int build_page(void){
         "副标题按钮",on_button,"副标题按钮被点击");
 
     view->checkbox_section=layout_label_create(parent,100.0f,22.0f,ALIGN_POS_FREE,ALIGN_SIZE_FIXED,
-        ALIGN_POS_LEFT,subtitle_font,"复选框与开关",theme_get_text_color(TEXT_TITLE));
+        ALIGN_POS_LEFT,subtitle_font,"复选框与消息开关",theme_get_text_color(TEXT_TITLE));
     view->checkbox=widget_checkbox_create(parent,ALIGN_POS_FREE,ALIGN_SIZE_FIXED,
         on_checkbox,NULL);
     view->checkbox_label=layout_label_create(parent,100.0f,22.0f,ALIGN_POS_FREE,ALIGN_SIZE_FIXED,
@@ -353,7 +375,8 @@ static int build_page(void){
     view->switch_widget=widget_switch_create(parent,ALIGN_POS_FREE,ALIGN_SIZE_FIXED,
         on_switch,NULL);
     view->switch_label=layout_label_create(parent,100.0f,22.0f,ALIGN_POS_FREE,ALIGN_SIZE_FIXED,
-        ALIGN_POS_LEFT,body_font,"开关",theme_get_text_color(TEXT_CONTEXT));
+        ALIGN_POS_LEFT,body_font,"消息开关",theme_get_text_color(TEXT_CONTEXT));
+    set_switch_immediate(view->switch_widget,showcase_messages);
 
     view->selector_section=layout_label_create(parent,100.0f,22.0f,ALIGN_POS_FREE,ALIGN_SIZE_FIXED,
         ALIGN_POS_LEFT,subtitle_font,"选择器（切换主题切片）",theme_get_text_color(TEXT_TITLE));
@@ -367,11 +390,8 @@ static int build_page(void){
 
     view->input_section=layout_label_create(parent,100.0f,22.0f,ALIGN_POS_FREE,ALIGN_SIZE_FIXED,
         ALIGN_POS_LEFT,subtitle_font,"输入框",theme_get_text_color(TEXT_TITLE));
-    view->input_box=layout_rect_create(parent,100.0f,46.0f,ALIGN_POS_FREE,ALIGN_SIZE_FIXED,
-        theme_get_color("button.normal"));
-    view->input=layout_input_create(parent,100.0f,46.0f,ALIGN_POS_FREE,ALIGN_SIZE_FIXED,
-        "在这里输入文字，回车提交",body_font,theme_get_text_color(TEXT_CONTEXT),96,
-        on_input,NULL);
+    view->input=widget_input_create(parent,100.0f,ALIGN_POS_FREE,ALIGN_SIZE_FIXED,
+        "在这里输入文字，回车提交",NULL,NULL,on_input,NULL);
 
     view->message_section=layout_label_create(parent,100.0f,22.0f,ALIGN_POS_FREE,ALIGN_SIZE_FIXED,
         ALIGN_POS_LEFT,subtitle_font,"提示消息",theme_get_text_color(TEXT_TITLE));
@@ -437,7 +457,7 @@ static int build_page(void){
     }
 
     view->footer=layout_label_create(parent,100.0f,22.0f,ALIGN_POS_FREE,ALIGN_SIZE_FIXED,
-        ALIGN_POS_LEFT,subtitle_font,"Esc 退出；列表可以滚动（手机上是整页滚动）。",
+        ALIGN_POS_LEFT,subtitle_font,"列表可以滚动（手机上是整页滚动）。",
         theme_get_text_color(TEXT_SUBTITLE));
 
 #define SHOWCASE_FAILED(field) do{ if((field)==NULL){ SDL_LogError(SDL_LOG_CATEGORY_APPLICATION,#field " is NULL"); return 0; } }while(0)
@@ -454,7 +474,6 @@ static int build_page(void){
     SHOWCASE_FAILED(view->selector_section);
     SHOWCASE_FAILED(view->selector);
     SHOWCASE_FAILED(view->input_section);
-    SHOWCASE_FAILED(view->input_box);
     SHOWCASE_FAILED(view->input);
     SHOWCASE_FAILED(view->message_section);
     SHOWCASE_FAILED(view->message_button);
@@ -479,7 +498,8 @@ static int rebuild_page_ui(void){
     if(!build_page()){
         return 0;
     }
-    widget_switch_set(showcase->switch_widget,on);
+    showcase_messages=on;
+    set_switch_immediate(showcase->switch_widget,on);
     widget_checkbox_set(showcase->checkbox,checked);
     layout_root_update();
     return 1;
@@ -547,9 +567,14 @@ int main(int argc,char *argv[]){
     layout_root_update();
 
     if(argc>1&&SDL_strcmp(argv[1],"--check")==0){
-        int ok=check_switch(1);
+        int ok=check_switch(0);
         on_selector(1,0,NULL);
-        ok=ok&&rebuild_page_ui()&&showcase->switch_widget->on&&check_switch(0);
+        ok=ok&&rebuild_page_ui()&&!showcase->switch_widget->on&&
+            !showcase->switch_widget->l.animating;
+        ok=ok&&check_switch(1);
+        on_selector(2,0,NULL);
+        ok=ok&&rebuild_page_ui()&&showcase->switch_widget->on&&
+            !showcase->switch_widget->l.animating;
         if(!ok){
             SDL_LogError(SDL_LOG_CATEGORY_APPLICATION,"showcase: switch check failed");
         }

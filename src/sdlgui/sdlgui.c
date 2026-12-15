@@ -723,11 +723,6 @@ int sdlgui_handle_event(const SDL_Event *event){
     switch(event->type){
     case SDL_EVENT_QUIT:
         return 0;
-    case SDL_EVENT_KEY_DOWN:
-        if(event->key.key==SDLK_ESCAPE){
-            return 0;
-        }
-        break;
     case SDL_EVENT_WINDOW_RESIZED:
     case SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED:
     case SDL_EVENT_WINDOW_DISPLAY_CHANGED:
