@@ -88,8 +88,19 @@ typedef enum {
     LAYOUT_EV_DRAW,
     LAYOUT_EV_MOUSE_UPDATE,
     LAYOUT_EV_ANIMATE,
-    LAYOUT_EV_PARENT_UPDATE  // 父节点样式改变，用于指定切换到样式，如侧栏切换等
+    LAYOUT_EV_PARENT_UPDATE,  // 父节点样式改变，用于指定切换到样式，如侧栏切换等
+    LAYOUT_EV_WINDOW_MODE_CHANGED /* 窗口跨过宽窄分界，读取 layout_window_mode() */
 }layout_event_t;
+
+typedef enum {
+    LAYOUT_WINDOW_NARROW,
+    LAYOUT_WINDOW_WIDE
+}layout_window_mode_t;
+
+/* 逻辑宽度达到分界值即为宽模式。设置在下一次根布局更新时生效。 */
+#define LAYOUT_DEFAULT_WIDE_WIDTH 808
+layout_window_mode_t layout_window_mode(void);
+void layout_set_wide_width(int width);
 
 /* 返回值 0表示正常 127表示功能缺失 其余的由具体回调函数保留 */
 typedef int(*layout_event_func)(void *l,layout_event_t ev,...);

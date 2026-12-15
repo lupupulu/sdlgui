@@ -111,6 +111,7 @@ typedef struct draft_selection {
     size_t anchor,cursor;
     link_t *links;
     int count,pressed,wrap,single;
+    int direct_press;
 }draft_selection_t;
 
 static draft_selection_t *focus;
@@ -289,7 +290,9 @@ static draft_selection_t *prepare_text(draft_text_t *d,float scale){
 }
 
 /* SDL_ttf 返回物理像素下每行的矩形，裁掉超出文本可见高度的部分。 */
-static void draw_range(draft_text_t *d,SDL_FRect box,size_t start,size_t end,int link){
+static int draw_range(draft_text_t *d,SDL_FRect box,size_t start,size_t end,int link){
+    int hovered=0;
+    SDL_FPoint mouse={sdlgui_get_mouse_x(),sdlgui_get_mouse_y()};
     int n=0;
     TTF_SubString **lines=TTF_GetTextSubStringsForRange(d->selection->metrics,start,end-start,&n);
     float scale=sdlgui_get_scale();
@@ -298,15 +301,24 @@ static void draw_range(draft_text_t *d,SDL_FRect box,size_t start,size_t end,int
         SDL_FRect row={box.x+r.x/scale,box.y+(r.y-d->cache_top)/scale,r.w/scale,r.h/scale};
         SDL_FRect rect;
         if(SDL_GetRectIntersectionFloat(&box,&row,&rect)){
-            widget_selection_draw(&rect,link?0x378fee32u:0x378fee88u);
             if(link){
+                /* 用整行链接区域命中，避免字形间隙切回文本光标。 */
+                if(SDL_PointInRectFloat(&mouse,&rect)){
+                    hovered=1;
+                }
+                if(!d->url_highlight){
+                    continue;
+                }
                 rect.y+=rect.h-1;
                 rect.h=1;
                 widget_selection_draw(&rect,0x378feeffu);
+            }else{
+                widget_selection_draw(&rect,0x378fee88u);
             }
         }
     }
     SDL_free(lines);
+    return hovered;
 }
 
 static void open_link(draft_selection_t *s,int index){
@@ -341,29 +353,44 @@ void selection_text_draw(draft_text_t *d,SDL_FRect box){
     int px=(int)((x-box.x)*scale),py=(int)((y-box.y)*scale+d->cache_top);
     TTF_SubString glyph={0};
     int hit=(inside||s->mouse.tracking)&&TTF_GetTextSubStringForPoint(s->metrics,px,py,&glyph);
-    SDL_Point point={px,py};
     int link=-1;
     for(int i=0;i<s->count;i++){
         link_t span=s->links[i];
-        if(d->url_highlight){
-            draw_range(d,box,span.start,span.end,1);
-        }
-        if(inside&&hit&&SDL_PointInRect(&point,&glyph.rect)&&
-            glyph.offset>=(int)span.start&&glyph.offset<(int)span.end){
+        if((d->url_highlight||(inside&&d->url_jump))&&
+            draw_range(d,box,span.start,span.end,1)&&inside){
             link=i;
         }
     }
-    if(inside&&(d->selectable||(link>=0&&(d->url_jump||d->url_highlight)))){
-        int pointer=link>=0&&(d->url_jump||d->url_highlight);
+    int jump=d->url_jump&&link>=0&&(!d->url_ctrl_jump||
+        (SDL_GetModState()&(SDL_KMOD_CTRL|SDL_KMOD_GUI)));
+    /* 直接打开的链接独占本次按压。拖动只取消打开，不转为文字选择。 */
+    if(sdlgui_get_mouse_left()&&!s->mouse.last_left){
+        s->direct_press=jump&&!d->url_ctrl_jump;
+        if(s->direct_press){
+            s->pressed=link;
+            s->mouse.click_time=0;
+        }
+    }
+    int pointer=jump||(s->direct_press&&sdlgui_get_mouse_left());
+    if(inside&&(pointer||d->selectable||(link>=0&&(d->url_jump||d->url_highlight)))){
         SDL_Cursor **cursor=pointer?&hand:&ibeam;
         if(!*cursor){
             *cursor=SDL_CreateSystemCursor(pointer?SDL_SYSTEM_CURSOR_POINTER:SDL_SYSTEM_CURSOR_TEXT);
         }
         hover=*cursor;
     }
-    int jump=d->url_jump&&link>=0&&(!d->url_ctrl_jump||
-        (SDL_GetModState()&(SDL_KMOD_CTRL|SDL_KMOD_GUI)));
-    selection_action_t action=widget_selection_mouse(&s->mouse,inside&&hit&&(d->selectable||jump));
+    selection_action_t action=widget_selection_mouse(&s->mouse,inside&&((hit&&d->selectable)||jump));
+    if(s->direct_press){
+        s->mouse.click_time=0;
+        if(!sdlgui_get_mouse_left()){
+            s->direct_press=0;
+            if(action==SELECTION_CLICK&&jump&&s->pressed==link){
+                open_link(s,link);
+            }
+            s->pressed=-1;
+        }
+        return;
+    }
     size_t pos=SDL_max(0,glyph.offset);
     if(px>=glyph.rect.x+glyph.rect.w/2){
         pos+=glyph.length;

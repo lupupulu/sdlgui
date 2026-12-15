@@ -68,9 +68,48 @@ static int layout_default_event(void *p,layout_event_t ev,...){
 
 static layout_t root={.son_resizable=1,.enable=1,.active=1,.event=layout_default_event};
 
+static int wide_width=LAYOUT_DEFAULT_WIDE_WIDTH;
+static layout_window_mode_t window_mode=LAYOUT_WINDOW_NARROW;
+
+layout_window_mode_t layout_window_mode(void){
+    return window_mode;
+}
+
+void layout_set_wide_width(int width){
+    wide_width=width>0?width:LAYOUT_DEFAULT_WIDE_WIDTH;
+}
+
+/* 隐藏页面、被遮挡的布局和屏幕外的列表项也需要同步模式。
+ * 回调只更新自身状态，增删布局留到 UPDATE 处理。 */
+static void layout_broadcast_mode(layout_t *l){
+    if(l==NULL||l->delete_pending){
+        return;
+    }
+    layout_dispatch(l,LAYOUT_EV_WINDOW_MODE_CHANGED);
+    for(size_t i=0;i<l->son_size;i++){
+        layout_broadcast_mode(l->sons[i]);
+    }
+    if(l->event==layout_tab_event){
+        layout_broadcast_mode(&((layout_tab_t *)l)->to_draw);
+    }else if(l->event==layout_list_event){
+        layout_list_t *list=(layout_list_t *)l;
+        for(size_t i=0;i<list->sons.size;i++){
+            layout_broadcast_mode(list->sons.arr[i]);
+        }
+    }
+}
+
 void layout_root_resize(int w,int h){
+    if(w<=0||h<=0){
+        return;
+    }
     root.width=w;
     root.height=h;
+    layout_window_mode_t next=w>=wide_width?LAYOUT_WINDOW_WIDE:LAYOUT_WINDOW_NARROW;
+    if(next!=window_mode){
+        window_mode=next;
+        layout_broadcast_mode(&root);
+    }
 }
 
 void layout_root_update(void){
@@ -92,8 +131,7 @@ void layout_root_update(void){
     if(w<=0||h<=0){
         return;   /* 最小化时保留上一次的布局尺寸 */
     }
-    root.width=(float)w;
-    root.height=(float)h;
+    layout_root_resize(w,h);
 
     layout_mouse(&root);
     sdlgui_consume_wheel();   /* 滚轮增量只在本帧的鼠标遍历中生效 */
@@ -3202,4 +3240,7 @@ layout_tab_t *layout_tab_create(void *parent,float w,float h,align_pos_t align_p
 
 void layout_quit(void){
     layout_delete(&root);
+    root.son_size=0;
+    window_mode=LAYOUT_WINDOW_NARROW;
+    wide_width=LAYOUT_DEFAULT_WIDE_WIDTH;
 }

@@ -506,6 +506,7 @@ void sdlgui_init(const char *title,int width,int height,const char *iconpath,con
 
     /* 先确定 Retina 缩放和逻辑坐标，后面字体按这个比例栅格化 */
     sdlgui_sync_render_geometry();
+    layout_root_resize(logical_width,logical_height);
 
 #ifdef SDL_PLATFORM_ANDROID
     SDL_AddEventWatch(sdlgui_android_pointer_watch,NULL);

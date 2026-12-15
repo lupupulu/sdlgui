@@ -174,8 +174,7 @@ static void showcase_layout(void *p){
         inner=120.0f;
     }
 
-    int wide=inner>=760.0f;
-    view->wide=wide;
+    int wide=view->wide;
 
     float left_w=wide?SDL_min(440.0f,inner*0.52f):inner;
 
@@ -238,6 +237,14 @@ static void showcase_layout(void *p){
     }
     y+=44.0f+16.0f;
 
+    /* 窄屏把文字示例放在嵌套滚动列表之前。 */
+    if(!wide){
+        for(int i=0;i<3;i++){
+            set_label_box(view->examples[i],x,y,left_w,40.0f);
+            y+=40.0f;
+        }
+        y+=12.0f;
+    }
     float column_bottom=y;
 
     /* 列表与滑块 */
@@ -271,7 +278,7 @@ static void showcase_layout(void *p){
     }
 
     float list_bottom=panel_y+panel_h+16.0f;
-    for(int i=0;i<3;i++){
+    for(int i=0;wide&&i<3;i++){
         set_label_box(view->examples[i],panel_x,list_bottom,panel_w,36.0f);
         list_bottom+=36.0f;
     }
@@ -282,13 +289,16 @@ static void showcase_layout(void *p){
     set_label_box(view->footer,x,column_bottom,left_w,22.0f);
     column_bottom+=22.0f+margin;
 
-    /* 防止整页高度为 0 时 tab 无法计算滚动范围 */
-    l->height=column_bottom>height?column_bottom:height;
+    /* 控件坐标包含滚动位移，内容高度必须相对页面原点计算。 */
+    l->height=SDL_max(height,column_bottom-l->y);
 
 }
 
 static int showcase_event(void *p,layout_event_t ev,...){
     switch(ev){
+    case LAYOUT_EV_WINDOW_MODE_CHANGED:
+        ((showcase_t *)p)->wide=layout_window_mode()==LAYOUT_WINDOW_WIDE;
+        return 0;
     case LAYOUT_EV_UPDATE: showcase_layout(p);return 0;
     default: return LAYOUT_EVENT_UNHANDLED;
     }
@@ -335,6 +345,7 @@ static int build_page(void){
         return 0;
     }
     view->tab=tab;
+    view->wide=layout_window_mode()==LAYOUT_WINDOW_WIDE;
     if(!layout_tab_add(tab,&view->l)){
         SDL_LogError(SDL_LOG_CATEGORY_APPLICATION,"tab add failed");
         layout_delete(&view->l);
@@ -532,6 +543,57 @@ static int rebuild_page_ui(void){
     return 1;
 }
 
+/* 在列表末尾放置不可见的监听节点，验证广播不依赖绘制和滚动位置。 */
+static int mode_changes;
+
+static int mode_probe(void *p,layout_event_t ev,...){
+    (void)p;
+    if(ev==LAYOUT_EV_WINDOW_MODE_CHANGED){
+        mode_changes++;
+        return 0;
+    }
+    return LAYOUT_EVENT_UNHANDLED;
+}
+
+static int check_window_mode(void){
+    layout_t *probe=layout_create(sizeof(*probe),showcase->rows[ROW_COUNT-1],
+        1,1,mode_probe,ALIGN_POS_FREE,ALIGN_SIZE_FIXED);
+    if(!probe||!showcase->wide){
+        return 0;
+    }
+    probe->enable=0;
+    SDL_Window *window=sdlgui_get_window();
+    SDL_SetWindowSize(window,360,800);
+    layout_root_update();
+    int ok=!showcase->wide&&mode_changes==1&&
+        showcase->list_panel->l.y>showcase->input->l.y;
+    float full_height=showcase->l.height;
+    layout_t *example=&showcase->examples[2]->l;
+    ok=ok&&example->y+example->height<showcase->list_section->l.y&&
+        example->y+example->height<=showcase->tab->l.height;
+    layout_tab_set_slide(showcase->tab,10000);
+    sdlgui_render_frame();
+    sdlgui_render_frame();
+    ok=ok&&showcase->l.height==full_height&&showcase->footer->l.y+22<=800&&
+        showcase->examples[1]->text.selection&&showcase->examples[2]->text.selection;
+    layout_tab_set_slide(showcase->tab,0);
+    layout_root_resize(0,0);
+    layout_root_resize(LAYOUT_DEFAULT_WIDE_WIDTH-1,480);
+    ok=ok&&!showcase->wide&&mode_changes==1;
+    SDL_SetWindowSize(window,LAYOUT_DEFAULT_WIDE_WIDTH,480);
+    layout_root_update();
+    ok=ok&&showcase->wide&&mode_changes==2&&
+        showcase->list_panel->l.x>showcase->input->l.x;
+    layout_set_wide_width(900);
+    layout_root_update();
+    ok=ok&&!showcase->wide&&mode_changes==3;
+    layout_set_wide_width(0);
+    SDL_SetWindowSize(window,(int)WINDOW_W,(int)WINDOW_H);
+    layout_root_update();
+    layout_root_update();
+    return ok&&showcase->wide&&mode_changes==4;
+}
+
 static int check_input_selection(void){
     widget_input_t *widget=showcase->input;
     widget_input_set_text(widget,"alpha beta");
@@ -554,6 +616,23 @@ static int check_input_selection(void){
 
 static int check_selection(void){
     sdlgui_render_frame();
+    /* 从直接打开的链接拖出时，不能选中文字或获得全选焦点。 */
+    draft_text_t *link=&showcase->examples[1]->text;
+    sdlgui_set_mouse_pos(link->x+3,link->y+8);
+    sdlgui_set_mouse_button(1,0,0,0,0);
+    sdlgui_render_frame();
+    sdlgui_set_mouse_pos(link->x+60,link->y+8);
+    sdlgui_render_frame();
+    int selected=draft_text_selection_range(link,NULL,NULL);
+    sdlgui_set_mouse_button(0,0,0,0,0);
+    sdlgui_render_frame();
+    SDL_Event select_all={.type=SDL_EVENT_KEY_DOWN};
+    select_all.key.key=SDLK_A;
+    select_all.key.mod=SDL_KMOD_CTRL;
+    sdlgui_handle_event(&select_all);
+    if(selected||draft_text_selection_range(link,NULL,NULL)){
+        return 0;
+    }
     draft_text_t *text=&showcase->examples[0]->text;
     float y=text->y+text->height/2;
     sdlgui_set_mouse_pos(text->x+1,y);
@@ -636,7 +715,7 @@ int main(int argc,char *argv[]){
     layout_root_update();
 
     if(argc>1&&SDL_strcmp(argv[1],"--check")==0){
-        int ok=check_input_selection()&&check_selection()&&check_switch(0);
+        int ok=check_window_mode()&&check_input_selection()&&check_selection()&&check_switch(0);
         on_selector(1,0,NULL);
         ok=ok&&rebuild_page_ui()&&!showcase->switch_widget->on&&
             !showcase->switch_widget->l.animating;
@@ -645,7 +724,7 @@ int main(int argc,char *argv[]){
         ok=ok&&rebuild_page_ui()&&showcase->switch_widget->on&&
             !showcase->switch_widget->l.animating;
         if(!ok){
-            SDL_LogError(SDL_LOG_CATEGORY_APPLICATION,"showcase: selection or switch check failed");
+            SDL_LogError(SDL_LOG_CATEGORY_APPLICATION,"showcase: window mode, selection or switch check failed");
         }
         sdlgui_quit();
         return ok?0:1;

@@ -87,7 +87,26 @@ text->url_jump=1;
 text->url_ctrl_jump=1;
 ```
 
-四个开关默认关闭。高亮和跳转可独立启用。开启任一链接功能时，悬停在链接上显示手形光标。
+四个开关默认关闭。高亮和跳转可独立启用。链接高亮只绘制下划线。仅当链接可以打开时显示手形光标，要求组合键的链接在按住 Ctrl 或 Command 前显示文本选择光标。
 启用 `url_jump` 后单击可打开 HTTP、HTTPS 网页或本地 `file:///` 地址，路径中的空格用 `%20` 表示。
-同时开启 `url_ctrl_jump` 时需按住 Ctrl 或 Command 单击。拖动不会打开链接。
+同时开启 `url_ctrl_jump` 时需按住 Ctrl 或 Command 单击。从直接打开的链接上按下并拖动时保持手形，不启动文字选择，也不会打开链接。
 `draft_text_selection_range(text,&start,&end)` 成功时返回非零，范围为 UTF-8 字节区间 `[start,end)`。
+
+### 窗口宽窄模式
+
+窗口逻辑宽度达到 808 点时使用宽模式，低于该值时使用窄模式。Android 按屏幕密度换算为 dp。
+应用可调用 `layout_set_wide_width(720)` 调整分界值，传入 0 恢复默认值，下一次根布局更新时生效。
+
+新建或重新挂接页面时，先用 `layout_window_mode()` 读取当前模式。模式变化时，
+根布局在处理鼠标和更新布局之前，向整棵布局树广播一次 `LAYOUT_EV_WINDOW_MODE_CHANGED`。
+隐藏页面、tab 内容及屏幕外的 list 项也会收到事件。未挂接的布局不会收到事件。
+回调中只记录模式，在普通更新阶段重新排版或增删节点。展示页的处理方式如下。
+
+```c
+case LAYOUT_EV_WINDOW_MODE_CHANGED:
+    view->wide=layout_window_mode()==LAYOUT_WINDOW_WIDE;
+    return 0;
+case LAYOUT_EV_UPDATE:
+    showcase_layout(view);
+    return 0;
+```
