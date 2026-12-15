@@ -106,11 +106,6 @@ static size_t input_pos(const layout_input_t *input){
     return (input!=NULL&&input->buffer!=NULL)?input->buffer->pos:0;
 }
 
-/* 与 CDS input 的 IS_LEGAL 一致：ASCII 字母数字/下划线和所有非 ASCII 字节 */
-static int input_is_word_char(unsigned char c){
-    return (c>='A'&&c<='Z')||(c>='a'&&c<='z')||(c>='0'&&c<='9')||c=='_'||c>=0x80;
-}
-
 /* 截断到 max_bytes，并保证不切断 UTF-8 字符。max_bytes=0 表示不限制。 */
 static size_t input_limit_prefix(const char *text,size_t length,size_t max_bytes){
     if(text==NULL||max_bytes==0||length<=max_bytes){
@@ -422,16 +417,7 @@ int layout_input_copy_selection(layout_input_t *input){
         return 0;
     }
 
-    size_t length=end-start;
-    char *copy=malloc(length+1);
-    if(copy==NULL){
-        return 0;
-    }
-    memcpy(copy,input_text(input)+start,length);
-    copy[length]='\0';
-    int ok=SDL_SetClipboardText(copy)?1:0;
-    free(copy);
-    return ok;
+    return widget_selection_copy(input_text(input),start,end);
 }
 
 int layout_input_cut_selection(layout_input_t *input){
@@ -465,30 +451,8 @@ int layout_input_select_word_at(layout_input_t *input,float x){
         return 0;
     }
 
-    size_t pos=input_cursor_from_x(input,x);
-    if(pos>=size){
-        pos=size-1;
-    }
-    const char *text=input_text(input);
-
-    size_t start=pos;
-    size_t end=pos;
-    if(input_is_word_char((unsigned char)text[pos])){
-        while(start>0&&input_is_word_char((unsigned char)text[start-1])){
-            start--;
-        }
-        while(end<size&&input_is_word_char((unsigned char)text[end])){
-            end++;
-        }
-    }else{
-        while(start>0&&!input_is_word_char((unsigned char)text[start-1])){
-            start--;
-        }
-        while(end<size&&!input_is_word_char((unsigned char)text[end])){
-            end++;
-        }
-    }
-
+    size_t start,end;
+    widget_selection_word(input_text(input),input_cursor_from_x(input,x),&start,&end);
     if(start==end){
         return 0;
     }
@@ -1238,8 +1202,7 @@ static void input_widget_draw_selection(widget_input_t *widget){
         .w=x2-x1,
         .h=height
     };
-    input_widget_draw_color(widget->selection_color);
-    SDL_RenderFillRect(sdlgui_get_renderer(),&rect);
+    widget_selection_draw(&rect,widget->selection_color);
 }
 
 static void input_widget_draw(void *p){
@@ -1517,14 +1480,14 @@ static void input_widget_mouse(void *p){
     widget->clear_hover=(inside&&clear_hit)?1u:0u;
 
     if(!widget->controllable){
-        widget->last_left=pressed?1u:0u;
+        widget->selection=(widget_selection_t){.last_left=pressed!=0};
         return;
     }
 
-    if(pressed&&!widget->last_left&&clear_hit){
+    if(pressed&&!widget->selection.last_left&&clear_hit){
         widget->clear_press=1;
     }
-    if(!pressed&&widget->last_left&&widget->clear_press){
+    if(!pressed&&widget->selection.last_left&&widget->clear_press){
         widget->clear_press=0;
         if(clear_hit){
             layout_input_focus(widget->input);
@@ -1533,34 +1496,20 @@ static void input_widget_mouse(void *p){
         }
     }
 
-    /* 文字区：按下定位光标并记下选区起点，拖拽扩展；双击选词 */
-    if(pressed&&inside&&!clear_hit){
-        float mouse_x=sdlgui_get_mouse_x();
+    selection_action_t action=widget_selection_mouse(&widget->selection,inside&&!clear_hit);
+    if(action!=SELECTION_NONE&&action!=SELECTION_CLICK){
+        float x=sdlgui_get_mouse_x();
         layout_input_focus(widget->input);
-        if(!widget->last_left){
-            unsigned long now=(unsigned long)SDL_GetTicks();
-            int shift=(SDL_GetModState()&SDL_KMOD_SHIFT)!=0;
-            if(widget->click_time!=0&&now-widget->click_time<400&&
-               SDL_fabsf(mouse_x-widget->click_x)<4.0f){
-                layout_input_select_word_at(widget->input,mouse_x);
-                widget->click_time=0;
-            }else{
-                if(shift){
-                    layout_input_extend_selection_at(widget->input,mouse_x);
-                }else{
-                    layout_input_set_cursor_at(widget->input,mouse_x);
-                    layout_input_begin_selection(widget->input);
-                }
-                widget->click_time=now;
-                widget->click_x=mouse_x;
-            }
+        if(action==SELECTION_WORD){
+            layout_input_select_word_at(widget->input,x);
+        }else if(action==SELECTION_EXTEND){
+            layout_input_extend_selection_at(widget->input,x);
         }else{
-            layout_input_extend_selection_at(widget->input,mouse_x);
+            layout_input_set_cursor_at(widget->input,x);
+            layout_input_begin_selection(widget->input);
         }
         input_restart_caret(widget);
     }
-
-    widget->last_left=pressed?1u:0u;
 }
 
 static void input_widget_clear(void *p){

@@ -61,6 +61,7 @@ typedef struct {
     layout_list_t *list;
     widget_slider_t *slider;
 
+    layout_label_t *examples[3];
     layout_label_t *footer;
 
     layout_t *rows[ROW_COUNT];
@@ -270,6 +271,10 @@ static void showcase_layout(void *p){
     }
 
     float list_bottom=panel_y+panel_h+16.0f;
+    for(int i=0;i<3;i++){
+        set_label_box(view->examples[i],panel_x,list_bottom,panel_w,36.0f);
+        list_bottom+=36.0f;
+    }
     if(list_bottom>column_bottom){
         column_bottom=list_bottom;
     }
@@ -456,6 +461,28 @@ static int build_page(void){
         return 0;
     }
 
+    const char *examples[]={
+        "拖动选择文字，双击选词，Ctrl/⌘ + C 复制",
+        "https://libsdl.org/  单击打开网页",
+#ifdef SDL_PLATFORM_WINDOWS
+        "file:///C:/  Ctrl + 单击打开目录"
+#else
+        "file:///tmp  Ctrl/⌘ + 单击打开目录"
+#endif
+    };
+    for(int i=0;i<3;i++){
+        view->examples[i]=layout_label_create(parent,100.0f,36.0f,ALIGN_POS_FREE,ALIGN_SIZE_FIXED,
+            ALIGN_POS_LEFT,body_font,examples[i],theme_get_text_color(TEXT_CONTEXT));
+        if(!view->examples[i]){
+            return 0;
+        }
+        draft_text_t *text=&view->examples[i]->text;
+        text->selectable=1;
+        text->url_highlight=i!=0;
+        text->url_jump=i!=0;
+        text->url_ctrl_jump=i==2;
+    }
+
     view->footer=layout_label_create(parent,100.0f,22.0f,ALIGN_POS_FREE,ALIGN_SIZE_FIXED,
         ALIGN_POS_LEFT,subtitle_font,"列表可以滚动（手机上是整页滚动）。",
         theme_get_text_color(TEXT_SUBTITLE));
@@ -503,6 +530,48 @@ static int rebuild_page_ui(void){
     widget_checkbox_set(showcase->checkbox,checked);
     layout_root_update();
     return 1;
+}
+
+static int check_input_selection(void){
+    widget_input_t *widget=showcase->input;
+    widget_input_set_text(widget,"alpha beta");
+    sdlgui_render_frame();
+    layout_input_t *input=widget->input;
+    float x=input->l.x+1;
+    sdlgui_set_mouse_pos(x,input->l.y+input->l.height/2);
+    sdlgui_set_mouse_button(1,0,0,0,0);
+    sdlgui_render_frame();
+    sdlgui_set_mouse_pos(x+100,input->l.y+input->l.height/2);
+    sdlgui_render_frame();
+    sdlgui_set_mouse_button(0,0,0,0,0);
+    sdlgui_render_frame();
+    size_t start,end;
+    int ok=layout_input_selection_range(input,&start,&end)&&start==0&&end==10;
+    widget_input_set_text(widget,"");
+    layout_input_blur();
+    return ok;
+}
+
+static int check_selection(void){
+    sdlgui_render_frame();
+    draft_text_t *text=&showcase->examples[0]->text;
+    float y=text->y+text->height/2;
+    sdlgui_set_mouse_pos(text->x+1,y);
+    sdlgui_set_mouse_button(1,0,0,0,0);
+    sdlgui_render_frame();
+    sdlgui_set_mouse_pos(text->x+50,y);
+    sdlgui_render_frame();
+    sdlgui_set_mouse_button(0,0,0,0,0);
+    sdlgui_render_frame();
+    size_t start,end;
+    if(!draft_text_selection_range(text,&start,&end)||start!=0||end<3||end%3!=0){
+        return 0;
+    }
+    SDL_Event key={.type=SDL_EVENT_KEY_DOWN};
+    key.key.key=SDLK_A;
+    key.key.mod=SDL_KMOD_GUI;
+    sdlgui_handle_event(&key);
+    return draft_text_selection_range(text,&start,&end)&&start==0&&end==SDL_strlen(text->context);
 }
 
 static int check_switch(int on){
@@ -567,7 +636,7 @@ int main(int argc,char *argv[]){
     layout_root_update();
 
     if(argc>1&&SDL_strcmp(argv[1],"--check")==0){
-        int ok=check_switch(0);
+        int ok=check_input_selection()&&check_selection()&&check_switch(0);
         on_selector(1,0,NULL);
         ok=ok&&rebuild_page_ui()&&!showcase->switch_widget->on&&
             !showcase->switch_widget->l.animating;
@@ -576,7 +645,7 @@ int main(int argc,char *argv[]){
         ok=ok&&rebuild_page_ui()&&showcase->switch_widget->on&&
             !showcase->switch_widget->l.animating;
         if(!ok){
-            SDL_LogError(SDL_LOG_CATEGORY_APPLICATION,"showcase: switch check failed");
+            SDL_LogError(SDL_LOG_CATEGORY_APPLICATION,"showcase: selection or switch check failed");
         }
         sdlgui_quit();
         return ok?0:1;

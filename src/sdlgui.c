@@ -559,6 +559,7 @@ void sdlgui_quit(void){
 #ifdef SDL_PLATFORM_ANDROID
     SDL_RemoveEventWatch(sdlgui_android_pointer_watch,NULL);
 #endif
+    selection_quit();
     input_quit();
     layout_quit();
     theme_quit();
@@ -714,7 +715,7 @@ int sdlgui_handle_event(const SDL_Event *event){
 #endif
 
     /* 焦点输入框优先处理文本和编辑键 */
-    if(layout_input_event(event)){
+    if(layout_input_event(event)||selection_key_event(event)){
         return 1;
     }
 

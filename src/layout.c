@@ -212,7 +212,9 @@ static void layout_sublayout_draw(sublayout_t *sl){
 }
 
 void layout_root_draw(void){
+    selection_frame_begin();
     layout_sublayout_draw((sublayout_t *)&root);
+    selection_frame_end();
 }
 
 
@@ -631,6 +633,7 @@ static void layout_label_draw_faded(layout_label_t *label){
     float left=draft_snap_pixel(label->l.x);
     SDL_FRect src={.x=0,.y=text->cache_top,.w=solid,.h=text->height*scale};
     SDL_FRect dst={.x=left,.y=draft_snap_pixel(text->y),.w=solid/scale,.h=text->height};
+    selection_text_draw(text,(SDL_FRect){left,dst.y,width/scale,dst.h});
     if(solid>0){
         SDL_RenderTexture(renderer,text->cache,&src,&dst);
     }
@@ -1225,6 +1228,8 @@ void draft_draw_rrect(void *p){
 static void draft_text_init(draft_text_t *d,align_pos_t align_pos,align_size_t align_size,
     TTF_Font *font,char *context,float wl,float hl,unsigned color){
     d->event=draft_text_event;
+    d->selection=NULL;
+    d->selectable=d->url_highlight=d->url_jump=d->url_ctrl_jump=0;
     d->parent=NULL;
     d->align_pos=align_pos;
     d->align_size=align_size;
@@ -1257,6 +1262,7 @@ void draft_text_clear(void *p){
     if(d==NULL){
         return;
     }
+    selection_text_clear(d);
     if(d->cache!=NULL){
         SDL_DestroyTexture(d->cache);
         d->cache=NULL;
@@ -1637,6 +1643,7 @@ void draft_draw_text(void *p){
         d->width=width;
         d->height=height;
         draft_update_layout(DRAFT_SUBLAYOUT(d));
+        selection_text_draw(d,(SDL_FRect){d->x,d->y,d->width,d->height});
         draft_text_draw_direct(d);
         return;
     }
@@ -1660,6 +1667,7 @@ void draft_draw_text(void *p){
     }
     SDL_FRect src={.x=0,.y=d->cache_top,.w=d->cache_width,.h=src_height};
     SDL_FRect dst={.x=draft_snap_pixel(d->x),.y=draft_snap_pixel(d->y),.w=width,.h=height};
+    selection_text_draw(d,dst);
     SDL_RenderTexture(renderer,d->cache,&src,&dst);
 }
 

@@ -25,6 +25,7 @@
 #include <stddef.h>
 #include <SDL3/SDL.h>
 #include "layout.h"
+#include "selection.h"
 
 /* 输入框布局处理鼠标形状、焦点、键盘输入和文字 draft；
  * 背景与光标由外部绘制，文字通过内部 draft 绘制。
@@ -184,8 +185,7 @@ typedef struct {
     unsigned anim_from_border;
     unsigned anim_to_color;
     unsigned anim_to_border;
-    unsigned long click_time;    /* 上一次点击时间，用于双击选词 */
-    float click_x;               /* 上一次点击的横坐标 */
+    widget_selection_t selection;
 
     size_t last_length;          /* 上一帧的文本状态，用于检测变化 */
     size_t last_cursor;
@@ -196,7 +196,6 @@ typedef struct {
     unsigned clear_visible:1;    /* 有内容且聚焦/悬停时才显示 */
     unsigned clear_hover:1;
     unsigned clear_press:1;
-    unsigned last_left:1;
     unsigned last_focused:1;
     unsigned caret_visible:1;
     unsigned icon_owned:1;       /* 图标纹理由控件创建，绘制时按 icon_color 染色 */

@@ -23,6 +23,14 @@
 #define SDLGUI_INTERNAL_H
 
 #include <SDL3/SDL.h>
+#include "layout.h"
+
+void selection_frame_begin(void);
+void selection_frame_end(void);
+void selection_quit(void);
+int selection_key_event(const SDL_Event *event);
+void selection_text_clear(draft_text_t *text);
+void selection_text_draw(draft_text_t *text,SDL_FRect box);
 
 /* 核心与 layout/input 模块共享的内部状态，不属于公开 API。 */
 extern SDL_Renderer *renderer;

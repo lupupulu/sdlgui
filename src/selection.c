@@ -1,0 +1,397 @@
+/*
+ * Copyright (C) 2026 Zhang Cw
+ *
+ * This file is part of pacman-gui.
+ *
+ * pacman-gui is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Lesser General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * pacman-gui is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU Lesser General Public License for more details.
+ *
+ * You should have received a copy of the GNU Lesser General Public License
+ * along with pacman-gui.  If not, see <https://www.gnu.org/licenses/>.
+ *
+ * SPDX-License-Identifier: LGPL-3.0-or-later
+ */
+
+#include "sdlgui.h"
+#include "sdlgui_internal.h"
+#include <string.h>
+
+selection_action_t widget_selection_mouse(widget_selection_t *s,int inside){
+    int down=sdlgui_get_mouse_left();
+    int begin=down&&!s->last_left;
+    s->last_left=down;
+    float x=sdlgui_get_mouse_x(),y=sdlgui_get_mouse_y();
+    int moved=SDL_fabsf(x-s->x)>=3||SDL_fabsf(y-s->y)>=3;
+    if(begin){
+        s->tracking=inside;
+        s->dragged=0;
+        if(!inside){
+            s->click_time=0;
+            return SELECTION_NONE;
+        }
+        Uint64 now=SDL_GetTicks();
+        int twice=s->click_time&&!moved&&now-s->click_time<400;
+        s->x=x;
+        s->y=y;
+        if(SDL_GetModState()&SDL_KMOD_SHIFT){
+            s->click_time=0;
+            return SELECTION_EXTEND;
+        }
+        s->click_time=twice?0:now;
+        return twice?SELECTION_WORD:SELECTION_BEGIN;
+    }
+    if(!s->tracking){
+        return SELECTION_NONE;
+    }
+    if(moved){
+        s->dragged=1;
+        s->click_time=0;
+    }
+    if(!down){
+        s->tracking=0;
+        if(!s->dragged&&inside){
+            return SELECTION_CLICK;
+        }
+    }
+    return s->dragged?SELECTION_EXTEND:SELECTION_NONE;
+}
+
+static int word_char(unsigned char c){
+    return SDL_isalnum(c)||c=='_'||c>=0x80;
+}
+
+void widget_selection_word(const char *text,size_t pos,size_t *start,size_t *end){
+    size_t size=strlen(text);
+    pos=size?SDL_min(pos,size-1):0;
+    int word=word_char(text[pos]);
+    *start=*end=pos;
+    while(*start&&word_char(text[*start-1])==word){
+        (*start)--;
+    }
+    while(*end<size&&word_char(text[*end])==word){
+        (*end)++;
+    }
+}
+
+int widget_selection_copy(const char *text,size_t start,size_t end){
+    if(start>=end||end>strlen(text)){
+        return 0;
+    }
+    char *copy=SDL_strndup(text+start,end-start);
+    int ok=copy&&SDL_SetClipboardText(copy);
+    SDL_free(copy);
+    return ok;
+}
+
+void widget_selection_draw(const SDL_FRect *rect,unsigned color){
+    SDL_Renderer *r=sdlgui_get_renderer();
+    SDL_BlendMode mode;
+    SDL_GetRenderDrawBlendMode(r,&mode);
+    SDL_SetRenderDrawBlendMode(r,SDL_BLENDMODE_BLEND);
+    SDL_SetRenderDrawColor(r,color>>24,color>>16,color>>8,color);
+    SDL_RenderFillRect(r,rect);
+    SDL_SetRenderDrawBlendMode(r,mode);
+}
+
+typedef struct {
+    size_t start,end;
+}link_t;
+
+typedef struct draft_selection {
+    widget_selection_t mouse;
+    TTF_Text *metrics;
+    char *source;
+    size_t anchor,cursor;
+    link_t *links;
+    int count,pressed,wrap,single;
+}draft_selection_t;
+
+static draft_selection_t *focus;
+static SDL_Cursor *hand,*ibeam,*hover;
+static int visible,previous_down;
+
+void selection_frame_begin(void){
+    visible=0;
+    hover=NULL;
+    if(!previous_down&&sdlgui_get_mouse_left()){
+        focus=NULL;
+    }
+}
+
+void selection_frame_end(void){
+    previous_down=sdlgui_get_mouse_left();
+    if(!visible){
+        focus=NULL;
+    }
+    SDL_Cursor *current=SDL_GetCursor();
+    if(hover&&current!=hover){
+        SDL_SetCursor(hover);
+    }else if(!hover&&current&&(current==hand||current==ibeam)){
+        SDL_SetCursor(SDL_GetDefaultCursor());
+    }
+}
+
+void selection_quit(void){
+    hover=NULL;
+    selection_frame_end();
+    SDL_DestroyCursor(hand);
+    SDL_DestroyCursor(ibeam);
+    hand=ibeam=NULL;
+    focus=NULL;
+    previous_down=0;
+}
+
+void selection_text_clear(draft_text_t *d){
+    draft_selection_t *s=d->selection;
+    if(!s){
+        return;
+    }
+    if(focus==s){
+        focus=NULL;
+    }
+    TTF_DestroyText(s->metrics);
+    SDL_free(s->source);
+    SDL_free(s->links);
+    SDL_free(s);
+    d->selection=NULL;
+}
+
+int draft_text_selection_range(const draft_text_t *d,size_t *start,size_t *end){
+    if(!focus||!d||!d->selectable||focus!=d->selection||focus->anchor==focus->cursor){
+        return 0;
+    }
+    if(start){
+        *start=SDL_min(focus->anchor,focus->cursor);
+    }
+    if(end){
+        *end=SDL_max(focus->anchor,focus->cursor);
+    }
+    return 1;
+}
+
+int selection_key_event(const SDL_Event *event){
+    if(!focus||event->type!=SDL_EVENT_KEY_DOWN){
+        return 0;
+    }
+    if(event->key.key==SDLK_ESCAPE){
+        focus=NULL;
+        return 1;
+    }
+    if(!(event->key.mod&(SDL_KMOD_CTRL|SDL_KMOD_GUI))){
+        return 0;
+    }
+    if(event->key.key==SDLK_A){
+        focus->anchor=0;
+        focus->cursor=strlen(focus->source);
+        return 1;
+    }
+    if(event->key.key==SDLK_C){
+        return widget_selection_copy(focus->source,SDL_min(focus->anchor,focus->cursor),
+            SDL_max(focus->anchor,focus->cursor));
+    }
+    return 0;
+}
+
+/* 仅识别明确的网页和本地文件 URI，避免将任意协议交给系统。 */
+static void find_links(draft_selection_t *s){
+    const char *text=s->source;
+    for(size_t i=0;text[i];i++){
+        int file=!SDL_strncasecmp(text+i,"file:///",8);
+        int prefix=file||!SDL_strncasecmp(text+i,"https://",8)?8:
+            !SDL_strncasecmp(text+i,"http://",7)?7:0;
+        if(!prefix||(i&&SDL_isalnum((unsigned char)text[i-1]))){
+            continue;
+        }
+        size_t j=i+prefix;
+        if(!file&&strchr("/?#",text[j])){
+            continue;
+        }
+        int depth=0;
+        while((unsigned char)text[j]>32&&!strchr("<>\"`\\",text[j])){
+            if((unsigned char)text[j]>=128){
+                const char *p=text+j;
+                SDL_StepUTF8(&p,NULL);
+                char buf[5]={0};
+                SDL_memcpy(buf,text+j,p-(text+j));
+                if(strstr("，。；！？、（）【】《》“”　",buf)){
+                    break;
+                }
+                j=p-text;
+                continue;
+            }
+            if(text[j]=='('){
+                depth++;
+            }else if(text[j]==')'&&depth--==0){
+                break;
+            }
+            j++;
+        }
+        while(j>i+prefix&&strchr(".,;:!?']}",text[j-1])){
+            j--;
+        }
+        if(j==i+prefix&&!file){
+            continue;
+        }
+        link_t *links=SDL_realloc(s->links,(s->count+1)*sizeof(*links));
+        if(!links){
+            return;
+        }
+        s->links=links;
+        s->links[s->count++]=(link_t){.start=i,.end=j};
+        i=j-1;
+    }
+}
+
+static draft_selection_t *prepare_text(draft_text_t *d,float scale){
+    int single=!d->can_enter||d->center_ink;
+    int wrap=d->width_limit>0&&!d->center_ink?(int)(d->width_limit*scale+0.5f):0;
+    draft_selection_t *s=d->selection;
+    if(s&&s->single==single&&s->wrap==wrap&&!strcmp(s->source,d->context)&&
+        TTF_GetTextFont(s->metrics)==d->font){
+        return s;
+    }
+    selection_text_clear(d);
+    d->selection=s=SDL_calloc(1,sizeof(*s));
+    if(!s){
+        return NULL;
+    }
+    s->single=single;
+    s->wrap=wrap;
+    s->mouse.last_left=previous_down;
+    s->pressed=-1;
+    s->source=SDL_strdup(d->context);
+    if(s->source){
+        if(single){
+            for(char *p=s->source;*p;p++){
+                if(*p=='\n'||*p=='\r'){
+                    *p=' ';
+                }
+            }
+        }
+        s->metrics=TTF_CreateText(NULL,d->font,s->source,0);
+        if(single){
+            memcpy(s->source,d->context,strlen(d->context)+1);
+        }
+    }
+    if(!s->metrics||!TTF_SetTextWrapWidth(s->metrics,wrap)){
+        selection_text_clear(d);
+        return NULL;
+    }
+    find_links(s);
+    return s;
+}
+
+/* SDL_ttf 返回物理像素下每行的矩形，裁掉超出文本可见高度的部分。 */
+static void draw_range(draft_text_t *d,SDL_FRect box,size_t start,size_t end,int link){
+    int n=0;
+    TTF_SubString **lines=TTF_GetTextSubStringsForRange(d->selection->metrics,start,end-start,&n);
+    float scale=sdlgui_get_scale();
+    for(int i=0;i<n;i++){
+        SDL_Rect r=lines[i]->rect;
+        SDL_FRect row={box.x+r.x/scale,box.y+(r.y-d->cache_top)/scale,r.w/scale,r.h/scale};
+        SDL_FRect rect;
+        if(SDL_GetRectIntersectionFloat(&box,&row,&rect)){
+            widget_selection_draw(&rect,link?0x378fee32u:0x378fee88u);
+            if(link){
+                rect.y+=rect.h-1;
+                rect.h=1;
+                widget_selection_draw(&rect,0x378feeffu);
+            }
+        }
+    }
+    SDL_free(lines);
+}
+
+static void open_link(draft_selection_t *s,int index){
+    link_t link=s->links[index];
+    char *url=SDL_strndup(s->source+link.start,link.end-link.start);
+    if(url){
+        if(!SDL_OpenURL(url)){
+            SDL_LogWarn(SDL_LOG_CATEGORY_APPLICATION,"%s",SDL_GetError());
+        }
+        SDL_free(url);
+    }
+}
+
+void selection_text_draw(draft_text_t *d,SDL_FRect box){
+    if(!d->selectable&&!d->url_highlight&&!d->url_jump){
+        selection_text_clear(d);
+        return;
+    }
+    float scale=sdlgui_get_scale();
+    draft_selection_t *s=prepare_text(d,scale);
+    if(!s){
+        return;
+    }
+    float x=sdlgui_get_mouse_x(),y=sdlgui_get_mouse_y();
+    int inside=x>=box.x&&x<box.x+box.w&&y>=box.y&&y<box.y+box.h;
+    if(inside&&SDL_RenderClipEnabled(renderer)){
+        SDL_Rect clip;
+        SDL_GetRenderClipRect(renderer,&clip);
+        SDL_Point pt={(int)x,(int)y};
+        inside=SDL_PointInRect(&pt,&clip);
+    }
+    int px=(int)((x-box.x)*scale),py=(int)((y-box.y)*scale+d->cache_top);
+    TTF_SubString glyph={0};
+    int hit=(inside||s->mouse.tracking)&&TTF_GetTextSubStringForPoint(s->metrics,px,py,&glyph);
+    SDL_Point point={px,py};
+    int link=-1;
+    for(int i=0;i<s->count;i++){
+        link_t span=s->links[i];
+        if(d->url_highlight){
+            draw_range(d,box,span.start,span.end,1);
+        }
+        if(inside&&hit&&SDL_PointInRect(&point,&glyph.rect)&&
+            glyph.offset>=(int)span.start&&glyph.offset<(int)span.end){
+            link=i;
+        }
+    }
+    if(inside&&(d->selectable||(link>=0&&(d->url_jump||d->url_highlight)))){
+        int pointer=link>=0&&(d->url_jump||d->url_highlight);
+        SDL_Cursor **cursor=pointer?&hand:&ibeam;
+        if(!*cursor){
+            *cursor=SDL_CreateSystemCursor(pointer?SDL_SYSTEM_CURSOR_POINTER:SDL_SYSTEM_CURSOR_TEXT);
+        }
+        hover=*cursor;
+    }
+    int jump=d->url_jump&&link>=0&&(!d->url_ctrl_jump||
+        (SDL_GetModState()&(SDL_KMOD_CTRL|SDL_KMOD_GUI)));
+    selection_action_t action=widget_selection_mouse(&s->mouse,inside&&hit&&(d->selectable||jump));
+    size_t pos=SDL_max(0,glyph.offset);
+    if(px>=glyph.rect.x+glyph.rect.w/2){
+        pos+=glyph.length;
+    }
+    if(hit){
+        pos=SDL_min(pos,strlen(s->source));
+    }
+    if(action==SELECTION_BEGIN||(action==SELECTION_WORD&&jump)){
+        s->pressed=jump?link:-1;
+        s->anchor=s->cursor=pos;
+    }else if(action==SELECTION_EXTEND){
+        s->pressed=-1;
+        s->cursor=pos;
+    }else if(action==SELECTION_WORD){
+        s->pressed=-1;
+        widget_selection_word(s->source,SDL_max(0,glyph.offset),&s->anchor,&s->cursor);
+    }else if(action==SELECTION_CLICK&&jump&&s->pressed==link){
+        open_link(s,link);
+        s->mouse.click_time=0;
+    }
+    if(d->selectable&&action!=SELECTION_NONE){
+        focus=s;
+    }
+    if(focus==s&&d->selectable){
+        visible=1;
+        size_t start,end;
+        if(draft_text_selection_range(d,&start,&end)){
+            draw_range(d,box,start,end,0);
+        }
+    }
+}

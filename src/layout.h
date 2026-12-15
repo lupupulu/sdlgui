@@ -203,6 +203,10 @@ typedef struct {
     unsigned can_enter:1; // 允许多行显示
     unsigned can_change:1; // 显示内容可以发生变化
     unsigned center_ink:1; /* 缓存单行文字时按可见字形的高度对齐，按 width_limit 裁剪。 */
+    unsigned selectable:1; // 是否可以选择文字
+    unsigned url_highlight:1; // 是否高亮url
+    unsigned url_jump:1; // 是否可以单击用浏览器或文件管理器打开url
+    unsigned url_ctrl_jump:1; // 是否需要按住ctrl/command触发url
 
     TTF_Font *font;    // 行高由 TTF_GetFontHeight(font) 在绘制时读取
     char *context;    // 借用调用方的字符串，create 不复制也不负责释放
@@ -218,7 +222,10 @@ typedef struct {
     float cache_width;
     float cache_height;
     float cache_top;
+    struct draft_selection *selection;
 }draft_text_t;
+
+int draft_text_selection_range(const draft_text_t *text,size_t *start,size_t *end);
 
 /* wl/hl 是最大宽高限制，0 表示不限制；width/height 在 create 或 draw 时
  * 更新为最终渲染尺寸。can_change=0 时 create 会预先测量并建立缓存。 */

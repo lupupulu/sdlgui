@@ -73,3 +73,21 @@ APK 里的 assets 不能直接用 fopen 读取：展示页启动时调用 `sdlgu
 `LAYOUT_EV_CLEAR`。重新挂接和侧栏紧凑模式变化会通知相应子布局 `LAYOUT_EV_PARENT_UPDATE`。
 
 本次变更调整了布局结构体及构造函数签名，使用动态库的程序也需要重新编译。
+
+### 文本选区和链接
+
+运行 `make test`，在列表下方试用拖选、双击选词、Shift 扩选和 Ctrl/Command + A、C。Esc 清除选区。
+输入框和普通文本共用 `src/selection.h` 的 `widget_selection_t`，状态可零初始化。
+
+```c
+draft_text_t *text=&label->text;
+text->selectable=1;
+text->url_highlight=1;
+text->url_jump=1;
+text->url_ctrl_jump=1;
+```
+
+四个开关默认关闭。高亮和跳转可独立启用。开启任一链接功能时，悬停在链接上显示手形光标。
+启用 `url_jump` 后单击可打开 HTTP、HTTPS 网页或本地 `file:///` 地址，路径中的空格用 `%20` 表示。
+同时开启 `url_ctrl_jump` 时需按住 Ctrl 或 Command 单击。拖动不会打开链接。
+`draft_text_selection_range(text,&start,&end)` 成功时返回非零，范围为 UTF-8 字节区间 `[start,end)`。
