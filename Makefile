@@ -12,12 +12,12 @@ LDLIBS += -framework CoreFoundation -framework CoreText
 else
 PKGS += fontconfig
 endif
-CPPFLAGS += -Isrc -Isrc/sdlgui $(shell $(PKGCONF) --cflags $(PKGS))
+CPPFLAGS += -Isrc $(shell $(PKGCONF) --cflags $(PKGS))
 CFLAGS ?= -O2 -g
 PICFLAGS ?= -fPIC
 CFLAGS += -std=c99 -Wall -Wextra -Wshadow -MMD -MP $(PICFLAGS)
 LDLIBS += $(shell $(PKGCONF) --libs $(PKGS)) -lm
-OBJS := $(patsubst src/sdlgui/%.c,build/%.o,$(wildcard src/sdlgui/*.c)) build/cds.o build/pacman_pixel_font.o build/lost_icon.o
+OBJS := $(patsubst src/%.c,build/%.o,$(wildcard src/*.c)) build/cds.o build/pacman_pixel_font.o build/lost_icon.o
 
 # 动态库：Linux/BSD 为 .so，macOS 为 .dylib，Windows(MinGW) 为 .dll + 导入库。
 UNAME_S := $(shell uname -s)
@@ -49,7 +49,7 @@ build:
 	mkdir -p $@
 
 $(OBJS): | build prepare-cds
-build/%.o: src/sdlgui/%.c
+build/%.o: src/%.c
 	$(CC) $(CPPFLAGS) $(CFLAGS) -c $< -o $@
 
 build/cds.o: src/CDS/cds.c

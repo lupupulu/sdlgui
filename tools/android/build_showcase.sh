@@ -27,9 +27,9 @@ mkdir -p "$objdir"
 
 # shellcheck disable=SC2046
 cflags="-std=c99 -O2 -g -fPIC -Wno-typedef-redefinition -D__ANDROID__=1 -DSDLGUI_NO_GETTEXT=1 \
- -Isrc -Isrc/sdlgui $(android_headers)"
+ -Isrc $(android_headers)"
 
-for src in src/sdlgui/*.c src/CDS/cds.c build/pacman_pixel_font.c build/lost_icon.c \
+for src in src/*.c src/CDS/cds.c build/pacman_pixel_font.c build/lost_icon.c \
     build/android/sdlgui_assets.c tests/showcase.c; do
     name=$(basename "$src" .c)
     "$cc" --target="$abi-linux-android$api" $cflags -c "$src" -o "$objdir/$name.o"
