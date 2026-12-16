@@ -31,15 +31,15 @@ typedef struct {
     unsigned last_left:1;
     unsigned tracking:1;
     unsigned dragged:1;
-}widget_selection_t;
+}selection_t;
 
 typedef enum {
     SELECTION_NONE,SELECTION_BEGIN,SELECTION_EXTEND,SELECTION_WORD,SELECTION_CLICK
 }selection_action_t;
 
-selection_action_t widget_selection_mouse(widget_selection_t *state,int inside);
-void widget_selection_word(const char *text,size_t pos,size_t *start,size_t *end);
-int widget_selection_copy(const char *text,size_t start,size_t end);
-void widget_selection_draw(const SDL_FRect *rect,unsigned color);
+selection_action_t selection_mouse(selection_t *state,int inside);
+void selection_word(const char *text,size_t pos,size_t *start,size_t *end);
+int selection_copy(const char *text,size_t start,size_t end);
+void selection_draw(const SDL_FRect *rect,unsigned color);
 
 #endif

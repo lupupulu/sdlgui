@@ -23,7 +23,7 @@
 #include "sdlgui_internal.h"
 #include <string.h>
 
-selection_action_t widget_selection_mouse(widget_selection_t *s,int inside){
+selection_action_t selection_mouse(selection_t *s,int inside){
     int down=sdlgui_get_mouse_left();
     int begin=down&&!s->last_left;
     s->last_left=down;
@@ -67,7 +67,7 @@ static int word_char(unsigned char c){
     return SDL_isalnum(c)||c=='_'||c>=0x80;
 }
 
-void widget_selection_word(const char *text,size_t pos,size_t *start,size_t *end){
+void selection_word(const char *text,size_t pos,size_t *start,size_t *end){
     size_t size=strlen(text);
     pos=size?SDL_min(pos,size-1):0;
     int word=word_char(text[pos]);
@@ -80,7 +80,7 @@ void widget_selection_word(const char *text,size_t pos,size_t *start,size_t *end
     }
 }
 
-int widget_selection_copy(const char *text,size_t start,size_t end){
+int selection_copy(const char *text,size_t start,size_t end){
     if(start>=end||end>strlen(text)){
         return 0;
     }
@@ -90,7 +90,7 @@ int widget_selection_copy(const char *text,size_t start,size_t end){
     return ok;
 }
 
-void widget_selection_draw(const SDL_FRect *rect,unsigned color){
+void selection_draw(const SDL_FRect *rect,unsigned color){
     SDL_Renderer *r=sdlgui_get_renderer();
     SDL_BlendMode mode;
     SDL_GetRenderDrawBlendMode(r,&mode);
@@ -105,7 +105,7 @@ typedef struct {
 }link_t;
 
 typedef struct draft_selection {
-    widget_selection_t mouse;
+    selection_t mouse;
     TTF_Text *metrics;
     char *source;
     size_t anchor,cursor;
@@ -194,7 +194,7 @@ int selection_key_event(const SDL_Event *event){
         return 1;
     }
     if(event->key.key==SDLK_C){
-        return widget_selection_copy(focus->source,SDL_min(focus->anchor,focus->cursor),
+        return selection_copy(focus->source,SDL_min(focus->anchor,focus->cursor),
             SDL_max(focus->anchor,focus->cursor));
     }
     return 0;
@@ -311,9 +311,9 @@ static int draw_range(draft_text_t *d,SDL_FRect box,size_t start,size_t end,int 
                 }
                 rect.y+=rect.h-1;
                 rect.h=1;
-                widget_selection_draw(&rect,0x378feeffu);
+                selection_draw(&rect,0x378feeffu);
             }else{
-                widget_selection_draw(&rect,0x378fee88u);
+                selection_draw(&rect,0x378fee88u);
             }
         }
     }
@@ -379,7 +379,7 @@ void selection_text_draw(draft_text_t *d,SDL_FRect box){
         }
         hover=*cursor;
     }
-    selection_action_t action=widget_selection_mouse(&s->mouse,inside&&((hit&&d->selectable)||jump));
+    selection_action_t action=selection_mouse(&s->mouse,inside&&((hit&&d->selectable)||jump));
     if(s->direct_press){
         s->mouse.click_time=0;
         if(!sdlgui_get_mouse_left()){
@@ -406,7 +406,7 @@ void selection_text_draw(draft_text_t *d,SDL_FRect box){
         s->cursor=pos;
     }else if(action==SELECTION_WORD){
         s->pressed=-1;
-        widget_selection_word(s->source,SDL_max(0,glyph.offset),&s->anchor,&s->cursor);
+        selection_word(s->source,SDL_max(0,glyph.offset),&s->anchor,&s->cursor);
     }else if(action==SELECTION_CLICK&&jump&&s->pressed==link){
         open_link(s,link);
         s->mouse.click_time=0;

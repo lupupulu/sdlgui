@@ -417,7 +417,7 @@ int layout_input_copy_selection(layout_input_t *input){
         return 0;
     }
 
-    return widget_selection_copy(input_text(input),start,end);
+    return selection_copy(input_text(input),start,end);
 }
 
 int layout_input_cut_selection(layout_input_t *input){
@@ -452,7 +452,7 @@ int layout_input_select_word_at(layout_input_t *input,float x){
     }
 
     size_t start,end;
-    widget_selection_word(input_text(input),input_cursor_from_x(input,x),&start,&end);
+    selection_word(input_text(input),input_cursor_from_x(input,x),&start,&end);
     if(start==end){
         return 0;
     }
@@ -1202,7 +1202,7 @@ static void input_widget_draw_selection(widget_input_t *widget){
         .w=x2-x1,
         .h=height
     };
-    widget_selection_draw(&rect,widget->selection_color);
+    selection_draw(&rect,widget->selection_color);
 }
 
 static void input_widget_draw(void *p){
@@ -1480,7 +1480,7 @@ static void input_widget_mouse(void *p){
     widget->clear_hover=(inside&&clear_hit)?1u:0u;
 
     if(!widget->controllable){
-        widget->selection=(widget_selection_t){.last_left=pressed!=0};
+        widget->selection=(selection_t){.last_left=pressed!=0};
         return;
     }
 
@@ -1496,7 +1496,7 @@ static void input_widget_mouse(void *p){
         }
     }
 
-    selection_action_t action=widget_selection_mouse(&widget->selection,inside&&!clear_hit);
+    selection_action_t action=selection_mouse(&widget->selection,inside&&!clear_hit);
     if(action!=SELECTION_NONE&&action!=SELECTION_CLICK){
         float x=sdlgui_get_mouse_x();
         layout_input_focus(widget->input);

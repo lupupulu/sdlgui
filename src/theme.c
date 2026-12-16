@@ -121,8 +121,7 @@ static const theme_color_rule_t theme_color_rules[]={
     {.key="sidebar.hover",.legacy_index=THEME_COLOR_OPTIONAL,.light=0xE3E7EAFF,.dark=0x2A2E32FF},
     {.key="sidebar.selected",.legacy_index=THEME_COLOR_OPTIONAL,.light=0x3DAEE9FF,.dark=0x3DAEE9FF},
     {.key="message.background",.legacy_index=THEME_COLOR_BUILTIN,.light=0x232629EB,.dark=0xEFF0F1EB},
-    {.key="message.text",.legacy_index=THEME_COLOR_BUILTIN,.light=0xFCFCFCFF,.dark=0x202326FF},
-    {.key="sidebar.grip",.legacy_index=THEME_COLOR_OPTIONAL,.light=0x7B8792FF,.dark=0x929BA4FF}
+    {.key="message.text",.legacy_index=THEME_COLOR_BUILTIN,.light=0xFCFCFCFF,.dark=0x202326FF}
 };
 
 typedef enum {

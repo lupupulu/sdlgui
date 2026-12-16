@@ -77,7 +77,7 @@ APK 里的 assets 不能直接用 fopen 读取：展示页启动时调用 `sdlgu
 ### 文本选区和链接
 
 运行 `make test`，在列表下方试用拖选、双击选词、Shift 扩选和 Ctrl/Command + A、C。Esc 清除选区。
-输入框和普通文本共用 `src/selection.h` 的 `widget_selection_t`，状态可零初始化。
+输入框和普通文本共用 `src/selection.h` 的 `selection_t`，状态可零初始化。
 
 ```c
 draft_text_t *text=&label->text;

@@ -185,7 +185,7 @@ typedef struct {
     unsigned anim_from_border;
     unsigned anim_to_color;
     unsigned anim_to_border;
-    widget_selection_t selection;
+    selection_t selection;
 
     size_t last_length;          /* 上一帧的文本状态，用于检测变化 */
     size_t last_cursor;

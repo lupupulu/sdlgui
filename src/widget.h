@@ -66,7 +66,7 @@ widget_button_t *widget_button_create_subtitle(void *parent,float width,align_po
 int widget_button_set_text(widget_button_t *button,const char *text);
 
 /* 开关状态回调：on 是切换后的状态，0=关，1=开 */
-typedef void (*switch_callback_func)(int on,void *data);
+typedef void (*widget_switch_callback_func)(int on,void *data);
 
 typedef struct {
     layout_t l;
@@ -80,7 +80,7 @@ typedef struct {
     unsigned on_color;
     float corner_radius;
     unsigned long animation_time;
-    switch_callback_func callback;
+    widget_switch_callback_func callback;
     void *data;
 }widget_switch_t;
 
@@ -90,11 +90,11 @@ typedef struct {
 widget_switch_t *widget_switch_create_raw(void *parent,float w,float track_h,float knob_h,
     float r,align_pos_t align_pos,align_size_t align_size,unsigned off_color,unsigned on_color,
     unsigned long animation_time,SDL_Texture *knob_icon,
-    switch_callback_func callback,void *data);
+    widget_switch_callback_func callback,void *data);
 
 /* 开关总长取 switch.width，高度取 button.height，旋钮高度取
  * switch.icon_height，颜色、动画与旋钮纹理也取主题值。 */
-widget_switch_t *widget_switch_create(void *parent,align_pos_t align_pos,align_size_t align_size,switch_callback_func callback,void *data);
+widget_switch_t *widget_switch_create(void *parent,align_pos_t align_pos,align_size_t align_size,widget_switch_callback_func callback,void *data);
 
 /* 程序化设置状态；会启动旋钮动画，但不触发 callback。 */
 void widget_switch_set(widget_switch_t *sw,int on);
@@ -116,23 +116,23 @@ typedef struct {
     float size;
     float corner_radius;
     unsigned long animation_time;
-    switch_callback_func callback;
+    widget_switch_callback_func callback;
     void *data;
 }widget_checkbox_t;
 
-widget_checkbox_t *widget_checkbox_create(void *parent,align_pos_t align_pos,align_size_t align_size,switch_callback_func callback,void *data);
+widget_checkbox_t *widget_checkbox_create(void *parent,align_pos_t align_pos,align_size_t align_size,widget_switch_callback_func callback,void *data);
 /* 程序设置不会触发点击回调。文字会复制，传 NULL 可清除。 */
 void widget_checkbox_set(widget_checkbox_t *checkbox,int on);
 int widget_checkbox_set_text(widget_checkbox_t *checkbox,const char *text);
 
 
-typedef void (*selector_callback_func)(size_t now,size_t from,void *data);
+typedef void (*widget_selector_callback_func)(size_t now,size_t from,void *data);
 typedef struct {
     layout_list_t l;
     size_t now_button;
     unsigned vertical:1;      /* 纵向导航；默认仍为横向选择器 */
     unsigned controllable:1;   /* 0 时忽略鼠标点击 */
-    selector_callback_func callback;
+    widget_selector_callback_func callback;
     void *data;
 
     /* 内部状态 */
@@ -161,21 +161,21 @@ widget_selector_t *widget_selector_create_raw(void *parent,align_pos_t align_pos
     float height,float r,TTF_Font *font,const char *const *items,size_t count,
     unsigned track_color,unsigned selected_color,unsigned text_color,
     unsigned long animation_time,
-    selector_callback_func callback,void *data);
+    widget_selector_callback_func callback,void *data);
 
 /* 可变参数部分是若干项目文字，以 NULL 结尾；每项宽度不超过 item_width。
  * 文字支持 draft_create_icon_with_text() 的 \icon 标记。
  * 点击切换后 callback(now,from,data)。 */
 widget_selector_t *widget_selector_create(void *parent,align_pos_t align_pos,align_size_t align_size,float item_width,
-    selector_callback_func callback,void *data,...);
+    widget_selector_callback_func callback,void *data,...);
 /* 大号选择器：文字使用 TEXT_TITLE，高度取标题行高（至少 button.height）。 */
 widget_selector_t *widget_selector_create_title(void *parent,align_pos_t align_pos,align_size_t align_size,float item_width,
-    selector_callback_func callback,void *data,...);
+    widget_selector_callback_func callback,void *data,...);
 
 /* 竖向滑动选择器，每行一项。切换时长读取 slider.vertical.animation_time。 */
 widget_selector_t *widget_slider_vertical_create(void *parent,align_pos_t align_pos,align_size_t align_size,
     float item_width,float item_height,TTF_Font *font,const char *const *items,size_t count,
-    selector_callback_func callback,void *data);
+    widget_selector_callback_func callback,void *data);
 
 /* 设置/重设第 i 项文字（会重建该项文字纹理）和项目宽度。 */
 void widget_selector_set_item(widget_selector_t *selector,size_t i,const char *text);
@@ -193,7 +193,7 @@ typedef struct {
     widget_selector_t *selector;
 
     /* selector 原来的 callback/data；tabs 会覆盖成内部转发函数 */
-    selector_callback_func selector_callback;
+    widget_selector_callback_func selector_callback;
     void *selector_data;
 
     layout_t **pages;
@@ -241,14 +241,12 @@ typedef struct widget_sidebar_t {
     draft_text_t *brand;
     widget_sidebar_entry_t *items;
     size_t count;
-    SDL_Cursor *resize_cursor;
     float content_min_width;
     float preferred_width;
     float sidebar_width;
     float expand_progress;  /* 0 为紧凑栏，1 为展开栏，动画中保留中间值 */
     float expand_from_progress;
     unsigned long animation_time;
-    float drag_offset;
     size_t hover;
     size_t pressed;
     unsigned collapsed:1;
@@ -259,8 +257,9 @@ typedef struct widget_sidebar_t {
 
 /* 创建左侧导航和右侧页面容器。控件首成员为 layout_t，归 parent 管理。
  * 控件会复制标题和导航项；content_min_width 为右侧内容区的最小宽度。
- * 首次展开宽度和导航配色读取主题的 [sidebar] 表，开合时长读取
- * sidebar.animation_time。 */
+ * 展开宽度和导航配色读取主题的 [sidebar] 表，开合时长读取
+ * sidebar.animation_time；宽度固定，不提供拖动调整。内容和侧栏展开后放不下时，
+ * 侧栏展开会覆盖父布局并隐藏页面，收回后再恢复。 */
 widget_sidebar_t *widget_sidebar_create(layout_t *parent,align_pos_t align_pos,align_size_t align_size,float content_min_width,
     const char *title,const widget_sidebar_item_t *items,size_t count);
 /* tabs 归侧栏管理。用 widget_set_tabs() 按导航项的对应顺序设置页面。 */
@@ -270,7 +269,7 @@ int widget_sidebar_handle_event(widget_sidebar_t *sidebar,const SDL_Event *event
 
 
 /* offset 是内容滚动偏移（逻辑像素），不是相对增量 */
-typedef void (*slider_callback_func)(float offset,void *data);
+typedef void (*widget_slider_callback_func)(float offset,void *data);
 typedef struct {
     layout_t l;
     draft_rrect_t *slider;
@@ -286,7 +285,7 @@ typedef struct {
     unsigned dragging:1;
     unsigned last_left:1;
 
-    slider_callback_func callback;
+    widget_slider_callback_func callback;
     void *data;
 }widget_slider_t;
 
@@ -294,7 +293,7 @@ typedef struct {
  * 比例并限制在 least_height 以上。callback 收到绝对滚动偏移，
  * 可直接用于 layout_list_set_slide()。 */
 widget_slider_t *widget_slider_create(void *parent,align_pos_t align_pos,align_size_t align_size,align_pos_t slider_pos,align_size_t slider_size,
-    float all_height,int direction,slider_callback_func callback,void *data);
+    float all_height,int direction,widget_slider_callback_func callback,void *data);
 
 /* 同步滑块位置（例如列表滚轮滚动后调用），不触发 callback。 */
 void widget_slider_set(widget_slider_t *slider,float offset);
@@ -324,12 +323,12 @@ widget_item_t *widget_item_create_raw(void *parent,align_pos_t align_pos,align_s
 
 /* 右侧开关/按钮；按钮宽度取主题 switch_width。 */
 widget_item_t *widget_item_switch_create(void *parent,align_pos_t align_pos,align_size_t align_size,const char *text,
-    switch_callback_func callback,void *data);
+    widget_switch_callback_func callback,void *data);
 widget_item_t *widget_item_with_button_create(void *parent,align_pos_t align_pos,align_size_t align_size,const char *text,
     const char *button,button_callback_func callback,void *data);
 /* 右侧 selector；每一项宽度取主题 selector_item_width。 */
 widget_item_t *widget_item_selector_create(void *parent,align_pos_t align_pos,align_size_t align_size,const char *text,
-    selector_callback_func callback,void *data,...);
+    widget_selector_callback_func callback,void *data,...);
 
 
 typedef struct {
