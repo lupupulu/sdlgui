@@ -11,6 +11,8 @@
 #
 # 依赖：curl、unzip、keytool（JDK）、Android SDK（platform、build-tools、ndk）。
 
+ANDROID_VERSION_CODE=${ANDROID_VERSION_CODE:-3}
+ANDROID_VERSION_NAME=${ANDROID_VERSION_NAME:-0.0.3}
 ANDROID_SDL3_VERSION=${ANDROID_SDL3_VERSION:-3.4.22}
 ANDROID_SDL3_TTF_VERSION=${ANDROID_SDL3_TTF_VERSION:-3.2.2}
 ANDROID_SDL3_IMAGE_VERSION=${ANDROID_SDL3_IMAGE_VERSION:-3.4.8}
@@ -146,8 +148,8 @@ android_write_manifest(){
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="$package"
-    android:versionCode="1"
-    android:versionName="0.0.2">
+    android:versionCode="$ANDROID_VERSION_CODE"
+    android:versionName="$ANDROID_VERSION_NAME">
     <uses-sdk android:minSdkVersion="$ANDROID_MIN_API" android:targetSdkVersion="$ANDROID_TARGET_SDK" />
     <uses-feature android:glEsVersion="0x00020000" android:required="true" />
     <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
@@ -155,6 +157,7 @@ android_write_manifest(){
         android:label="$label"
         android:allowBackup="false"
         android:debuggable="true"
+        android:enableOnBackInvokedCallback="false"
         android:hardwareAccelerated="true"
         android:theme="@android:style/Theme.NoTitleBar.Fullscreen">
         <activity
@@ -207,7 +210,7 @@ android_package(){
     "$ANDROID_BUILD_TOOLS/aapt2" link -o "$build/base.apk" -I "$ANDROID_JAR" \
         --manifest "$manifest" -A "$assets_dir" \
         --min-sdk-version "$ANDROID_MIN_API" --target-sdk-version "$ANDROID_TARGET_SDK" \
-        --version-code 1 --version-name 0.0.2 || android_die "aapt2 链接失败"
+        --version-code "$ANDROID_VERSION_CODE" --version-name "$ANDROID_VERSION_NAME" || android_die "aapt2 链接失败"
 
     (cd "$build" && zip -q -0 base.apk lib/"$abi"/*.so)
     (cd "$build/dex" && zip -q "$build/base.apk" classes.dex)

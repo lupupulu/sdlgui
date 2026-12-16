@@ -67,6 +67,8 @@ static int layout_default_event(void *p,layout_event_t ev,...){
 }
 
 static layout_t root={.son_resizable=1,.enable=1,.active=1,.event=layout_default_event};
+/* 一次触摸拖动期间锁定的滚动目标，由 layout_scroll_begin() 设置。 */
+static layout_t *scroll_gesture_target=NULL;
 
 static int wide_width=LAYOUT_DEFAULT_WIDE_WIDTH;
 static layout_window_mode_t window_mode=LAYOUT_WINDOW_NARROW;
@@ -378,6 +380,9 @@ int layout_attach(layout_t *child,layout_t *parent){
 }
 
 void layout_delete(layout_t *l){
+    if(scroll_gesture_target==l){
+        scroll_gesture_target=NULL;
+    }
     /* 逆序删除：后创建的子布局可能持有对先创建兄弟的回调/指针
      * （例如 tabs 会恢复外部 selector 的 callback），逆序能保证被引用的
      * 对象还活着；和构造顺序相反的析构也更符合栈式生命周期。 */
@@ -521,8 +526,12 @@ static layout_t *layout_scroll_find(layout_t *l,float x,float y){
     return NULL;
 }
 
-int layout_scroll_at(float x,float y,float delta){
-    layout_t *target=layout_scroll_find(&root,x,y);
+void layout_scroll_begin(float x,float y){
+    scroll_gesture_target=layout_scroll_find(&root,x,y);
+}
+
+int layout_scroll_drag(float delta){
+    layout_t *target=scroll_gesture_target;
     if(target==NULL||delta==0.0f){
         return 0;
     }
@@ -537,6 +546,17 @@ int layout_scroll_at(float x,float y,float delta){
         return 1;
     }
     return 0;
+}
+
+void layout_scroll_end(void){
+    scroll_gesture_target=NULL;
+}
+
+int layout_scroll_at(float x,float y,float delta){
+    layout_scroll_begin(x,y);
+    int handled=layout_scroll_drag(delta);
+    layout_scroll_end();
+    return handled;
 }
 
 void layout_mouse(void *p){

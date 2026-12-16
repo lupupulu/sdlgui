@@ -691,11 +691,16 @@ int sdlgui_handle_event(const SDL_Event *event){
         static float touch_last_y=0.0f;
 
         if(event->type==SDL_EVENT_FINGER_DOWN&&!touch_active){
+            int logical_w=0,logical_h=0;
+            sdlgui_get_logical_size(&logical_w,&logical_h);
             touch_active=1;
             touch_moved=0;
             touch_start_x=event->tfinger.x;
             touch_start_y=event->tfinger.y;
             touch_last_y=event->tfinger.y;
+            /* 滚动目标在手指按下时确定，滑动过程中不随布局移动重新命中。 */
+            layout_scroll_begin(touch_start_x*(float)logical_w,
+                touch_start_y*(float)logical_h);
         }else if(event->type==SDL_EVENT_FINGER_MOTION&&touch_active){
             int logical_w=0,logical_h=0;
             sdlgui_get_logical_size(&logical_w,&logical_h);
@@ -704,11 +709,11 @@ int sdlgui_handle_event(const SDL_Event *event){
             }
             if(touch_moved){
                 float delta=-(event->tfinger.y-touch_last_y)*(float)logical_h;
-                layout_scroll_at(touch_start_x*(float)logical_w,
-                    touch_start_y*(float)logical_h,delta);
+                layout_scroll_drag(delta);
             }
             touch_last_y=event->tfinger.y;
         }else if(event->type==SDL_EVENT_FINGER_UP||event->type==SDL_EVENT_FINGER_CANCELED){
+            layout_scroll_end();
             touch_active=0;
             touch_moved=0;
         }
@@ -725,6 +730,12 @@ int sdlgui_handle_event(const SDL_Event *event){
     switch(event->type){
     case SDL_EVENT_QUIT:
         return 0;
+    case SDL_EVENT_KEY_DOWN:
+        /* Android 返回键：正常退出应用，不进入游戏的二次确认流程。 */
+        if(event->key.key==SDLK_AC_BACK){
+            return 0;
+        }
+        break;
     case SDL_EVENT_WINDOW_RESIZED:
     case SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED:
     case SDL_EVENT_WINDOW_DISPLAY_CHANGED:

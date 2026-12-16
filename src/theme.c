@@ -603,7 +603,7 @@ void theme_set(const char *path,const char *file){
     }
 
     const char *version=confc_take_string(theme_find(&tmp.config,"version"));
-    if(version==NULL||(strcmp(version,"0.0.1")!=0&&strcmp(version,"0.0.2")!=0)){
+    if(version==NULL||(strcmp(version,"0.0.1")!=0&&strcmp(version,"0.0.2")!=0&&strcmp(version,"0.0.3")!=0)){
         SDL_LogError(SDL_LOG_CATEGORY_APPLICATION,
                      _("theme_set: missing or unsupported configuration version in %s"),file);
         goto fail;

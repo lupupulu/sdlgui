@@ -555,6 +555,31 @@ static int mode_probe(void *p,layout_event_t ev,...){
     return LAYOUT_EVENT_UNHANDLED;
 }
 
+/* 拖动开始后应只滚动开始时命中的容器；外层页面滚动不能让指针下的列表接管。 */
+static int check_scroll_lock(void){
+    layout_tab_t *tab=showcase->tab;
+    layout_list_t *list=showcase->list;
+    float list_before=layout_list_get_slide(list);
+    layout_tab_set_slide(tab,0);
+    layout_root_update();
+    layout_t *example=&showcase->examples[0]->l;
+    layout_scroll_begin(example->x+1.0f,example->y+1.0f);
+    int ok=layout_scroll_drag(40.0f)==1&&
+        SDL_fabsf(layout_tab_get_slide(tab)-40.0f)<0.5f&&
+        layout_list_get_slide(list)==list_before;
+    layout_scroll_end();
+    layout_tab_set_slide(tab,0);
+    layout_root_update();
+    layout_scroll_begin(list->l.x+4.0f,list->l.y+20.0f);
+    ok=ok&&layout_scroll_drag(40.0f)==1&&
+        SDL_fabsf(layout_list_get_slide(list)-(list_before+40.0f))<0.5f&&
+        layout_tab_get_slide(tab)==0.0f;
+    layout_scroll_end();
+    layout_list_set_slide(list,list_before);
+    layout_root_update();
+    return ok;
+}
+
 static int check_window_mode(void){
     layout_t *probe=layout_create(sizeof(*probe),showcase->rows[ROW_COUNT-1],
         1,1,mode_probe,ALIGN_POS_FREE,ALIGN_SIZE_FIXED);
@@ -571,6 +596,7 @@ static int check_window_mode(void){
     layout_t *example=&showcase->examples[2]->l;
     ok=ok&&example->y+example->height<showcase->list_section->l.y&&
         example->y+example->height<=showcase->tab->l.height;
+    ok=ok&&check_scroll_lock();
     layout_tab_set_slide(showcase->tab,10000);
     sdlgui_render_frame();
     sdlgui_render_frame();

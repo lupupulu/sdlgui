@@ -1,5 +1,5 @@
 # SDLGUI 主题配置。各配色切片共享这里的字体、尺寸、动画和图标。
-version = "0.0.2"
+version = "0.0.3"
 name = "default"
 description = "Breeze-inspired light and dark theme."
 # 启动时系统配色未知或没有对应切片，就使用此切片。

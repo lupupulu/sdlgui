@@ -2,21 +2,31 @@
 CC ?= cc
 AR ?= ar
 PYTHON ?= python3
+INSTALL ?= install
+PREFIX ?= /usr/local
+LIBDIR ?= $(PREFIX)/lib
+INCLUDEDIR ?= $(PREFIX)/include
+THEMEDIR ?= /etc/sdlgui
+DESTDIR ?=
 CDS_TAG := v0.4.1
 CDS_REPO ?= $(if $(wildcard ../CDS/.git),$(abspath ../CDS),https://github.com/lupupulu/CDS.git)
 UNAME_S := $(shell uname -s)
 
 # 不依赖 pkg-config：只链接运行所需的库，默认从系统头文件/库目录查找。
 # 安装在自定义前缀时，通过 CPPFLAGS 和 LDFLAGS/LDLIBS 追加 -I/-L 等参数。
+# CDS 只作为库的内部实现；编译 cds.o 时隐藏符号，避免 confc_*、da_* 等接口被导出。
 ifeq ($(OS),Windows_NT)
 PLATFORM_CPPFLAGS :=
 PLATFORM_LDLIBS :=
+CDS_CFLAGS :=
 else ifeq ($(UNAME_S),Darwin)
 PLATFORM_CPPFLAGS := -DSDLGUI_USE_CORETEXT=1
 PLATFORM_LDLIBS := -framework CoreFoundation -framework CoreText
+CDS_CFLAGS := -fvisibility=hidden
 else
 PLATFORM_CPPFLAGS :=
 PLATFORM_LDLIBS := -lfontconfig
+CDS_CFLAGS := -fvisibility=hidden
 endif
 CPPFLAGS += -Isrc $(PLATFORM_CPPFLAGS)
 CFLAGS ?= -O2 -g
@@ -24,6 +34,10 @@ PICFLAGS ?= -fPIC
 CFLAGS += -std=c99 -Wall -Wextra -Wshadow -MMD -MP $(PICFLAGS)
 LDLIBS += -lSDL3_ttf -lSDL3_image -lSDL3 $(PLATFORM_LDLIBS) -lm
 OBJS := $(patsubst src/%.c,build/%.o,$(wildcard src/*.c)) build/cds.o build/pacman_pixel_font.o build/lost_icon.o
+# 只安装公开 API 头文件；内部头文件不随库分发。
+HEADERS := sdlgui.h theme.h layout.h widget.h input.h selection.h
+# 默认主题：theme.toml 映射、切片配置和图标。
+THEME_FILES := $(patsubst assets/%,%,$(wildcard assets/theme.toml assets/default/*.toml assets/default/icon/*))
 
 # 动态库：Linux/BSD 为 .so，macOS 为 .dylib，Windows(MinGW) 为 .dll + 导入库。
 ifeq ($(OS),Windows_NT)
@@ -40,7 +54,7 @@ SHARED_LDFLAGS := -shared
 SHARED_RPATH := -Wl,-rpath,'$$ORIGIN'
 endif
 
-.PHONY: all shared prepare-cds test check clean android
+.PHONY: all shared prepare-cds test check clean android install uninstall package archlinux
 all: build/libsdlgui.a
 shared: $(SHARED_LIB)
 
@@ -58,7 +72,7 @@ build/%.o: src/%.c
 	$(CC) $(CPPFLAGS) $(CFLAGS) -c $< -o $@
 
 build/cds.o: src/CDS/cds.c
-	$(CC) $(CPPFLAGS) $(CFLAGS) -c $< -o $@
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(CDS_CFLAGS) -c $< -o $@
 
 build/pacman_pixel_font.c: assets/PacmanPixel-ASCII.ttf tools/ttf_to_c.py | build
 	$(PYTHON) tools/ttf_to_c.py $< -o $@ --symbol pacman_pixel_ttf
@@ -83,9 +97,37 @@ build/showcase: tests/showcase.c build/libsdlgui.a
 android:
 	@sh tools/android/build_showcase.sh $(if $(ABI),$(ABI),x86_64)
 
+# Arch Linux 包：用当前源码树和本地 CDS 生成，输出到 build/archlinux/
+package: prepare-cds
+	@PYTHON="$(PYTHON)" PKGVER="$(PKGVER)" sh tools/arch/build_package.sh "$(CDS_TAG)"
+archlinux: package
+
 # 控件展示页：链接动态库，运行时从同目录加载
 build/showcase-shared: tests/showcase.c $(SHARED_LIB)
 	$(CC) $(LDFLAGS) $(CPPFLAGS) $(CFLAGS) $< -Lbuild -lsdlgui $(SHARED_RPATH) -o $@ $(LDLIBS)
+
+install: $(SHARED_LIB)
+	$(INSTALL) -d $(DESTDIR)$(LIBDIR)
+	$(INSTALL) -m 755 $(SHARED_LIB) $(DESTDIR)$(LIBDIR)/
+	$(INSTALL) -d $(DESTDIR)$(INCLUDEDIR)/sdlgui
+	for h in $(HEADERS); do \
+		$(INSTALL) -m 644 src/$$h $(DESTDIR)$(INCLUDEDIR)/sdlgui/ || exit 1; \
+	done
+	$(INSTALL) -d $(DESTDIR)$(THEMEDIR)/default/icon
+	for f in $(THEME_FILES); do \
+		$(INSTALL) -m 644 assets/$$f $(DESTDIR)$(THEMEDIR)/$$f || exit 1; \
+	done
+
+uninstall:
+	$(RM) $(DESTDIR)$(LIBDIR)/$(notdir $(SHARED_LIB))
+	for h in $(HEADERS); do \
+		$(RM) $(DESTDIR)$(INCLUDEDIR)/sdlgui/$$h; \
+	done
+	for f in $(THEME_FILES); do \
+		$(RM) $(DESTDIR)$(THEMEDIR)/$$f; \
+	done
+	-rmdir $(DESTDIR)$(INCLUDEDIR)/sdlgui 2>/dev/null
+	-rmdir $(DESTDIR)$(THEMEDIR)/default/icon $(DESTDIR)$(THEMEDIR)/default $(DESTDIR)$(THEMEDIR) 2>/dev/null
 
 check: build/showcase build/showcase-shared
 	SDL_VIDEODRIVER=dummy SDL_RENDER_DRIVER=software ./build/showcase --check

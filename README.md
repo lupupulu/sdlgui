@@ -1,36 +1,89 @@
 # SDLGUI
 
-SDLGUI 是从 pacman-gui 提取的 C99 界面库，提供 SDL3 布局、主题、字体、输入框和控件。历史标签 `v0.0.1` 和 `v0.0.2` 保留当时的源码布局，独立构建入口从拆分后的版本开始提供。
+SDLGUI 是一个 C99 界面库，基于 SDL3、SDL3_ttf 和 SDL3_image。
 
-## 构建
+当前版本：v0.0.3
 
-需要 C99 编译器、make、Git、Python 3、SDL3、SDL3_ttf、SDL3_image。Linux 还需要 fontconfig，macOS 使用 CoreText。构建不再调用 pkg-config，依赖默认放在系统头文件/库目录；安装在自定义前缀时通过 `CPPFLAGS`、`LDFLAGS` 和 `LDLIBS` 追加路径和库。
+**开发中**
+
+**注意⚠️：布局结构体、函数声明和控件字段仍可能变化，请不要随意更新版本，这可能导致您的项目无法编译；使用动态库的程序升级后也需要重新编译。**
+
+## 功能
+
+1. `sdlgui.h`：库入口，提供初始化与退出、窗口和渲染器、SDL 事件处理、鼠标状态、逻辑坐标尺寸转换、消息提示和 Android 资源准备。
+2. `layout.h`：布局系统，提供布局挂接、对齐、动画、事件分派，以及矩形、圆角矩形、三角形、文字、图标、图片等绘制对象；包含按钮、列表、滚动页面和标签。
+   - `layout_dispatch(p,ev)` 对布局和绘制对象使用同一入口，处理成功返回 0，未处理返回 `LAYOUT_EVENT_UNHANDLED`。
+   - `layout_create()` 只接收一个事件处理函数，位置和尺寸对齐参数随构造函数传入。
+   - 文本对象支持拖选、双击选词、Shift 扩选、复制，以及 HTTP、HTTPS、本地 `file:///` 链接高亮和点击打开。
+3. `theme.h`：加载主题配置和配色切片，按系统亮暗切换，缓存字体和图标，并提供颜色、尺寸、时长、文字颜色和字体族查询。
+4. `widget.h`：主题化控件，包括按钮、开关、复选框、选择器、tabs、侧栏、滑块、通用行项（开关、按钮、选择器）、提示消息和页面切换。
+5. `input.h`：输入框布局和输入框控件，支持文本编辑、选区、复制剪切、横向滚动、占位文字、左侧图标、清除按钮和输入法候选窗定位。
+6. `selection.h`：输入框和普通文本共用的选择手势、选词、剪贴板复制和选区绘制。
+7. 内置资源：嵌入默认字体、缺省图标和 CDS。CDS 是库的内部依赖，公开头文件不包含 CDS 头文件；Linux/macOS 动态库隐藏 CDS 符号，不导出 `confc_*`、`ini_*` 等内部接口。
+
+## 安装及使用
+
+首先，确保电脑上有可用的 git、C99 编译器和可以连接至 [github](https://github.com) 的网络。
+
+获取源码：
+
+```sh
+git clone https://github.com/lupupulu/sdlgui.git
+cd sdlgui
+```
+
+同时拉取构建依赖 CDS（可选，首次 `make` 会自动完成）：
+
+```sh
+git clone --branch v0.4.1 https://github.com/lupupulu/CDS.git ../CDS
+```
+
+首次构建会优先从同级的 `../CDS` 克隆 v0.4.1 到本仓库的 `src/CDS`，也可用 `make CDS_REPO=/path/to/CDS` 指定来源。没有同级仓库时从上游克隆。构建只在依赖副本中应用 Windows RGBA 整数补丁。
+
+### 编译
+
+需要 C99 编译器、make、Git、Python 3、SDL3、SDL3_ttf、SDL3_image。Linux 还需要 fontconfig，macOS 使用 CoreText。构建不调用 pkg-config，依赖默认放在系统头文件/库目录；安装在自定义前缀时通过 `CPPFLAGS`、`LDFLAGS` 和 `LDLIBS` 追加路径和库。
 
 ```sh
 make            # 静态库 build/libsdlgui.a
 make shared     # 动态库 build/libsdlgui.so（macOS 为 .dylib，Windows 为 .dll + .dll.a）
-make check      # 无窗口测试静态和动态链接，验证开关点击、切换主题和滑块位置
+make check      # 无窗口测试静态和动态链接，验证控件、选区、主题切换和窗口模式
 make test       # 编译并运行控件展示页 build/showcase
 make build/showcase-shared   # 链接动态库的展示页，验证 .so 可用
+make install     # 安装动态库、公开头文件和默认主题
+make uninstall   # 卸载动态库、公开头文件和默认主题
+make package     # 用当前源码树制作 Arch Linux 包到 build/archlinux/
 ```
 
+`make install` 安装动态库（`libsdlgui.so`/`.dylib`/`.dll`）、公开头文件
+（`sdlgui.h`、`theme.h`、`layout.h`、`widget.h`、`input.h`、`selection.h`）和默认主题
+（`theme.toml`、`default/` 配置及图标），不安装静态库和内部头文件。
+头文件安装到 `$(INCLUDEDIR)/sdlgui`，默认主题安装到 `$(THEMEDIR)`（默认 `/etc/sdlgui`）。
+可用 `PREFIX=/usr`、`LIBDIR=...`、`INCLUDEDIR=...`、`THEMEDIR=...` 覆盖默认位置，
+打包时可用 `DESTDIR=...` 暂存。安装后可使用 `#include <sdlgui/sdlgui.h>`，并链接
+`-lsdlgui` 及各依赖库。
+
+`make package` 使用当前源码树和本地 `src/CDS`，调用 `makepkg` 生成
+`build/archlinux/sdlgui-*.pkg.tar.zst`（需要 Arch Linux 的 `base-devel` 和
+`makepkg`）。版本号取自 git 描述；工作区有未提交修改时会带 `.dirty` 后缀，
+也可以在执行前通过 `PKGVER=...` 指定版本号。
+
 默认目标生成 `build/libsdlgui.a`，包含 CDS 和嵌入资源。动态库由同一批 `-fPIC` 对象生成，
-在 Windows(MinGW) 下自动导出全部符号并生成导入库 `build/libsdlgui.dll.a`。使用时添加
+Linux/macOS 下 CDS 以隐藏可见性编译进动态库，不会把 `confc_*`、`ini_*` 等内部接口暴露为动态库导出符号。
+在 Windows(MinGW) 下自动导出全部符号并生成导入库 `build/libsdlgui.dll.a`。使用源码时添加
 `-Isrc` 并链接 SDL3、SDL3_ttf、SDL3_image 和平台字体库；改用动态库时加
 `-Lbuild -lsdlgui`（Linux/macOS 可用 `-Wl,-rpath,'$ORIGIN'` 从程序目录加载）。
 
 `tests/showcase.c` 是控件展示/测试页：按钮、复选框、消息开关、选择器（切换主题切片）、输入框、
 提示消息、滚动列表和滑块，同时用来检查主题、字体和图标是否正常。页面会按窗口宽度重排：
-宽窗口分左右两栏，窄窗口（手机竖屏）单列，内容超出时可以滚动。运行需要图形会话。
+宽窗口分左右两栏，窄窗口（手机竖屏）单列，内容超出时可以滚动。`make test` 运行需要图形会话。
 
 窗口最小尺寸可用 `sdlgui_set_min_window_size(width,height)` 设置；Android 上窗口由系统全屏管理，
 该调用不生效。
 
-首次构建优先从同级的 `../CDS` 克隆 v0.4.1 到本仓库的 `src/CDS`，也可用 `make CDS_REPO=/path/to/CDS` 指定来源。没有同级仓库时从上游克隆。构建只在依赖副本中应用 Windows RGBA 整数补丁。
-
 ## 主题
 
-默认示例位于 `assets/`。环境变量 `SDLGUI_THEME_PATH` 可覆盖搜索目录，Windows 用分号分隔，其他平台用冒号。入口 `theme.toml` 映射主题名，`slice` 省略时跟随系统，指定无效切片时取主题 `config.toml` 的 `default`。开启 `system_cover` 可使用系统配色。切片文件按后缀由 CDS 的 `confc_load` 读取。
+默认示例位于 `assets/`；`make install` 会把它安装到 `/etc/sdlgui`，Linux 默认搜索路径包含 `/etc/sdlgui`、`/usr/share/sdlgui` 和用户目录。环境变量 `SDLGUI_THEME_PATH` 可覆盖搜索目录，Windows 用分号分隔，其他平台用冒号。入口 `theme.toml` 映射主题名，`slice` 省略时跟随系统，指定无效切片时取主题 `config.toml` 的 `default`。开启 `system_cover` 可使用系统配色。切片文件按后缀由 CDS 的 `confc_load` 读取。
 
 ## Android
 
@@ -72,8 +125,6 @@ APK 里的 assets 不能直接用 fopen 读取：展示页启动时调用 `sdlgu
 传 0 停止。鼠标、绘制、清理分别使用 `LAYOUT_EV_MOUSE_UPDATE`、`LAYOUT_EV_DRAW`、
 `LAYOUT_EV_CLEAR`。重新挂接和侧栏紧凑模式变化会通知相应子布局 `LAYOUT_EV_PARENT_UPDATE`。
 
-本次变更调整了布局结构体及构造函数签名，使用动态库的程序也需要重新编译。
-
 ### 文本选区和链接
 
 运行 `make test`，在列表下方试用拖选、双击选词、Shift 扩选和 Ctrl/Command + A、C。Esc 清除选区。
@@ -110,3 +161,42 @@ case LAYOUT_EV_UPDATE:
     showcase_layout(view);
     return 0;
 ```
+
+## 兼容性
+
+开发平台是 Arch Linux，macOS、Windows 和 Android 也已经适配，优先保证以上平台。Linux 使用 fontconfig 查找系统字体，macOS 使用 CoreText，Windows 从系统字体目录获取字体，Android 从 `/system/fonts` 选择字体。
+
+Arch Linux 执行以下命令获取所需依赖：
+
+```sh
+sudo pacman -S base base-devel git python sdl3 sdl3_ttf sdl3_image fontconfig
+```
+
+## 许可证
+
+采用 LGPL-3.0-or-later 许可证，具体信息在 [LICENSE](LICENSE) 中。
+
+## 反馈与贡献
+
+如遇到问题，请记录
+
+- 所使用的操作系统及版本
+- 使用的 C 编译器
+- 遇到的具体问题（编译不通过/内存溢出/越界/崩溃等）
+
+当然你也可以提供
+
+- CPU 型号
+- 存在问题的项目
+
+以帮助我们改进。
+
+问题提交到 [github 页面](https://github.com/lupupulu/sdlgui/issues)。
+
+我们欢迎任何开发者的贡献，但请确保您的贡献满足以下要求：
+
+- 可以使用 LGPL-3.0-or-later 许可证分发
+- 满足 C99 标准
+- `-Wall -Wextra -Wshadow` 无警告
+- 确保 `make check` 通过
+- 明确说明该修改是否会导致原有的函数声明和结构体发生改变

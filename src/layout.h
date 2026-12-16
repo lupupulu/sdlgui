@@ -472,6 +472,11 @@ void layout_tab_set_content_height(layout_tab_t *tab,float height);
 /* 触摸/拖动滚动：找到 (x,y) 下最内层可滚动容器（list 或 tab）并滚动 delta
  * 逻辑像素（正数滚向内容末尾）。找到并处理返回 1。 */
 int layout_scroll_at(float x,float y,float delta);
+/* 一次拖动锁定开始位置下的滚动容器，后续增量只滚动该容器；
+ * 容器被删除时锁定会自动解除。 */
+void layout_scroll_begin(float x,float y);
+int layout_scroll_drag(float delta);
+void layout_scroll_end(void);
 
 /* 根布局：layout_root_update 读取窗口逻辑尺寸，更新整棵布局树。 */
 void layout_root_resize(int w,int h);

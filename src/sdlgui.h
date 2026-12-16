@@ -47,7 +47,7 @@ typedef union SDL_Event SDL_Event;
 #elif defined(__APPLE__)
 #define SDLGUI_THEME_PATH "~/Library/Application Support/sdlgui:/Library/Application Support/sdlgui:/opt/homebrew/share/sdlgui:/usr/local/share/sdlgui"
 #else
-#define SDLGUI_THEME_PATH "/usr/share/sdlgui:~/.local/share/sdlgui:~/.config/sdlgui"
+#define SDLGUI_THEME_PATH "/etc/sdlgui:/usr/share/sdlgui:~/.local/share/sdlgui:~/.config/sdlgui"
 #endif
 #endif
 
