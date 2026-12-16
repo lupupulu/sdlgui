@@ -4,7 +4,7 @@ SDLGUI 是从 pacman-gui 提取的 C99 界面库，提供 SDL3 布局、主题�
 
 ## 构建
 
-需要 C99 编译器、make、Git、Python 3、pkg-config、SDL3、SDL3_ttf、SDL3_image。Linux 还需要 fontconfig，macOS 使用 CoreText。
+需要 C99 编译器、make、Git、Python 3、SDL3、SDL3_ttf、SDL3_image。Linux 还需要 fontconfig，macOS 使用 CoreText。构建不再调用 pkg-config，依赖默认放在系统头文件/库目录；安装在自定义前缀时通过 `CPPFLAGS`、`LDFLAGS` 和 `LDLIBS` 追加路径和库。
 
 ```sh
 make            # 静态库 build/libsdlgui.a

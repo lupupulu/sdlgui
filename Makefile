@@ -2,25 +2,30 @@
 CC ?= cc
 AR ?= ar
 PYTHON ?= python3
-PKGCONF ?= pkg-config
 CDS_TAG := v0.4.1
 CDS_REPO ?= $(if $(wildcard ../CDS/.git),$(abspath ../CDS),https://github.com/lupupulu/CDS.git)
-PKGS := sdl3 $(shell $(PKGCONF) --exists sdl3-ttf && echo sdl3-ttf || echo SDL3_ttf) $(shell $(PKGCONF) --exists sdl3-image && echo sdl3-image || echo SDL3_image)
-ifeq ($(shell uname -s),Darwin)
-CPPFLAGS += -DSDLGUI_USE_CORETEXT=1
-LDLIBS += -framework CoreFoundation -framework CoreText
+UNAME_S := $(shell uname -s)
+
+# 不依赖 pkg-config：只链接运行所需的库，默认从系统头文件/库目录查找。
+# 安装在自定义前缀时，通过 CPPFLAGS 和 LDFLAGS/LDLIBS 追加 -I/-L 等参数。
+ifeq ($(OS),Windows_NT)
+PLATFORM_CPPFLAGS :=
+PLATFORM_LDLIBS :=
+else ifeq ($(UNAME_S),Darwin)
+PLATFORM_CPPFLAGS := -DSDLGUI_USE_CORETEXT=1
+PLATFORM_LDLIBS := -framework CoreFoundation -framework CoreText
 else
-PKGS += fontconfig
+PLATFORM_CPPFLAGS :=
+PLATFORM_LDLIBS := -lfontconfig
 endif
-CPPFLAGS += -Isrc $(shell $(PKGCONF) --cflags $(PKGS))
+CPPFLAGS += -Isrc $(PLATFORM_CPPFLAGS)
 CFLAGS ?= -O2 -g
 PICFLAGS ?= -fPIC
 CFLAGS += -std=c99 -Wall -Wextra -Wshadow -MMD -MP $(PICFLAGS)
-LDLIBS += $(shell $(PKGCONF) --libs $(PKGS)) -lm
+LDLIBS += -lSDL3_ttf -lSDL3_image -lSDL3 $(PLATFORM_LDLIBS) -lm
 OBJS := $(patsubst src/%.c,build/%.o,$(wildcard src/*.c)) build/cds.o build/pacman_pixel_font.o build/lost_icon.o
 
 # 动态库：Linux/BSD 为 .so，macOS 为 .dylib，Windows(MinGW) 为 .dll + 导入库。
-UNAME_S := $(shell uname -s)
 ifeq ($(OS),Windows_NT)
 SHARED_LIB := build/libsdlgui.dll
 SHARED_LDFLAGS := -shared -Wl,--export-all-symbols -Wl,--out-implib,build/libsdlgui.dll.a
@@ -68,11 +73,11 @@ build/libsdlgui.a: $(OBJS)
 	$(AR) rcs $@ $^
 
 $(SHARED_LIB): $(OBJS)
-	$(CC) $(SHARED_LDFLAGS) $(OBJS) -o $@ $(LDLIBS)
+	$(CC) $(LDFLAGS) $(SHARED_LDFLAGS) $(OBJS) -o $@ $(LDLIBS)
 
 # 控件展示页：静态链接
 build/showcase: tests/showcase.c build/libsdlgui.a
-	$(CC) $(CPPFLAGS) $(CFLAGS) $< build/libsdlgui.a -o $@ $(LDLIBS)
+	$(CC) $(LDFLAGS) $(CPPFLAGS) $(CFLAGS) $< build/libsdlgui.a -o $@ $(LDLIBS)
 
 # Android APK：手工交叉编译 + aapt2/d8/apksigner 打包（不需要 Gradle）
 android:
@@ -80,7 +85,7 @@ android:
 
 # 控件展示页：链接动态库，运行时从同目录加载
 build/showcase-shared: tests/showcase.c $(SHARED_LIB)
-	$(CC) $(CPPFLAGS) $(CFLAGS) $< -Lbuild -lsdlgui $(SHARED_RPATH) -o $@ $(LDLIBS)
+	$(CC) $(LDFLAGS) $(CPPFLAGS) $(CFLAGS) $< -Lbuild -lsdlgui $(SHARED_RPATH) -o $@ $(LDLIBS)
 
 check: build/showcase build/showcase-shared
 	SDL_VIDEODRIVER=dummy SDL_RENDER_DRIVER=software ./build/showcase --check
