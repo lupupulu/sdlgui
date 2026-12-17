@@ -146,43 +146,25 @@ static void sdlgui_setup_locale(void){
 void sdlgui_i18n_init(void){
     sdlgui_setup_locale();
 #ifdef SDLGUI_HAVE_GETTEXT
-    /* 优先找可执行文件/应用包旁边的 locale，没有再退回编译时的 SDLGUI_LOCALEDIR */
-    const char *locale_dir=SDLGUI_LOCALEDIR;
-    char *from_base=NULL;
-    char *from_parent=NULL;
-
+    /* /usr/bin/locale 可能是可执行文件，不能仅凭可读性判断翻译目录。 */
+    static const char *paths[]={"locale","../locale","../Resources/locale"};
     const char *base=SDL_GetBasePath();
-    if(base!=NULL){
-        from_base=sdlgui_join_path(base,"locale");
-        if(!sdlgui_path_readable(from_base)){
-            free(from_base);
-            from_base=NULL;
-            from_parent=sdlgui_join_path(base,"../locale");
-            if(!sdlgui_path_readable(from_parent)){
-                free(from_parent);
-                from_parent=NULL;
-                /* macOS 应用包：可执行文件在 Contents/MacOS，翻译在
-                 * Contents/Resources/locale。 */
-                from_parent=sdlgui_join_path(base,"../Resources/locale");
-                if(!sdlgui_path_readable(from_parent)){
-                    free(from_parent);
-                    from_parent=NULL;
-                }
-            }
+    char *dir=NULL;
+    for(size_t i=0;base!=NULL&&i<SDL_arraysize(paths);i++){
+        dir=sdlgui_join_path(base,paths[i]);
+        SDL_PathInfo info;
+        if(sdlgui_path_readable(dir)&&SDL_GetPathInfo(dir,&info)&&info.type==SDL_PATHTYPE_DIRECTORY){
+            break;
         }
-    }
-    if(from_base!=NULL){
-        locale_dir=from_base;
-    }else if(from_parent!=NULL){
-        locale_dir=from_parent;
+        free(dir);
+        dir=NULL;
     }
 
-    bindtextdomain(SDLGUI_TEXT_DOMAIN,locale_dir);
+    bindtextdomain(SDLGUI_TEXT_DOMAIN,dir?dir:SDLGUI_LOCALEDIR);
     bind_textdomain_codeset(SDLGUI_TEXT_DOMAIN,"UTF-8");
     textdomain(SDLGUI_TEXT_DOMAIN);
 
-    free(from_base);
-    free(from_parent);
+    free(dir);
 #endif
 }
 

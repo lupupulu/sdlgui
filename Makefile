@@ -129,7 +129,11 @@ uninstall:
 	-rmdir $(DESTDIR)$(INCLUDEDIR)/sdlgui 2>/dev/null
 	-rmdir $(DESTDIR)$(THEMEDIR)/default/icon $(DESTDIR)$(THEMEDIR)/default $(DESTDIR)$(THEMEDIR) 2>/dev/null
 
-check: build/showcase build/showcase-shared
+build/locale-check: tests/locale_check.c build/libsdlgui.a
+	$(CC) $(LDFLAGS) $(CPPFLAGS) $(CFLAGS) $< build/libsdlgui.a -o $@ $(LDLIBS)
+
+check: build/showcase build/showcase-shared build/locale-check
+	sh tests/locale_check.sh
 	SDL_VIDEODRIVER=dummy SDL_RENDER_DRIVER=software ./build/showcase --check
 	SDL_VIDEODRIVER=dummy SDL_RENDER_DRIVER=software ./build/showcase-shared --check
 
@@ -139,4 +143,4 @@ test: build/showcase
 clean:
 	rm -rf build
 
--include $(OBJS:.o=.d) build/showcase.d build/showcase-shared.d
+-include $(OBJS:.o=.d) build/showcase.d build/showcase-shared.d build/locale-check.d
