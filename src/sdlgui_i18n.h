@@ -26,10 +26,9 @@
 #define SDLGUI_TEXT_DOMAIN "pacman-gui"
 #endif
 
-/* 相对当前目录的本地化目录；打包时可用 -DSDLGUI_LOCALEDIR=... 覆盖。
- * macOS 应用包会在运行时优先查找 Contents/Resources/locale。 */
+/* 优先使用安装前缀的全局翻译，再尝试相对可执行文件的目录。 */
 #ifndef SDLGUI_LOCALEDIR
-#define SDLGUI_LOCALEDIR "locale"
+#define SDLGUI_LOCALEDIR "/usr/local/share/locale"
 #endif
 
 /* 有 libintl 就使用真正的 gettext；macOS 默认没有 libintl，

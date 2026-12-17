@@ -85,6 +85,10 @@ Linux/macOS 下 CDS 以隐藏可见性编译进动态库，不会把 `confc_*`�
 
 默认示例位于 `assets/`；`make install` 会把它安装到 `/etc/sdlgui`，Linux 默认搜索路径包含 `/etc/sdlgui`、`/usr/share/sdlgui` 和用户目录。环境变量 `SDLGUI_THEME_PATH` 可覆盖搜索目录，Windows 用分号分隔，其他平台用冒号。入口 `theme.toml` 映射主题名，`slice` 省略时跟随系统，指定无效切片时取主题 `config.toml` 的 `default`。开启 `system_cover` 可使用系统配色。切片文件按后缀由 CDS 的 `confc_load` 读取。
 
+### 翻译目录
+
+启用 gettext 后，先查找编译时的 `SDLGUI_LOCALEDIR`（默认 `/usr/local/share/locale`），Linux 下再查找 `/usr/share/locale`。如果都没有当前应用和语言的翻译，再以可执行文件所在目录为基准，依次查找 `locale`、`../locale`、`../Resources/locale`。选中翻译文件后不再合并其他目录中的词条，未翻译的文本显示原文。
+
 ## Android
 
 Android 上没有窗口和鼠标的概念，SDLGUI 做了这些适配：

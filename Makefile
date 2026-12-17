@@ -129,8 +129,11 @@ uninstall:
 	-rmdir $(DESTDIR)$(INCLUDEDIR)/sdlgui 2>/dev/null
 	-rmdir $(DESTDIR)$(THEMEDIR)/default/icon $(DESTDIR)$(THEMEDIR)/default $(DESTDIR)$(THEMEDIR) 2>/dev/null
 
-build/locale-check: tests/locale_check.c build/libsdlgui.a
-	$(CC) $(LDFLAGS) $(CPPFLAGS) $(CFLAGS) $< build/libsdlgui.a -o $@ $(LDLIBS)
+# 用独立翻译域和测试目录，不读写系统中已安装的应用翻译。
+build/locale-check: tests/locale_check.c src/sdlgui.c build/libsdlgui.a
+	$(CC) $(LDFLAGS) $(CPPFLAGS) $(CFLAGS) -USDLGUI_LOCALEDIR -DSDLGUI_LOCALEDIR='"global"' \
+		-USDLGUI_TEXT_DOMAIN -DSDLGUI_TEXT_DOMAIN='"sdlgui-locale-test"' \
+		$< src/sdlgui.c build/libsdlgui.a -o $@ $(LDLIBS)
 
 check: build/showcase build/showcase-shared build/locale-check
 	sh tests/locale_check.sh

@@ -143,28 +143,46 @@ static void sdlgui_setup_locale(void){
     sdlgui_setup_ctype();
 }
 
+#ifdef SDLGUI_HAVE_GETTEXT
+static int sdlgui_try_locale_dir(const char *dir){
+    /* /usr/bin/locale 可能是命令，全局目录也可能只有其他应用的翻译。 */
+    SDL_PathInfo info;
+    if(!sdlgui_path_readable(dir)||!SDL_GetPathInfo(dir,&info)||info.type!=SDL_PATHTYPE_DIRECTORY){
+        return 0;
+    }
+    if(!bindtextdomain(SDLGUI_TEXT_DOMAIN,dir)){
+        return 0;
+    }
+    /* 空 msgid 返回翻译文件头，让 gettext 自行处理语言列表和地区回退。 */
+    return dgettext(SDLGUI_TEXT_DOMAIN,"")[0]!='\0';
+}
+#endif
+
 void sdlgui_i18n_init(void){
     sdlgui_setup_locale();
 #ifdef SDLGUI_HAVE_GETTEXT
-    /* /usr/bin/locale 可能是可执行文件，不能仅凭可读性判断翻译目录。 */
-    static const char *paths[]={"locale","../locale","../Resources/locale"};
-    const char *base=SDL_GetBasePath();
-    char *dir=NULL;
-    for(size_t i=0;base!=NULL&&i<SDL_arraysize(paths);i++){
-        dir=sdlgui_join_path(base,paths[i]);
-        SDL_PathInfo info;
-        if(sdlgui_path_readable(dir)&&SDL_GetPathInfo(dir,&info)&&info.type==SDL_PATHTYPE_DIRECTORY){
-            break;
-        }
-        free(dir);
-        dir=NULL;
-    }
-
-    bindtextdomain(SDLGUI_TEXT_DOMAIN,dir?dir:SDLGUI_LOCALEDIR);
     bind_textdomain_codeset(SDLGUI_TEXT_DOMAIN,"UTF-8");
     textdomain(SDLGUI_TEXT_DOMAIN);
+    if(sdlgui_try_locale_dir(SDLGUI_LOCALEDIR)){
+        return;
+    }
+#if defined(__linux__)&&!defined(__ANDROID__)
+    if(strcmp(SDLGUI_LOCALEDIR,"/usr/share/locale")!=0&&sdlgui_try_locale_dir("/usr/share/locale")){
+        return;
+    }
+#endif
 
-    free(dir);
+    static const char *paths[]={"locale","../locale","../Resources/locale"};
+    const char *base=SDL_GetBasePath();
+    for(size_t i=0;base!=NULL&&i<SDL_arraysize(paths);i++){
+        char *dir=sdlgui_join_path(base,paths[i]);
+        int found=sdlgui_try_locale_dir(dir);
+        free(dir);
+        if(found){
+            return;
+        }
+    }
+    bindtextdomain(SDLGUI_TEXT_DOMAIN,SDLGUI_LOCALEDIR);
 #endif
 }
 
