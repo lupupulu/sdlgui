@@ -264,6 +264,8 @@ widget_sidebar_t *widget_sidebar_create(layout_t *parent,align_pos_t align_pos,a
     const char *title,const widget_sidebar_item_t *items,size_t count);
 /* tabs 归侧栏管理。用 widget_set_tabs() 按导航项的对应顺序设置页面。 */
 widget_tabs_t *widget_sidebar_get_tabs(widget_sidebar_t *sidebar);
+/* 切换紧凑/展开状态；animate 非 0 时按 sidebar.animation_time 过渡，否则立即变化。 */
+void widget_sidebar_set_collapsed(widget_sidebar_t *sidebar,int collapsed,int animate);
 /* 在 sdlgui_handle_event() 之前调用，消费事件时返回 1。 */
 int widget_sidebar_handle_event(widget_sidebar_t *sidebar,const SDL_Event *event);
 
@@ -275,6 +277,9 @@ typedef struct {
     float radius;
     unsigned track_color;
     unsigned fill_color;
+    unsigned long animation_time;
+    float phase;
+    unsigned busy:1;
 }widget_progress_t;
 
 widget_progress_t *widget_progress_create(void *parent,float width,align_pos_t align_pos,
@@ -283,6 +288,8 @@ widget_progress_t *widget_progress_create_raw(void *parent,float width,float hei
     align_pos_t align_pos,align_size_t align_size,float value,float radius,
     unsigned track_color,unsigned fill_color);
 void widget_progress_set_value(widget_progress_t *progress,float value);
+/* 可在安装开始时开启，仅进度达到 100% 后循环高亮，任务结束时关闭。 */
+void widget_progress_set_busy(widget_progress_t *progress,int busy);
 float widget_progress_get_value(const widget_progress_t *progress);
 
 /* offset 是内容滚动偏移（逻辑像素），不是相对增量 */

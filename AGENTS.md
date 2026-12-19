@@ -112,3 +112,4 @@ make OPT=-O3 LTO=1
   `tests/package_helper_test.py`，用 `make test` 运行。
 - 修改后至少验证默认构建，涉及构建选项时再验证 LTO 组合。
 - 提交前运行 `git diff --check`。
+- 当创建新控件时，加到`tests/showcase.c`中

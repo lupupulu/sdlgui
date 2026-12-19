@@ -34,6 +34,9 @@
 /* 图标+文字控件里，图标高度相对控件高度的比例 */
 #define WIDGET_ICON_TEXT_SCALE 0.6f
 
+#define WIDGET_PROGRESS_ARC_SEGMENTS 8
+#define WIDGET_PROGRESS_POLYGON_MAX 64
+
 static unsigned widget_color_interpolate(unsigned target,unsigned origin,float t){
     unsigned tr=(target>>24)&0xFF, tg=(target>>16)&0xFF, tb=(target>>8)&0xFF, ta=target&0xFF;
     unsigned or=(origin>>24)&0xFF, og=(origin>>16)&0xFF, ob=(origin>>8)&0xFF, oa=origin&0xFF;
@@ -1892,11 +1895,183 @@ widget_tabs_t *widget_sidebar_get_tabs(widget_sidebar_t *sidebar){
     return sidebar!=NULL?sidebar->tabs:NULL;
 }
 
+void widget_sidebar_set_collapsed(widget_sidebar_t *sidebar,int collapsed,int animate){
+    if(sidebar==NULL){
+        return;
+    }
+    int next=collapsed!=0;
+    if(animate&&sidebar->animation_time>0){
+        if(sidebar->collapsed==next){
+            return;
+        }
+        sidebar->collapsed=next?1u:0u;
+        sidebar->expand_from_progress=sidebar->expand_progress;
+        sidebar->animating=1;
+        layout_set_animation(&sidebar->l,1);
+    }else{
+        sidebar->collapsed=next?1u:0u;
+        sidebar->animating=0;
+        sidebar->expand_progress=sidebar->expand_from_progress=next?0.0f:1.0f;
+        layout_set_animation(&sidebar->l,0);
+    }
+    widget_sidebar_update(sidebar);
+    layout_update_sons((sublayout_t *)sidebar);
+}
+
+
+static void widget_progress_sync_animation(widget_progress_t *progress){
+    int run=progress->busy&&progress->value>=1.0f&&progress->animation_time>0;
+    /* 后台可能连续上报相同进度，避免每次都从头播放。 */
+    if(run!=progress->l.animating){
+        progress->phase=0.0f;
+        layout_set_animation(&progress->l,run);
+    }
+}
+
+static int widget_progress_arc(SDL_FPoint *points,int count,float cx,float cy,
+    float radius,float from,float to){
+    for(int i=0;i<=WIDGET_PROGRESS_ARC_SEGMENTS;i++){
+        float angle=from+(to-from)*(float)i/WIDGET_PROGRESS_ARC_SEGMENTS;
+        points[count++]=(SDL_FPoint){
+            .x=cx+SDL_cosf(angle)*radius,
+            .y=cy+SDL_sinf(angle)*radius
+        };
+    }
+    return count;
+}
+
+/* 生成顺时针的圆角矩形轮廓，用于把斜条纹裁在进度条内部。 */
+static int widget_progress_round_polygon(SDL_FRect box,float radius,SDL_FPoint *points){
+    float max_r=SDL_min(box.w,box.h)*0.5f;
+    float r=radius<0.0f?max_r:SDL_min(radius,max_r);
+    if(r<=0.0f){
+        points[0]=(SDL_FPoint){.x=box.x,.y=box.y};
+        points[1]=(SDL_FPoint){.x=box.x+box.w,.y=box.y};
+        points[2]=(SDL_FPoint){.x=box.x+box.w,.y=box.y+box.h};
+        points[3]=(SDL_FPoint){.x=box.x,.y=box.y+box.h};
+        return 4;
+    }
+
+    int count=0;
+    count=widget_progress_arc(points,count,box.x+r,box.y+r,r,SDL_PI_F,SDL_PI_F*1.5f);
+    count=widget_progress_arc(points,count,box.x+box.w-r,box.y+r,r,SDL_PI_F*1.5f,SDL_PI_F*2.0f);
+    count=widget_progress_arc(points,count,box.x+box.w-r,box.y+box.h-r,r,0.0f,SDL_PI_F*0.5f);
+    count=widget_progress_arc(points,count,box.x+r,box.y+box.h-r,r,SDL_PI_F*0.5f,SDL_PI_F);
+    return count;
+}
+
+static float widget_progress_cross(SDL_FPoint a,SDL_FPoint b,SDL_FPoint p){
+    return (b.x-a.x)*(p.y-a.y)-(b.y-a.y)*(p.x-a.x);
+}
+
+/* 凸多边形裁剪（Sutherland-Hodgman）；裁剪轮廓必须是顺时针。 */
+static int widget_progress_clip_polygon(const SDL_FPoint *clip,int clip_count,
+    const SDL_FPoint *subject,int subject_count,SDL_FPoint *output){
+    SDL_FPoint current[WIDGET_PROGRESS_POLYGON_MAX];
+    SDL_FPoint next[WIDGET_PROGRESS_POLYGON_MAX];
+    int count=subject_count;
+    for(int i=0;i<count;i++){
+        current[i]=subject[i];
+    }
+    for(int i=0;i<clip_count&&count>0;i++){
+        SDL_FPoint a=clip[i];
+        SDL_FPoint b=clip[(i+1)%clip_count];
+        int out=0;
+        for(int j=0;j<count;j++){
+            SDL_FPoint p=current[j];
+            SDL_FPoint q=current[(j+1)%count];
+            float cp=widget_progress_cross(a,b,p);
+            float cq=widget_progress_cross(a,b,q);
+            if(cp>=0.0f&&out<WIDGET_PROGRESS_POLYGON_MAX){
+                next[out++]=p;
+            }
+            if(((cp>0.0f&&cq<0.0f)||(cp<0.0f&&cq>0.0f))&&out<WIDGET_PROGRESS_POLYGON_MAX){
+                float t=cp/(cp-cq);
+                next[out++]=(SDL_FPoint){
+                    .x=p.x+(q.x-p.x)*t,
+                    .y=p.y+(q.y-p.y)*t
+                };
+            }
+        }
+        count=out;
+        for(int j=0;j<count;j++){
+            current[j]=next[j];
+        }
+    }
+    for(int i=0;i<count;i++){
+        output[i]=current[i];
+    }
+    return count;
+}
+
+static void widget_progress_draw_busy(widget_progress_t *progress,SDL_FRect box){
+    SDL_FPoint outline[WIDGET_PROGRESS_POLYGON_MAX];
+    int outline_count=widget_progress_round_polygon(box,progress->radius,outline);
+    if(outline_count<3){
+        return;
+    }
+
+    /* 条纹约 45 度倾斜，亮暗各占一半周期；一个动画周期移动一个周期宽度。 */
+    float stripe=SDL_max(box.h*0.5f,3.0f);
+    float period=stripe*2.0f;
+    float shift=progress->phase*period;
+    float start=shift+SDL_floorf((box.x-stripe-shift)/period)*period;
+    unsigned fill=progress->fill_color;
+    unsigned contrast=(fill>>24)>200&&((fill>>16)&255)>200?0x000000FF:0xFFFFFFFF;
+    unsigned highlight=widget_color_interpolate(contrast,fill,0.35f);
+    SDL_FColor color={
+        .r=(float)((highlight>>24)&0xFF)/255.0f,
+        .g=(float)((highlight>>16)&0xFF)/255.0f,
+        .b=(float)((highlight>>8)&0xFF)/255.0f,
+        .a=(float)(highlight&0xFF)/255.0f
+    };
+    SDL_Renderer *target=sdlgui_get_renderer();
+    if(target==NULL){
+        return;
+    }
+    SDL_SetRenderDrawBlendMode(target,SDL_BLENDMODE_BLEND);
+
+    for(float u=start;u<box.x+box.w+box.h;u+=period){
+        SDL_FPoint stripe_points[4]={
+            {.x=u,.y=box.y},
+            {.x=u+stripe,.y=box.y},
+            {.x=u+stripe-box.h,.y=box.y+box.h},
+            {.x=u-box.h,.y=box.y+box.h}
+        };
+        SDL_FPoint clipped[WIDGET_PROGRESS_POLYGON_MAX];
+        int count=widget_progress_clip_polygon(outline,outline_count,stripe_points,4,clipped);
+        if(count<3){
+            continue;
+        }
+
+        SDL_Vertex vertices[WIDGET_PROGRESS_POLYGON_MAX];
+        int indices[(WIDGET_PROGRESS_POLYGON_MAX-2)*3];
+        for(int i=0;i<count;i++){
+            vertices[i]=(SDL_Vertex){
+                .position=clipped[i],
+                .color=color,
+                .tex_coord={.x=0.0f,.y=0.0f}
+            };
+        }
+        for(int i=1;i<count-1;i++){
+            indices[(i-1)*3]=0;
+            indices[(i-1)*3+1]=i;
+            indices[(i-1)*3+2]=i+1;
+        }
+        SDL_RenderGeometry(target,NULL,vertices,count,indices,(count-2)*3);
+    }
+}
 
 static int widget_progress_event(void *p,layout_event_t ev,...){
     widget_progress_t *progress=p;
     layout_t *l=&progress->l;
     switch(ev){
+    case LAYOUT_EV_ANIMATE:
+        if(l->animating&&progress->animation_time>0){
+            Uint64 elapsed=SDL_GetTicks()-l->animation_start;
+            progress->phase=(float)(elapsed%progress->animation_time)/progress->animation_time;
+        }
+        return 0;
     case LAYOUT_EV_UPDATE:
         layout_update(p);
         return 0;
@@ -1906,6 +2081,9 @@ static int widget_progress_event(void *p,layout_event_t ev,...){
         if(progress->value>0.0f){
             box.w*=progress->value;
             widget_fill_round(box,progress->radius,progress->fill_color);
+            if(l->animating&&box.w>0.0f&&box.h>0.0f){
+                widget_progress_draw_busy(progress,box);
+            }
         }
         return 0;
     }
@@ -1916,6 +2094,14 @@ static int widget_progress_event(void *p,layout_event_t ev,...){
 void widget_progress_set_value(widget_progress_t *progress,float value){
     if(progress!=NULL){
         progress->value=SDL_isnanf(value)?0.0f:SDL_clamp(value,0.0f,1.0f);
+        widget_progress_sync_animation(progress);
+    }
+}
+
+void widget_progress_set_busy(widget_progress_t *progress,int busy){
+    if(progress!=NULL){
+        progress->busy=busy!=0;
+        widget_progress_sync_animation(progress);
     }
 }
 
@@ -1932,6 +2118,7 @@ widget_progress_t *widget_progress_create_raw(void *parent,float width,float hei
     if(progress==NULL){
         return NULL;
     }
+    progress->animation_time=1400;
     progress->radius=radius;
     progress->track_color=track_color;
     progress->fill_color=fill_color;
@@ -1941,10 +2128,14 @@ widget_progress_t *widget_progress_create_raw(void *parent,float width,float hei
 
 widget_progress_t *widget_progress_create(void *parent,float width,align_pos_t align_pos,
     align_size_t align_size,float value){
-    return widget_progress_create_raw(
+    widget_progress_t *progress=widget_progress_create_raw(
         parent,width,theme_get_size("progress.height"),align_pos,align_size,value,
         theme_get_size("progress.rrect"),theme_get_color("progress.track"),theme_get_color("progress.fill")
     );
+    if(progress!=NULL){
+        progress->animation_time=theme_get_time("progress.animation_time");
+    }
+    return progress;
 }
 
 static void widget_slider_update(void *p);

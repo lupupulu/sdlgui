@@ -45,6 +45,9 @@ typedef struct {
     layout_label_t *switch_label;
 
     widget_progress_t *progress;
+    widget_progress_t *installing;
+    layout_label_t *progress_label;
+    layout_label_t *installing_label;
     layout_label_t *selector_section;
     widget_selector_t *selector;
 
@@ -231,8 +234,15 @@ static void showcase_layout(void *p){
     y+=32.0f+14.0f;
 
     float progress_h=view->progress->l.height;
-    set_box(&view->progress->l,x,y,left_w,progress_h);
-    y+=progress_h+14.0f;
+    float progress_row=SDL_max(progress_h,22.0f);
+    float progress_label_w=96.0f;
+    float progress_w=SDL_max(60.0f,left_w-progress_label_w-10.0f);
+    set_box(&view->progress->l,x,y+(progress_row-progress_h)/2.0f,progress_w,progress_h);
+    set_label_box(view->progress_label,x+progress_w+10.0f,y,progress_label_w,22.0f);
+    y+=progress_row+6.0f;
+    set_box(&view->installing->l,x,y+(progress_row-progress_h)/2.0f,progress_w,progress_h);
+    set_label_box(view->installing_label,x+progress_w+10.0f,y,progress_label_w,22.0f);
+    y+=progress_row+10.0f;
 
     /* 主题色板 */
     set_label_box(view->swatch_section,x,y,left_w,22.0f);
@@ -400,6 +410,15 @@ static int build_page(void){
     set_switch_immediate(view->switch_widget,showcase_messages);
 
     view->progress=widget_progress_create(parent,200.0f,ALIGN_POS_FREE,ALIGN_SIZE_FIXED,0.6f);
+    view->installing=widget_progress_create(parent,200.0f,ALIGN_POS_FREE,ALIGN_SIZE_FIXED,1.0f);
+    widget_progress_set_busy(view->installing,1);
+    char progress_text[64];
+    SDL_snprintf(progress_text,sizeof(progress_text),"进度条 %d%%",
+        (int)SDL_roundf(widget_progress_get_value(view->progress)*100.0f));
+    view->progress_label=layout_label_create(parent,100.0f,22.0f,ALIGN_POS_FREE,ALIGN_SIZE_FIXED,
+        ALIGN_POS_LEFT,body_font,progress_text,theme_get_text_color(TEXT_CONTEXT));
+    view->installing_label=layout_label_create(parent,100.0f,22.0f,ALIGN_POS_FREE,ALIGN_SIZE_FIXED,
+        ALIGN_POS_LEFT,body_font,"进度条",theme_get_text_color(TEXT_CONTEXT));
     view->selector_section=layout_label_create(parent,100.0f,22.0f,ALIGN_POS_FREE,ALIGN_SIZE_FIXED,
         ALIGN_POS_LEFT,subtitle_font,"选择器（切换主题切片）",theme_get_text_color(TEXT_TITLE));
     view->selector=widget_selector_create(parent,ALIGN_POS_FREE,ALIGN_SIZE_FIXED,110.0f,
@@ -516,6 +535,9 @@ static int build_page(void){
     SHOWCASE_FAILED(view->switch_widget);
     SHOWCASE_FAILED(view->switch_label);
     SHOWCASE_FAILED(view->progress);
+    SHOWCASE_FAILED(view->installing);
+    SHOWCASE_FAILED(view->progress_label);
+    SHOWCASE_FAILED(view->installing_label);
     SHOWCASE_FAILED(view->selector_section);
     SHOWCASE_FAILED(view->selector);
     SHOWCASE_FAILED(view->input_section);
@@ -698,7 +720,30 @@ static int check_progress(void){
     }
     widget_progress_set_value(progress,1.5f);
     sdlgui_render_frame();
-    return widget_progress_get_value(progress)==1.0f;
+    if(widget_progress_get_value(progress)!=1.0f||progress->l.animating){
+        return 0;
+    }
+    progress->animation_time=10000;
+    widget_progress_set_busy(progress,1);
+    /* 跨过一个完整周期，再重复上报 100%，亮带仍应在第二圈中点。 */
+    progress->l.animation_start=SDL_GetTicks()-15000;
+    widget_progress_set_value(progress,1.0f);
+    layout_dispatch(progress,LAYOUT_EV_UPDATE);
+    if(!progress->l.animating||SDL_fabsf(progress->phase-0.5f)>0.01f){
+        return 0;
+    }
+    progress->l.animation_start=SDL_GetTicks()-9000;
+    sdlgui_render_frame();
+    widget_progress_set_value(progress,0.8f);
+    if(progress->l.animating){
+        return 0;
+    }
+    widget_progress_set_value(progress,1.0f);
+    if(!progress->l.animating){
+        return 0;
+    }
+    widget_progress_set_busy(progress,0);
+    return !progress->l.animating&&widget_progress_get_value(progress)==1.0f;
 }
 
 static int check_switch(int on){

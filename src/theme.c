@@ -162,6 +162,7 @@ static const theme_number_rule_t theme_number_rules[]={
     {.key="message.animation_time",.legacy_key=NULL,.fallback=100.0,.kind=THEME_TIME},
     {.key="message.rrect",.legacy_key=NULL,.fallback=12.0,.kind=THEME_RADIUS},
     {.key="message.last_time",.legacy_key=NULL,.fallback=1000.0,.kind=THEME_TIME},
+    {.key="progress.animation_time",.legacy_key=NULL,.fallback=1400.0,.kind=THEME_TIME},
     {.key="progress.height",.legacy_key=NULL,.fallback=8.0,.kind=THEME_SIZE},
     {.key="progress.rrect",.legacy_key=NULL,.fallback=-1.0,.kind=THEME_RADIUS},
     {.key="slider.width",.legacy_key="slider_width",.fallback=6.0,.kind=THEME_SIZE},
