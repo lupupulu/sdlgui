@@ -34,6 +34,7 @@ void selection_text_draw(draft_text_t *text,SDL_FRect box);
 
 /* 核心与 layout/input 模块共享的内部状态，不属于公开 API。 */
 extern SDL_Renderer *renderer;
+int sdlgui_is_embedded(void);
 void sdlgui_sync_render_geometry(void);
 void sdlgui_consume_wheel(void);
 void widget_messages_update(void);

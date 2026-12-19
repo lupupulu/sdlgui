@@ -132,13 +132,16 @@ uninstall:
 # 用独立翻译域和测试目录，不读写系统中已安装的应用翻译。
 build/locale-check: tests/locale_check.c src/sdlgui.c build/libsdlgui.a
 	$(CC) $(LDFLAGS) $(CPPFLAGS) $(CFLAGS) -USDLGUI_LOCALEDIR -DSDLGUI_LOCALEDIR='"global"' \
-		-USDLGUI_TEXT_DOMAIN -DSDLGUI_TEXT_DOMAIN='"sdlgui-locale-test"' \
 		$< src/sdlgui.c build/libsdlgui.a -o $@ $(LDLIBS)
 
 build/theme-check: tests/theme_check.c build/libsdlgui.a
 	$(CC) $(LDFLAGS) $(CPPFLAGS) $(CFLAGS) $< build/libsdlgui.a -o $@ $(LDLIBS)
 
-check: build/showcase build/showcase-shared build/locale-check build/theme-check
+build/embedded-check: tests/embedded_check.c build/libsdlgui.a
+	$(CC) $(LDFLAGS) $(CPPFLAGS) $(CFLAGS) $< build/libsdlgui.a -o $@ $(LDLIBS)
+
+check: build/showcase build/showcase-shared build/locale-check build/theme-check build/embedded-check
+	SDL_VIDEODRIVER=dummy SDL_RENDER_DRIVER=software ./build/embedded-check
 	./build/theme-check
 	sh tests/locale_check.sh
 	SDL_VIDEODRIVER=dummy SDL_RENDER_DRIVER=software ./build/showcase --check
@@ -151,4 +154,4 @@ test: build/showcase
 clean:
 	rm -rf build
 
--include $(OBJS:.o=.d) build/showcase.d build/showcase-shared.d build/locale-check.d build/theme-check.d
+-include $(OBJS:.o=.d) build/showcase.d build/showcase-shared.d build/locale-check.d build/theme-check.d build/embedded-check.d

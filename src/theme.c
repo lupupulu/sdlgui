@@ -55,7 +55,6 @@ typedef struct {
 
 typedef struct {
     const char *name;   /* 借用主配置；NULL 表示使用内置主题 */
-    int legacy;
     int compat;
     theme_config_t config;
     theme_slice_t *slices;
@@ -227,10 +226,7 @@ static void theme_free(theme_t *th){
     for(size_t i=0;i<th->slice_size;i++){
         theme_config_t *config=&th->slices[i].config;
         toml_free_cache(&config->cache);
-        /* 旧版切片是主配置里的内联表。 */
-        if(!th->legacy){
-            confc_unload(&config->doc);
-        }
+        confc_unload(&config->doc);
     }
     free(th->slices);
     toml_free_cache(&th->config.cache);
@@ -305,7 +301,7 @@ static int theme_check_color(theme_slice_t *slice,const char *key){
 static int theme_check_sizes(theme_t *th){
     for(size_t i=0;theme_number_rules[i].key!=NULL;i++){
         const theme_number_rule_t *rule=&theme_number_rules[i];
-        const char *key=th->legacy?rule->legacy_key:rule->key;
+        const char *key=rule->key;
         confc_type_t *node=theme_find(&th->config,key);
         if(node==NULL){
             continue;
@@ -414,7 +410,7 @@ static int theme_load_fonts(theme_t *th){
 }
 
 static int theme_load_slices(theme_t *th,const char *dir){
-    confc_type_t *node=th->legacy?th->config.doc.root:theme_find(&th->config,"slices");
+    confc_type_t *node=theme_find(&th->config,"slices");
     if(node==NULL||*node!=CONFC_TABLE||((confc_table_t *)node)->size==0){
         SDL_LogError(SDL_LOG_CATEGORY_APPLICATION,_("theme_set: no theme slices configured"));
         return 0;
@@ -429,53 +425,34 @@ static int theme_load_slices(theme_t *th,const char *dir){
 
     for(size_t i=0;i<table->size;i++){
         const confc_pair_t *pair=&table->pairs[i];
-        if(th->legacy&&(pair->value==NULL||*pair->value!=CONFC_TABLE)){
-            continue;
-        }
-
         theme_slice_t *slice=&th->slices[th->slice_size++];
         slice->name=pair->key;
         toml_init_cache(&slice->config.cache,64,0);
-        if(th->legacy){
-            slice->config.doc.root=pair->value;
-        }else{
-            const char *file=confc_take_string(pair->value);
-            if(slice->name[0]=='\0'||file==NULL||file[0]=='\0'){
-                SDL_LogError(SDL_LOG_CATEGORY_APPLICATION,
-                             _("theme_set: slices.%s must map to a TOML file"),slice->name);
-                return 0;
-            }
-            char *path=file[0]=='/'?theme_dup_string(file):theme_join_path(dir,file);
-            if(path!=NULL){
-                slice->config.doc=confc_load(path);
-                free(path);
-            }
-            if(slice->config.doc.root==NULL){
-                SDL_LogError(SDL_LOG_CATEGORY_APPLICATION,
-                             _("theme_set: cannot load slice %s from %s"),slice->name,file);
-                return 0;
-            }
-        }
-
-        if(!theme_check_colors(slice,"color")||
-            !theme_check_colors(slice,th->legacy?"text_color":"text")){
+        const char *file=confc_take_string(pair->value);
+        if(slice->name[0]=='\0'||file==NULL||file[0]=='\0'){
+            SDL_LogError(SDL_LOG_CATEGORY_APPLICATION,
+                         _("theme_set: slices.%s must map to a TOML file"),slice->name);
             return 0;
         }
-        if(th->legacy){
-            if(!theme_check_color(slice,"divider_color")){
+        char *path=file[0]=='/'?theme_dup_string(file):theme_join_path(dir,file);
+        if(path!=NULL){
+            slice->config.doc=confc_load(path);
+            free(path);
+        }
+        if(slice->config.doc.root==NULL){
+            SDL_LogError(SDL_LOG_CATEGORY_APPLICATION,
+                         _("theme_set: cannot load slice %s from %s"),slice->name,file);
+            return 0;
+        }
+
+        if(!theme_check_colors(slice,"color")||!theme_check_colors(slice,"text")){
+            return 0;
+        }
+        for(size_t j=0;theme_color_rules[j].key!=NULL;j++){
+            if(!theme_check_color(slice,theme_color_rules[j].key)){
                 return 0;
             }
-        }else{
-            for(size_t j=0;theme_color_rules[j].key!=NULL;j++){
-                if(!theme_check_color(slice,theme_color_rules[j].key)){
-                    return 0;
-                }
-            }
         }
-    }
-    if(th->slice_size==0){
-        SDL_LogError(SDL_LOG_CATEGORY_APPLICATION,_("theme_set: no theme slices configured"));
-        return 0;
     }
     return 1;
 }
@@ -521,7 +498,6 @@ void theme_set(const char *path,const char *file){
         goto fail;
     }
     tmp.compat=index!=0;
-    tmp.legacy=strcmp(version,"0.0.1")==0;
     tmp.name=confc_take_string(theme_find(&tmp.config,"name"));
     if(tmp.name==NULL||tmp.name[0]=='\0'){
         SDL_LogError(SDL_LOG_CATEGORY_APPLICATION,
@@ -564,7 +540,10 @@ void theme_set(const char *path,const char *file){
     theme_release_icon_cache();
     theme_free(&theme);
     theme=tmp;
-    sdlgui_i18n_init();
+    /* 嵌入时由宿主管理进程级 locale 和 gettext 域。 */
+    if(!sdlgui_is_embedded()){
+        sdlgui_i18n_init();
+    }
     theme_select_system();
 
     SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION,
@@ -669,10 +648,10 @@ int theme_select_system(void){
     theme_system_colors();
     if(!theme.fixed_slice){
         SDL_SystemTheme mode=SDL_GetSystemTheme();
-        if(mode==SDL_SYSTEM_THEME_DARK&&theme_select_slice(theme.legacy?"Dark":"dark")){
+        if(mode==SDL_SYSTEM_THEME_DARK&&theme_select_slice("dark")){
             return 1;
         }
-        if(mode==SDL_SYSTEM_THEME_LIGHT&&theme_select_slice(theme.legacy?"Bright":"light")){
+        if(mode==SDL_SYSTEM_THEME_LIGHT&&theme_select_slice("light")){
             return 1;
         }
         theme.now_slice=theme.default_slice;
@@ -701,13 +680,8 @@ unsigned theme_color_or(const char *key,unsigned fallback){
 
     theme_slice_t *slice=theme_current_slice();
     unsigned color;
-    if(theme.system_cover&&strncmp(key,"color.",6)==0&&key[6]>='0'&&key[6]<='3'&&key[7]=='\0'){
-        color=theme.system_colors[key[6]-'0'];
-        if(color!=0){
-            return color;
-        }
-    }
-    if(!theme.legacy&&theme_read_color(theme_find(&slice->config,key),&color)){
+    int base=strncmp(key,"color.",6)==0&&key[6]>='0'&&key[6]<='3'&&key[7]=='\0';
+    if(!base&&theme_read_color(theme_find(&slice->config,key),&color)){
         return color;
     }
     for(size_t i=0;theme_color_rules[i].key!=NULL;i++){
@@ -715,29 +689,18 @@ unsigned theme_color_or(const char *key,unsigned fallback){
         if(strcmp(key,rule->key)!=0){
             continue;
         }
+        if(!base&&!theme.compat&&theme.slices!=NULL){
+            return fallback;
+        }
+        /* 基础色和兼容补全共用同一个调色板下标。 */
+        size_t index=rule->palette_index;
+        if((base||theme.compat)&&theme.system_cover&&theme.system_colors[index]!=0){
+            return theme.system_colors[index];
+        }
         if(theme.slices==NULL){
             return rule->builtin;
         }
-        if(strncmp(key,"color.",6)==0){
-            return theme_read_array_color(slice,"color",rule->palette_index,&color)?color:fallback;
-        }
-        if(!theme.compat){
-            return fallback;
-        }
-        if(theme.legacy){
-            if(strcmp(key,"divider")==0&&theme_read_color(theme_find(&slice->config,"divider_color"),&color)){
-                return color;
-            }
-            /* 旧数组的专用槽位必须确实存在，不能把末项误认为该控件的颜色。 */
-            confc_array_t *palette=(confc_array_t *)theme_find(&slice->config,"color");
-            if(rule->legacy_index>=0&&(size_t)rule->legacy_index<palette->size&&
-                theme_read_color(palette->items[rule->legacy_index],&color)){
-                return color;
-            }
-        }
-        /* 复用基础色查询，使系统颜色覆盖对补全的控件同样生效。 */
-        static const char *const keys[]={"color.0","color.1","color.2","color.3"};
-        return theme_get_color(keys[rule->palette_index]);
+        return theme_read_array_color(slice,"color",index,&color)?color:fallback;
     }
     return fallback;
 }
@@ -749,7 +712,7 @@ unsigned theme_get_color(const char *key){
 unsigned theme_get_text_color(theme_text_t index){
     theme_slice_t *slice=theme_current_slice();
     unsigned color;
-    if(theme_read_array_color(slice,theme.legacy?"text_color":"text",(size_t)index,&color)){
+    if(theme_read_array_color(slice,"text",(size_t)index,&color)){
         return color;
     }
     return builtin_text_colors[theme_index((size_t)index,3)];
@@ -768,26 +731,21 @@ static double theme_get_number(const char *key){
     if(key==NULL){
         return 0.0;
     }
-    const theme_number_rule_t *rule=theme_number_rule(key);
-    const char *lookup=theme.legacy&&rule!=NULL?rule->legacy_key:key;
     double value;
-    if(theme_read_number(theme_find(&theme.config,lookup),&value)){
+    if(theme_read_number(theme_find(&theme.config,key),&value)){
         return value;
     }
+    const theme_number_rule_t *rule=theme_number_rule(key);
     if(rule==NULL||(!theme.compat&&theme.slices!=NULL)){
         return 0.0;
     }
-    /* 只继承主题显式配置的尺寸。整条链都缺失时用原控件自己的内置值。 */
+    /* 只继承显式配置，整条链缺失时仍用原控件自己的内置值。 */
     const theme_number_rule_t *related=rule;
-    while(theme.compat&&related->related_key!=NULL){
-        related=theme_number_rule(related->related_key);
-        if(related==NULL){
-            break;
-        }
-        lookup=theme.legacy?related->legacy_key:related->key;
-        if(theme_read_number(theme_find(&theme.config,lookup),&value)){
+    while(theme.compat&&related!=NULL&&related->related_key!=NULL){
+        if(theme_read_number(theme_find(&theme.config,related->related_key),&value)){
             return value;
         }
+        related=theme_number_rule(related->related_key);
     }
     return rule->fallback;
 }

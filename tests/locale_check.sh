@@ -6,6 +6,8 @@ root=$(mktemp -d "$(pwd -P)/build/locale-test.XXXXXX")
 trap 'rm -rf "$root"' EXIT
 mkdir "$root/bin"
 cp build/locale-check "$root/bin/check"
+export SDLGUI_THEME_PATH="$(pwd -P)/assets"
+export SDL_VIDEODRIVER=dummy SDL_RENDER_DRIVER=software
 cd "$root"
 touch bin/locale
 bin/check
@@ -21,7 +23,7 @@ catalog(){
     dir="$1/zz/LC_MESSAGES"
     mkdir -p "$dir"
     printf 'msgid ""\nmsgstr "Content-Type: text/plain; charset=UTF-8\\n"\n\nmsgid "Test"\nmsgstr "%s"\n' "$2" |
-        msgfmt -o "$dir/sdlgui-locale-test.mo" -
+        msgfmt -o "$dir/${3:-sdlgui-locale-test}.mo" -
 }
 
 catalog Resources/locale resources
@@ -34,5 +36,8 @@ mkdir global
 bin/check "$root/bin/locale" local
 catalog global system
 bin/check global system
+# 标题对应的全局翻译仍在，显式域名应独立查找本地翻译。
+catalog bin/locale explicit sdlgui-other
+bin/check "$root/bin/locale" explicit sdlgui-other
 mv global/zz global/yy
 bin/check "$root/bin/locale" local

@@ -203,6 +203,10 @@ static LRESULT CALLBACK theme_frame_proc(HWND hwnd,UINT msg,WPARAM wp,LPARAM lp,
 }
 
 static void theme_update_frame(void){
+    /* 借用窗口时保留宿主的标题栏，也不安装窗口子类回调。 */
+    if(sdlgui_is_embedded()){
+        return;
+    }
     SDL_Window *window=sdlgui_get_window();
     if(window==NULL){
         return;

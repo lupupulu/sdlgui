@@ -55,10 +55,25 @@ typedef union SDL_Event SDL_Event;
 /* theme: 主题名。先在主题搜索路径的 theme.toml 中查同名键，命中时用其值作为
  * 实际主题名；theme 为 NULL 时用 "default" 作为键，空串则跳过外部主题加载。
  * 然后查找 <主题名>/config.toml，找不到再回退 default/config.toml，
- * 仍然找不到则使用内置主题。 */
-void sdlgui_init(const char *title,int width,int height,const char *iconpath,const char *theme);
+ * 仍然找不到则使用内置主题。iconpath 为 NULL 时跳过图标设置。
+ * gettextname 为翻译域名（不带 .mo），NULL 时使用启动时的窗口标题。 */
+void sdlgui_init(const char *title,int width,int height,const char *theme,
+    const char *iconpath,const char *gettextname);
+/* 嵌入现有 SDL3 应用，借用窗口和渲染器，失败返回 0。仅支持一个活动上下文。
+ * 在宿主销毁窗口或渲染器之前调用 sdlgui_quit()。 */
+int sdlgui_init_embedded(SDL_Window *w,SDL_Renderer *r,const char *theme);
+
+/* 分步初始化，成功返回 1。自建窗口先初始化视频；已有窗口直接绑定。
+ * 两条路径都接着初始化字体和主题。中途失败用 sdlgui_quit() 清理。 */
+int sdlgui_init_video(void);
+int sdlgui_create_window(const char *title,int width,int height);
+int sdlgui_attach_renderer(SDL_Window *w,SDL_Renderer *r);
+int sdlgui_init_fonts(void);
+int sdlgui_init_theme(const char *theme);
+int sdlgui_set_window_icon(const char *iconpath);
+
 /* 独立的主题加载入口：theme.toml 映射 -> 加载主题配置 -> 应用切片和配色设置。
- * 由 sdlgui_init() 调用；也可在 theme_init() 之后单独调用。 */
+ * sdlgui_init_theme() 已执行此步骤。仅当需要重新加载外部配置时单独调用。 */
 void sdlgui_theme_init(const char *theme);
 void sdlgui_quit(void);
 
@@ -108,6 +123,8 @@ int sdlgui_get_mouse_x2(void);
 /* 处理一个 SDL 事件；返回 0 表示应用应退出，1 表示继续。
  * SDL_PollEvent 仍由调用方主循环负责。 */
 int sdlgui_handle_event(const SDL_Event *event);
+/* 在宿主绘制场景后更新并叠加 UI，不清屏、不提交帧。 */
+void sdlgui_render_overlay(void);
 /* 清屏、更新布局、绘制并 present 一帧；主循环和 live resize 共用。 */
 void sdlgui_render_frame(void);
 /* macOS 拖动窗口边缘时的 live resize 事件 watch。 */
@@ -120,7 +137,7 @@ void sdlgui_disable_live_resize(void);
 float sdlgui_get_scale(void);
 
 /* 逻辑窗口尺寸（布局坐标）：普通平台等于窗口尺寸，Android 等于像素尺寸
- * 除以屏幕密度。布局根节点用它，而不是直接读 SDL_GetWindowSize。 */
+ * 除以屏幕密度。嵌入模式下使用宿主渲染器的当前视口尺寸。 */
 void sdlgui_get_logical_size(int *width,int *height);
 
 #endif

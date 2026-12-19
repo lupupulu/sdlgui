@@ -83,6 +83,56 @@ Linux/macOS 下 CDS 以隐藏可见性编译进动态库，不会把 `confc_*`�
 窗口最小尺寸可用 `sdlgui_set_min_window_size(width,height)` 设置；Android 上窗口由系统全屏管理，
 该调用不生效。
 
+## 接入已有 SDL3 游戏或应用
+
+宿主已有 `SDL_Window` 和对应的 `SDL_Renderer` 时，在主线程调用 `sdlgui_init_embedded()`。SDLGUI 借用这两个对象，沿用宿主的视口、逻辑分辨率、垂直同步和语言环境。当前只支持一个活动的 SDLGUI 界面。
+
+```c
+#include <SDL3/SDL.h>
+#include <sdlgui/sdlgui.h>
+
+int run_ui(SDL_Window *window,SDL_Renderer *renderer){
+    if(!sdlgui_init_embedded(window,renderer,NULL)){
+        SDL_Log("%s",SDL_GetError());
+        return 0;
+    }
+    widget_progress_create(NULL,200.0f,ALIGN_POS_CENTER,ALIGN_SIZE_FIXED,0.6f);
+    int running=1;
+    while(running){
+        SDL_Event event;
+        while(SDL_PollEvent(&event)){
+            if(!sdlgui_handle_event(&event)){
+                running=0;
+            }
+            /* 宿主继续处理原始事件。 */
+        }
+        /* 宿主在这里绘制游戏场景，再叠加控件，每帧只提交一次。 */
+        sdlgui_render_overlay();
+        SDL_RenderPresent(renderer);
+    }
+    sdlgui_quit();
+    return 1;
+}
+```
+
+将原始 SDL 事件传给 `sdlgui_handle_event()`，它在副本上换算鼠标坐标。返回 0 表示请求退出，是否退出由宿主决定。事件处理和叠加绘制时应使用相同的渲染目标及视口。`sdlgui_render_overlay()` 更新布局并绘制控件，保留场景和宿主的绘制颜色、混合模式。独立应用可以继续使用会清屏并提交帧的 `sdlgui_render_frame()`。
+
+### 分阶段初始化
+
+需要自定义启动顺序时，可以按下表调用。各阶段成功返回 1，失败返回 0。通过 `SDL_GetError()` 获取错误，已开始初始化时调用 `sdlgui_quit()` 清理。便捷入口 `sdlgui_init_embedded()` 会在挂接后初始化失败时自行清理。
+
+| 阶段 | 已有窗口和渲染器 | 由 SDLGUI 新建窗口 |
+| --- | --- | --- |
+| 视频 | 宿主已初始化，无需重复调用 | `sdlgui_init_video()` |
+| 窗口与布局 | `sdlgui_attach_renderer(window,renderer)` | `sdlgui_create_window(title,width,height)` |
+| 字体 | `sdlgui_init_fonts()` | `sdlgui_init_fonts()` |
+| 主题 | `sdlgui_init_theme(theme)` | `sdlgui_init_theme(theme)` |
+| 可选窗口图标 | 由宿主决定是否调用 | `sdlgui_set_window_icon(path)` |
+
+主题参数为 `NULL` 时加载默认主题，空字符串只使用内置主题，也可以传入外部主题名。`sdlgui_init_theme()` 初始化内置资源并按需加载外部配置，已有的 `sdlgui_theme_init()` 仅负责加载外部配置。
+
+请在销毁宿主窗口和渲染器之前调用 `sdlgui_quit()`。SDLGUI 会释放布局、字体、纹理及自身获取的子系统引用。宿主可继续使用原窗口和渲染器。独立应用可使用 `sdlgui_init()` 一次完成初始化。
+
 ## 展示页启动参数
 
 ```sh
@@ -106,9 +156,9 @@ Linux/macOS 下 CDS 以隐藏可见性编译进动态库，不会把 `confc_*`�
 
 ### 版本和缺失字段
 
-`theme_versions[0]` 是当前配置版本（`0.0.3`）。只有列表中其余受支持的版本（`0.0.2`、`0.0.1`）启用以下兼容补全。当前版本直接读取配置，缺失的控件颜色、尺寸和时长通过公开查询接口返回 0。版本缺失或不受支持时，加载失败并保留原主题。
+`theme_versions[0]` 是当前配置版本（`0.0.3`）。目前仅 `0.0.2` 启用兼容补全。当前版本直接读取配置，缺失的控件颜色、尺寸和时长通过公开查询接口返回 0。版本缺失或不受支持时，加载失败并保留原主题。
 
-每个外部切片必须提供非空的 `color` 数组和文字颜色数组 `text`（`0.0.1` 使用 `text_color`），元素为 `0xRRGGBBAA` 整数。数组短于所需下标时沿用最后一项。补全只处理缺失的键，显式透明色、零时长和零圆角均有效。字段格式错误会导致加载失败。
+每个外部切片必须提供非空的 `color` 数组和文字颜色数组 `text`，元素为 `0xRRGGBBAA` 整数。数组短于所需下标时沿用最后一项。补全只处理缺失的键，显式透明色、零时长和零圆角均有效。字段格式错误会导致加载失败。
 
 旧版控件优先使用切片中指定的颜色。缺失时按下表读取当前切片的基础色，下标从 0 开始。开启 `system_cover` 时，系统覆盖的基础色也参与补全。
 
@@ -119,9 +169,7 @@ Linux/macOS 下 CDS 以隐藏可见性编译进动态库，不会把 `confc_*`�
 | `color[2]` 强调色 | `button.confirm`、`input.focus_border`、`checkbox.on`、`switch.on`、`progress.fill`、`slider.highlight`、`selector.selected`、`sidebar.selected`、`message.background` |
 | `color[3]` 次强调色 | `divider`、`button.border`、`checkbox.off`、`switch.off`、`slider.normal` |
 
-`0.0.1` 先读取 `divider_color` 和原有专用槽位。`color[2]` 到 `color[8]` 依次对应按钮普通、确认、高亮色，开关关闭、开启色，滑块普通、高亮色。专用槽位缺失时再按上表查找。
-
-旧版尺寸先读取本控件的配置（包括 `0.0.1` 的旧键名），缺失时沿下列顺序查找主题中显式设置的值。整条链都缺失时使用原控件在 `theme_data.c` 中的内置值。没有关联项的尺寸和时长直接回退到各自的内置值。
+旧版尺寸先读取本控件的配置，缺失时沿下列顺序查找主题中显式设置的值。整条链都缺失时使用原控件在 `theme_data.c` 中的内置值。没有关联项的尺寸和时长直接回退到各自的内置值。
 
 - `progress.height` → `slider.width`
 - `checkbox.size` → `switch.height`
@@ -130,6 +178,14 @@ Linux/macOS 下 CDS 以隐藏可见性编译进动态库，不会把 `confc_*`�
 - 开关、复选框、选择器和提示消息的 `rrect` → `button.rrect`
 
 ### 翻译目录
+
+独立应用的初始化参数顺序为 `sdlgui_init(title,width,height,theme,iconpath,gettextname)`。从旧接口迁移时，请把主题移到图标路径前面，并在末尾传入翻译域名或 `NULL`，然后重新编译调用方。
+
+```c
+sdlgui_init("软件管理器",960,640,NULL,"assets/icon.svg","pacman-gui");
+```
+
+上例查找 `<语言>/LC_MESSAGES/pacman-gui.mo`。域名不带扩展名，传入 `NULL` 时使用启动时的窗口标题。加载外部主题时启用 gettext，内置主题沿用 C 语言环境，嵌入模式由宿主管理翻译域。
 
 启用 gettext 后，先查找编译时的 `SDLGUI_LOCALEDIR`（默认 `/usr/local/share/locale`），Linux 下再查找 `/usr/share/locale`。如果都没有当前应用和语言的翻译，再以可执行文件所在目录为基准，依次查找 `locale`、`../locale`、`../Resources/locale`。选中翻译文件后不再合并其他目录中的词条，未翻译的文本显示原文。
 

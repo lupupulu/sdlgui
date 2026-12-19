@@ -28,7 +28,6 @@ typedef struct {
     const char *key;
     unsigned builtin;
     size_t palette_index;
-    int legacy_index;   /* 0.0.1 的专用槽位，-1 表示没有 */
 }theme_color_rule_t;
 
 typedef enum {
@@ -40,7 +39,6 @@ typedef enum {
 
 typedef struct {
     const char *key;
-    const char *legacy_key;
     const char *related_key;   /* 旧版缺项时优先借用同类控件的显式配置 */
     double fallback;
     theme_number_kind_t kind;

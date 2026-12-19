@@ -144,30 +144,40 @@ static void sdlgui_setup_locale(void){
 }
 
 #ifdef SDLGUI_HAVE_GETTEXT
-static int sdlgui_try_locale_dir(const char *dir){
+/* 主题可在启动后重新加载，保留域名副本，不借用调用者的字符串。 */
+static char *gettext_name=NULL;
+
+static int sdlgui_try_locale_dir(const char *domain,const char *dir){
     /* /usr/bin/locale 可能是命令，全局目录也可能只有其他应用的翻译。 */
     SDL_PathInfo info;
     if(!sdlgui_path_readable(dir)||!SDL_GetPathInfo(dir,&info)||info.type!=SDL_PATHTYPE_DIRECTORY){
         return 0;
     }
-    if(!bindtextdomain(SDLGUI_TEXT_DOMAIN,dir)){
+    if(!bindtextdomain(domain,dir)){
         return 0;
     }
     /* 空 msgid 返回翻译文件头，让 gettext 自行处理语言列表和地区回退。 */
-    return dgettext(SDLGUI_TEXT_DOMAIN,"")[0]!='\0';
+    return dgettext(domain,"")[0]!='\0';
 }
 #endif
 
 void sdlgui_i18n_init(void){
     sdlgui_setup_locale();
 #ifdef SDLGUI_HAVE_GETTEXT
-    bind_textdomain_codeset(SDLGUI_TEXT_DOMAIN,"UTF-8");
-    textdomain(SDLGUI_TEXT_DOMAIN);
-    if(sdlgui_try_locale_dir(SDLGUI_LOCALEDIR)){
+    const char *domain=gettext_name;
+    if(domain==NULL&&sdlgui_get_window()!=NULL){
+        domain=SDL_GetWindowTitle(sdlgui_get_window());
+    }
+    if(domain==NULL||domain[0]=='\0'){
+        domain=SDLGUI_TEXT_DOMAIN;
+    }
+    bind_textdomain_codeset(domain,"UTF-8");
+    textdomain(domain);
+    if(sdlgui_try_locale_dir(domain,SDLGUI_LOCALEDIR)){
         return;
     }
 #if defined(__linux__)&&!defined(__ANDROID__)
-    if(strcmp(SDLGUI_LOCALEDIR,"/usr/share/locale")!=0&&sdlgui_try_locale_dir("/usr/share/locale")){
+    if(strcmp(SDLGUI_LOCALEDIR,"/usr/share/locale")!=0&&sdlgui_try_locale_dir(domain,"/usr/share/locale")){
         return;
     }
 #endif
@@ -176,17 +186,18 @@ void sdlgui_i18n_init(void){
     const char *base=SDL_GetBasePath();
     for(size_t i=0;base!=NULL&&i<SDL_arraysize(paths);i++){
         char *dir=sdlgui_join_path(base,paths[i]);
-        int found=sdlgui_try_locale_dir(dir);
+        int found=sdlgui_try_locale_dir(domain,dir);
         free(dir);
         if(found){
             return;
         }
     }
-    bindtextdomain(SDLGUI_TEXT_DOMAIN,SDLGUI_LOCALEDIR);
+    bindtextdomain(domain,SDLGUI_LOCALEDIR);
 #endif
 }
 
 
+static int embedded=0;
 static SDL_Window *window=NULL;
 SDL_Renderer *renderer=NULL;
 
@@ -198,6 +209,10 @@ static int logical_height=0;
 #ifdef SDLGUI_FONT_BACKEND_FONTCONFIG
 static int fontconfig_ready=0;
 #endif
+
+int sdlgui_is_embedded(void){
+    return embedded;
+}
 
 float sdlgui_get_scale(void){
     return ui_scale;
@@ -218,6 +233,16 @@ void sdlgui_get_logical_size(int *width,int *height){
  * 像素尺寸除以密度，这样同一套布局在手机上按 dp 渲染。 */
 void sdlgui_sync_render_geometry(void){
     if(window==NULL||renderer==NULL){
+        return;
+    }
+
+    if(embedded){
+        /* 宿主控制逻辑分辨率和视口，不能改写游戏的呈现模式。 */
+        SDL_Rect viewport;
+        if(SDL_GetRenderViewport(renderer,&viewport)){
+            logical_width=viewport.w;
+            logical_height=viewport.h;
+        }
         return;
     }
 
@@ -485,99 +510,222 @@ static char *sdlgui_resolve_asset_path(const char *path){
 static bool SDLCALL sdlgui_android_pointer_watch(void *userdata,SDL_Event *event);
 #endif
 
-void sdlgui_init(const char *title,int width,int height,const char *iconpath,const char *theme){
-    /* 内建主题只使用 C locale；加载主题后再由 theme_set() 启用 gettext */
-    setlocale(LC_ALL,"C");
-    if(!SDL_Init(SDL_INIT_VIDEO)||!TTF_Init()){
-        SDL_LogError(SDL_LOG_CATEGORY_APPLICATION,_("SDL_Init failed: %s"),SDL_GetError());
-        exit(1);
+static SDL_Window *owned_window=NULL;
+static SDL_Renderer *owned_renderer=NULL;
+static int video_ready=0;
+static int standalone=0;
+static int fonts_ready=0;
+static int gui_ready=0;
+static int live_resize=0;
+
+int sdlgui_init_video(void){
+    if(video_ready||window!=NULL||renderer!=NULL){
+        return SDL_SetError(_("SDLGUI video already initialized"));
     }
-
-    if(!SDL_CreateWindowAndRenderer(title,width,height,
-                                   SDL_WINDOW_RESIZABLE|SDL_WINDOW_HIGH_PIXEL_DENSITY,
-                                   &window,&renderer)){
-        SDL_LogError(SDL_LOG_CATEGORY_APPLICATION,_("Create window/renderer failed: %s"),SDL_GetError());
-        TTF_Quit();
-        SDL_Quit();
-        exit(1);
+    if(!SDL_InitSubSystem(SDL_INIT_VIDEO)){
+        return 0;
     }
+    video_ready=1;
+    return 1;
+}
 
-    SDL_SetRenderVSync(renderer,1);
-
-    /* 先确定 Retina 缩放和逻辑坐标，后面字体按这个比例栅格化 */
+static int sdlgui_init_layout(void){
     sdlgui_sync_render_geometry();
+    if(logical_width<=0||logical_height<=0){
+        return SDL_SetError(_("Invalid SDLGUI render size"));
+    }
     layout_root_resize(logical_width,logical_height);
+    return 1;
+}
 
+int sdlgui_create_window(const char *title,int width,int height){
+    if(!video_ready||window!=NULL||renderer!=NULL){
+        return SDL_SetError(_("Initialize SDLGUI video before creating a window"));
+    }
+    if(!SDL_CreateWindowAndRenderer(title,width,height,
+        SDL_WINDOW_RESIZABLE|SDL_WINDOW_HIGH_PIXEL_DENSITY,&owned_window,&owned_renderer)){
+        return 0;
+    }
+    window=owned_window;
+    renderer=owned_renderer;
+    SDL_SetRenderVSync(renderer,1);
 #ifdef SDL_PLATFORM_ANDROID
     SDL_AddEventWatch(sdlgui_android_pointer_watch,NULL);
 #endif
+    return sdlgui_init_layout();
+}
 
+int sdlgui_attach_renderer(SDL_Window *w,SDL_Renderer *r){
+    if(window!=NULL||renderer!=NULL||w==NULL||r==NULL||SDL_GetRenderWindow(r)!=w){
+        return SDL_SetError(_("SDLGUI requires an unused context and a matching window and renderer"));
+    }
+    window=w;
+    renderer=r;
+    embedded=1;
+    if(!sdlgui_init_layout()){
+        window=NULL;
+        renderer=NULL;
+        embedded=0;
+        return 0;
+    }
+    return 1;
+}
+
+int sdlgui_init_fonts(void){
+    if(window==NULL||renderer==NULL||fonts_ready){
+        return SDL_SetError(_("SDLGUI fonts require a bound renderer and a fresh font context"));
+    }
+    if(!TTF_Init()){
+        return 0;
+    }
 #ifdef SDLGUI_FONT_BACKEND_FONTCONFIG
     if(!FcInit()){
-        SDL_LogError(SDL_LOG_CATEGORY_APPLICATION,_("FcInit failed"));
-        sdlgui_quit();
-        exit(1);
+        TTF_Quit();
+        return SDL_SetError(_("FcInit failed"));
     }
     fontconfig_ready=1;
 #endif
+    fonts_ready=1;
+    return 1;
+}
 
-    if(!theme_init()){
-        SDL_LogError(SDL_LOG_CATEGORY_APPLICATION,_("Failed to initialize the theme"));
-        sdlgui_quit();
-        exit(1);
+int sdlgui_init_theme(const char *theme){
+    if(!fonts_ready||gui_ready){
+        return SDL_SetError(_("Initialize SDLGUI fonts before loading the initial theme"));
     }
-
-    /* 独立的主题加载：theme.toml 映射 + 配置加载 + 应用切片和配色设置 */
+    if(!theme_init()){
+        return SDL_SetError(_("Failed to initialize the theme"));
+    }
     if(theme==NULL||theme[0]!='\0'){
         sdlgui_theme_init(theme);
     }
-
     ui_scale_locked=1;
+    if(!embedded){
+        sdlgui_setup_ctype();
+    }
+    gui_ready=1;
+    return 1;
+}
 
-    /* 内建主题只补 LC_CTYPE，LC_MESSAGES 保持 C（界面为英文）；
-     * 外部主题已经在 theme_set() 里启用完整的 gettext 本地化。 */
-    sdlgui_setup_ctype();
-
+int sdlgui_set_window_icon(const char *iconpath){
+    if(window==NULL||iconpath==NULL){
+        return SDL_SetError(_("A window and an icon path are required"));
+    }
 #ifndef SDL_PLATFORM_ANDROID
-    /* Android 没有窗口图标的概念，跳过避免 SDL 报不支持 */
-    if(iconpath!=NULL){
-        /* macOS 上窗口图标无效，但开发时其他平台仍然需要 */
-        char *resolved=sdlgui_resolve_asset_path(iconpath);
-        SDL_Surface *icon=IMG_Load(resolved!=NULL?resolved:iconpath);
-        free(resolved);
-        if(!icon){
-            SDL_LogWarn(SDL_LOG_CATEGORY_APPLICATION,_("Icon load failed: %s"),SDL_GetError());
-        }else{
-            if(!SDL_SetWindowIcon(window,icon)){
-                SDL_LogWarn(SDL_LOG_CATEGORY_APPLICATION,_("Set icon failed: %s"),SDL_GetError());
-            }
-            SDL_DestroySurface(icon);
+    char *resolved=sdlgui_resolve_asset_path(iconpath);
+    SDL_Surface *icon=IMG_Load(resolved!=NULL?resolved:iconpath);
+    free(resolved);
+    if(icon==NULL){
+        return 0;
+    }
+    int ok=SDL_SetWindowIcon(window,icon);
+    SDL_DestroySurface(icon);
+    return ok;
+#else
+    return 1;
+#endif
+}
+
+int sdlgui_init_embedded(SDL_Window *w,SDL_Renderer *r,const char *theme){
+    if(!sdlgui_attach_renderer(w,r)){
+        return 0;
+    }
+    if(!sdlgui_init_fonts()||!sdlgui_init_theme(theme)){
+        /* 清理图形资源可能覆盖产生错误的 SDL 调用留下的诊断。 */
+        char error[512];
+        SDL_strlcpy(error,SDL_GetError(),sizeof(error));
+        sdlgui_quit();
+        SDL_SetError("%s",error);
+        return 0;
+    }
+    return 1;
+}
+
+void sdlgui_init(const char *title,int width,int height,const char *theme,
+    const char *iconpath,const char *gettextname){
+    /* 独立应用沿用原有的语言环境和失败退出行为。 */
+#ifdef SDLGUI_HAVE_GETTEXT
+    const char *domain=gettextname!=NULL?gettextname:title;
+    if(domain!=NULL){
+        gettext_name=SDL_strdup(domain);
+        if(gettext_name==NULL){
+            SDL_LogError(SDL_LOG_CATEGORY_APPLICATION,_("Failed to copy gettext domain"));
+            exit(1);
         }
     }
+#else
+    (void)gettextname;
 #endif
-
-
+    standalone=SDL_WasInit(0)==0;
+    setlocale(LC_ALL,"C");
+    if(!sdlgui_init_video()||!sdlgui_create_window(title,width,height)||
+        !sdlgui_init_fonts()||!sdlgui_init_theme(theme)){
+        SDL_LogError(SDL_LOG_CATEGORY_APPLICATION,_("SDLGUI initialization failed: %s"),SDL_GetError());
+        sdlgui_quit();
+        exit(1);
+    }
+    if(iconpath!=NULL&&!sdlgui_set_window_icon(iconpath)){
+        SDL_LogWarn(SDL_LOG_CATEGORY_APPLICATION,_("Icon load failed: %s"),SDL_GetError());
+    }
 }
+
 void sdlgui_quit(void){
-#ifdef SDL_PLATFORM_ANDROID
-    SDL_RemoveEventWatch(sdlgui_android_pointer_watch,NULL);
+#ifdef SDLGUI_HAVE_GETTEXT
+    SDL_free(gettext_name);
+    gettext_name=NULL;
 #endif
-    selection_quit();
-    input_quit();
-    layout_quit();
-    theme_quit();
-    SDL_DestroyRenderer(renderer);
-    SDL_DestroyWindow(window);
-#ifdef SDLGUI_FONT_BACKEND_FONTCONFIG
-    if(fontconfig_ready){
-        FcFini();
-        fontconfig_ready=0;
+    if(live_resize){
+        sdlgui_disable_live_resize();
+    }
+#ifdef SDL_PLATFORM_ANDROID
+    if(owned_window!=NULL){
+        SDL_RemoveEventWatch(sdlgui_android_pointer_watch,NULL);
     }
 #endif
-    TTF_Quit();
-    SDL_Quit();
+    if(renderer!=NULL){
+        selection_quit();
+        input_quit();
+        layout_quit();
+        theme_quit();
+    }
+    if(owned_renderer!=NULL){
+        SDL_DestroyRenderer(owned_renderer);
+        owned_renderer=NULL;
+    }
+    if(owned_window!=NULL){
+        SDL_DestroyWindow(owned_window);
+        owned_window=NULL;
+    }
+    renderer=NULL;
+    window=NULL;
+#ifdef SDLGUI_FONT_BACKEND_FONTCONFIG
+    /* FcFini 会释放整个进程的缓存，嵌入时交由宿主处理。 */
+    if(fontconfig_ready&&standalone){
+        FcFini();
+    }
+    fontconfig_ready=0;
+#endif
+    if(fonts_ready){
+        TTF_Quit();
+        fonts_ready=0;
+    }
+    if(video_ready){
+        SDL_QuitSubSystem(SDL_INIT_VIDEO);
+        video_ready=0;
+    }
+    if(standalone){
+        SDL_Quit();
+        standalone=0;
+    }
+    embedded=0;
+    gui_ready=0;
+    ui_scale_locked=0;
+    ui_scale=1.0f;
+    logical_width=logical_height=0;
+    memset(mouse_pos,0,sizeof(mouse_pos));
+    memset(mouse_buttons,0,sizeof(mouse_buttons));
+    memset(mouse_wheel,0,sizeof(mouse_wheel));
 }
-
 
 void sdlgui_message(const char *text){
     if(text==NULL){
@@ -682,6 +830,22 @@ int sdlgui_handle_event(const SDL_Event *event){
     }
 
 
+    /* 宿主仍需原始事件，坐标换算只作用于本地副本。 */
+    SDL_Event local;
+    if(embedded){
+        SDL_Window *target=SDL_GetWindowFromEvent(event);
+        if(target!=NULL&&target!=window){
+            return 1;
+        }
+        if(event->type==SDL_EVENT_MOUSE_MOTION||event->type==SDL_EVENT_MOUSE_BUTTON_DOWN||
+            event->type==SDL_EVENT_MOUSE_BUTTON_UP||event->type==SDL_EVENT_MOUSE_WHEEL){
+            local=*event;
+            if(SDL_ConvertEventToRenderCoordinates(renderer,&local)){
+                event=&local;
+            }
+        }
+    }
+
 #ifdef SDL_PLATFORM_ANDROID
     /* 单指上下拖动滚动手指下的 list/tab；点击仍由合成的鼠标事件处理。
      * 手指坐标是窗口归一化坐标，乘逻辑窗口尺寸换算成 dp。 */
@@ -776,6 +940,22 @@ int sdlgui_handle_event(const SDL_Event *event){
     return 1;
 }
 
+void sdlgui_render_overlay(void){
+    if(renderer==NULL||!gui_ready){
+        return;
+    }
+    float r,g,b,a;
+    SDL_BlendMode blend;
+    if(!SDL_GetRenderDrawColorFloat(renderer,&r,&g,&b,&a)||!SDL_GetRenderDrawBlendMode(renderer,&blend)){
+        return;
+    }
+    SDL_SetRenderDrawBlendMode(renderer,SDL_BLENDMODE_BLEND);
+    layout_root_update();
+    layout_root_draw();
+    SDL_SetRenderDrawColorFloat(renderer,r,g,b,a);
+    SDL_SetRenderDrawBlendMode(renderer,blend);
+}
+
 void sdlgui_render_frame(void){
     static int rendering=0;
     if(renderer==NULL||rendering){
@@ -822,9 +1002,14 @@ static bool SDLCALL sdlgui_live_resize_watch(void *userdata,SDL_Event *event){
 }
 
 void sdlgui_enable_live_resize(void){
-    SDL_AddEventWatch(sdlgui_live_resize_watch,NULL);
+    if(!live_resize&&!embedded){
+        live_resize=SDL_AddEventWatch(sdlgui_live_resize_watch,NULL);
+    }
 }
 
 void sdlgui_disable_live_resize(void){
-    SDL_RemoveEventWatch(sdlgui_live_resize_watch,NULL);
+    if(live_resize){
+        SDL_RemoveEventWatch(sdlgui_live_resize_watch,NULL);
+        live_resize=0;
+    }
 }

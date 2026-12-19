@@ -53,13 +53,9 @@ int main(void){
     CHECK(load_theme(old,"color=[1]\ntext=[0]\n[progress]\nfill='bad'\n"));
     CHECK(theme_get_color("color.0")==0x123456FF);
 
-    CHECK(load_theme("version='0.0.1'\nname='legacy'\nslider_width=13\n"
-        "[Bright]\ncolor=[1,2,3,4,5,6,7,8,9]\ntext_color=[0]\ndivider_color=10\n",NULL));
-    CHECK(theme_select_slice("Bright"));
-    CHECK(theme_get_color("divider")==10);
-    CHECK(theme_get_color("slider.highlight")==9);
-    CHECK(theme_get_color("progress.fill")==3);
-    CHECK(theme_get_size("progress.height")==13.0f);
+    /* 即便切片符合现有格式，也必须拒绝已移除的版本。 */
+    CHECK(load_theme("version='0.0.1'\nname='removed'\n[slices]\nother='test-slice.toml'\n",palette));
+    CHECK(theme_select_slice("old")&&theme_get_color("color.0")==0x123456FF);
 
     CHECK(load_theme("version='0.0.3'\nname='current'\n[button]\nheight=26\n[slider]\nwidth=11\n"
         "[slices]\ncurrent='test-slice.toml'\n",palette));
