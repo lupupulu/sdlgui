@@ -44,6 +44,7 @@ typedef struct {
     widget_switch_t *switch_widget;
     layout_label_t *switch_label;
 
+    widget_progress_t *progress;
     layout_label_t *selector_section;
     widget_selector_t *selector;
 
@@ -229,6 +230,10 @@ static void showcase_layout(void *p){
     set_box(&view->message_button->l,x,y,wide?150.0f:SDL_min(150.0f,left_w),32.0f);
     y+=32.0f+14.0f;
 
+    float progress_h=view->progress->l.height;
+    set_box(&view->progress->l,x,y,left_w,progress_h);
+    y+=progress_h+14.0f;
+
     /* 主题色板 */
     set_label_box(view->swatch_section,x,y,left_w,22.0f);
     y+=26.0f;
@@ -394,6 +399,7 @@ static int build_page(void){
         ALIGN_POS_LEFT,body_font,"消息开关",theme_get_text_color(TEXT_CONTEXT));
     set_switch_immediate(view->switch_widget,showcase_messages);
 
+    view->progress=widget_progress_create(parent,200.0f,ALIGN_POS_FREE,ALIGN_SIZE_FIXED,0.6f);
     view->selector_section=layout_label_create(parent,100.0f,22.0f,ALIGN_POS_FREE,ALIGN_SIZE_FIXED,
         ALIGN_POS_LEFT,subtitle_font,"选择器（切换主题切片）",theme_get_text_color(TEXT_TITLE));
     view->selector=widget_selector_create(parent,ALIGN_POS_FREE,ALIGN_SIZE_FIXED,110.0f,
@@ -509,6 +515,7 @@ static int build_page(void){
     SHOWCASE_FAILED(view->checkbox_label);
     SHOWCASE_FAILED(view->switch_widget);
     SHOWCASE_FAILED(view->switch_label);
+    SHOWCASE_FAILED(view->progress);
     SHOWCASE_FAILED(view->selector_section);
     SHOWCASE_FAILED(view->selector);
     SHOWCASE_FAILED(view->input_section);
@@ -679,6 +686,21 @@ static int check_selection(void){
     return draft_text_selection_range(text,&start,&end)&&start==0&&end==SDL_strlen(text->context);
 }
 
+static int check_progress(void){
+    widget_progress_t *progress=showcase->progress;
+    if(widget_progress_get_value(progress)!=0.6f||progress->l.height<=0.0f){
+        return 0;
+    }
+    widget_progress_set_value(progress,-1.0f);
+    sdlgui_render_frame();
+    if(widget_progress_get_value(progress)!=0.0f){
+        return 0;
+    }
+    widget_progress_set_value(progress,1.5f);
+    sdlgui_render_frame();
+    return widget_progress_get_value(progress)==1.0f;
+}
+
 static int check_switch(int on){
     widget_switch_t *sw=showcase->switch_widget;
     /* 先结束切换主题后恢复开关状态的动画。 */
@@ -741,7 +763,7 @@ int main(int argc,char *argv[]){
     layout_root_update();
 
     if(argc>1&&SDL_strcmp(argv[1],"--check")==0){
-        int ok=check_window_mode()&&check_input_selection()&&check_selection()&&check_switch(0);
+        int ok=check_window_mode()&&check_input_selection()&&check_selection()&&check_progress()&&check_switch(0);
         on_selector(1,0,NULL);
         ok=ok&&rebuild_page_ui()&&!showcase->switch_widget->on&&
             !showcase->switch_widget->l.animating;
@@ -750,7 +772,7 @@ int main(int argc,char *argv[]){
         ok=ok&&rebuild_page_ui()&&showcase->switch_widget->on&&
             !showcase->switch_widget->l.animating;
         if(!ok){
-            SDL_LogError(SDL_LOG_CATEGORY_APPLICATION,"showcase: window mode, selection or switch check failed");
+            SDL_LogError(SDL_LOG_CATEGORY_APPLICATION,"showcase: window mode, selection, progress or switch check failed");
         }
         sdlgui_quit();
         return ok?0:1;

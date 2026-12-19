@@ -16,7 +16,8 @@ SDLGUI 是一个 C99 界面库，基于 SDL3、SDL3_ttf 和 SDL3_image。
    - `layout_create()` 只接收一个事件处理函数，位置和尺寸对齐参数随构造函数传入。
    - 文本对象支持拖选、双击选词、Shift 扩选、复制，以及 HTTP、HTTPS、本地 `file:///` 链接高亮和点击打开。
 3. `theme.h`：加载主题配置和配色切片，按系统亮暗切换，缓存字体和图标，并提供颜色、尺寸、时长、文字颜色和字体族查询。
-4. `widget.h`：主题化控件，包括按钮、开关、复选框、选择器、tabs、侧栏、滑块、通用行项（开关、按钮、选择器）、提示消息和页面切换。
+4. `widget.h`：主题化控件，包括按钮、开关、复选框、选择器、tabs、侧栏、滑块、进度条、通用行项（开关、按钮、选择器）、提示消息和页面切换。
+   - `widget_progress_create(parent,200.0f,ALIGN_POS_CENTER,ALIGN_SIZE_FIXED,0.6f)` 创建完成度为 60% 的横向进度条。用 `widget_progress_set_value()` 更新比例，范围为 0 到 1。主题可配置 `progress.height`、`progress.rrect`、`progress.track` 和 `progress.fill`。
 5. `input.h`：输入框布局和输入框控件，支持文本编辑、选区、复制剪切、横向滚动、占位文字、左侧图标、清除按钮和输入法候选窗定位。
 6. `selection.h`：输入框和普通文本共用的选择手势、选词、剪贴板复制和选区绘制。
 7. 内置资源：嵌入默认字体、缺省图标和 CDS。CDS 是库的内部依赖，公开头文件不包含 CDS 头文件；Linux/macOS 动态库隐藏 CDS 符号，不导出 `confc_*`、`ini_*` 等内部接口。

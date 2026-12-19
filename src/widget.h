@@ -268,6 +268,23 @@ widget_tabs_t *widget_sidebar_get_tabs(widget_sidebar_t *sidebar);
 int widget_sidebar_handle_event(widget_sidebar_t *sidebar,const SDL_Event *event);
 
 
+/* 横向进度条，value 为 0 到 1 的完成比例，超出范围时截断。 */
+typedef struct {
+    layout_t l;
+    float value;
+    float radius;
+    unsigned track_color;
+    unsigned fill_color;
+}widget_progress_t;
+
+widget_progress_t *widget_progress_create(void *parent,float width,align_pos_t align_pos,
+    align_size_t align_size,float value);
+widget_progress_t *widget_progress_create_raw(void *parent,float width,float height,
+    align_pos_t align_pos,align_size_t align_size,float value,float radius,
+    unsigned track_color,unsigned fill_color);
+void widget_progress_set_value(widget_progress_t *progress,float value);
+float widget_progress_get_value(const widget_progress_t *progress);
+
 /* offset 是内容滚动偏移（逻辑像素），不是相对增量 */
 typedef void (*widget_slider_callback_func)(float offset,void *data);
 typedef struct {

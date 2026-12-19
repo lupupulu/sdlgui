@@ -1570,7 +1570,7 @@ static void widget_sidebar_fill_box(float x,float y,float width,float height,uns
     layout_rect_draw(&box);
 }
 
-static void widget_sidebar_fill_round(SDL_FRect box,float radius,unsigned color){
+static void widget_fill_round(SDL_FRect box,float radius,unsigned color){
     draft_rrect_t draft={
         .x=box.x,.y=box.y,.width=box.w,.height=box.h,.r=radius,.color=color
     };
@@ -1613,7 +1613,7 @@ static void widget_sidebar_draw_toggle(const widget_sidebar_t *view,SDL_Renderer
     unsigned hover_color,unsigned text_color){
     SDL_FRect box=widget_sidebar_toggle_box(view);
     if(view->hover==WIDGET_SIDEBAR_TOGGLE){
-        widget_sidebar_fill_round(box,5.0f,hover_color);
+        widget_fill_round(box,5.0f,hover_color);
     }
 
     /* 小窗格和朝向箭头共用一个图形，紧凑模式下也能找到展开入口。 */
@@ -1674,9 +1674,9 @@ static void widget_sidebar_draw(void *p){
         float center_y=box.y+box.h/2.0f;
         int is_selected=view->tabs->now_page==item;
         if(is_selected){
-            widget_sidebar_fill_round(box,5.0f,selected);
+            widget_fill_round(box,5.0f,selected);
         }else if(view->hover==item){
-            widget_sidebar_fill_round(box,5.0f,hover);
+            widget_fill_round(box,5.0f,hover);
         }
 
         draft_icon_text_t *entry=view->items[item].draft;
@@ -1892,6 +1892,60 @@ widget_tabs_t *widget_sidebar_get_tabs(widget_sidebar_t *sidebar){
     return sidebar!=NULL?sidebar->tabs:NULL;
 }
 
+
+static int widget_progress_event(void *p,layout_event_t ev,...){
+    widget_progress_t *progress=p;
+    layout_t *l=&progress->l;
+    switch(ev){
+    case LAYOUT_EV_UPDATE:
+        layout_update(p);
+        return 0;
+    case LAYOUT_EV_DRAW:{
+        SDL_FRect box={.x=l->x,.y=l->y,.w=l->width,.h=l->height};
+        widget_fill_round(box,progress->radius,progress->track_color);
+        if(progress->value>0.0f){
+            box.w*=progress->value;
+            widget_fill_round(box,progress->radius,progress->fill_color);
+        }
+        return 0;
+    }
+    default: return LAYOUT_EVENT_UNHANDLED;
+    }
+}
+
+void widget_progress_set_value(widget_progress_t *progress,float value){
+    if(progress!=NULL){
+        progress->value=SDL_isnanf(value)?0.0f:SDL_clamp(value,0.0f,1.0f);
+    }
+}
+
+float widget_progress_get_value(const widget_progress_t *progress){
+    return progress!=NULL?progress->value:0.0f;
+}
+
+widget_progress_t *widget_progress_create_raw(void *parent,float width,float height,
+    align_pos_t align_pos,align_size_t align_size,float value,float radius,
+    unsigned track_color,unsigned fill_color){
+    widget_progress_t *progress=layout_create(
+        sizeof(*progress),parent,width,height,widget_progress_event,align_pos,align_size
+    );
+    if(progress==NULL){
+        return NULL;
+    }
+    progress->radius=radius;
+    progress->track_color=track_color;
+    progress->fill_color=fill_color;
+    widget_progress_set_value(progress,value);
+    return progress;
+}
+
+widget_progress_t *widget_progress_create(void *parent,float width,align_pos_t align_pos,
+    align_size_t align_size,float value){
+    return widget_progress_create_raw(
+        parent,width,theme_get_size("progress.height"),align_pos,align_size,value,
+        theme_get_size("progress.rrect"),theme_get_color("progress.track"),theme_get_color("progress.fill")
+    );
+}
 
 static void widget_slider_update(void *p);
 static void widget_slider_draw(void *p);
