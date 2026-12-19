@@ -528,7 +528,9 @@ void sdlgui_init(const char *title,int width,int height,const char *iconpath,con
     }
 
     /* 独立的主题加载：theme.toml 映射 + 配置加载 + 应用切片和配色设置 */
-    sdlgui_theme_init(theme);
+    if(theme==NULL||theme[0]!='\0'){
+        sdlgui_theme_init(theme);
+    }
 
     ui_scale_locked=1;
 

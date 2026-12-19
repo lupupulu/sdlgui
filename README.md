@@ -83,9 +83,51 @@ Linux/macOS 下 CDS 以隐藏可见性编译进动态库，不会把 `confc_*`�
 窗口最小尺寸可用 `sdlgui_set_min_window_size(width,height)` 设置；Android 上窗口由系统全屏管理，
 该调用不生效。
 
+## 展示页启动参数
+
+```sh
+./build/showcase                  # 使用默认主题
+./build/showcase --theme default  # 按名称加载外部主题
+./build/showcase --theme ""       # 跳过外部配置，使用内置亮色主题
+./build/showcase --theme '\0'     # 同上
+```
+
+`--theme` 后省略名称也会使用内置主题。可与 `--check` 组合，参数顺序不限。
+
 ## 主题
 
 默认示例位于 `assets/`；`make install` 会把它安装到 `/etc/sdlgui`，Linux 默认搜索路径包含 `/etc/sdlgui`、`/usr/share/sdlgui` 和用户目录。环境变量 `SDLGUI_THEME_PATH` 可覆盖搜索目录，Windows 用分号分隔，其他平台用冒号。入口 `theme.toml` 映射主题名，`slice` 省略时跟随系统，指定无效切片时取主题 `config.toml` 的 `default`。开启 `system_cover` 可使用系统配色。切片文件按后缀由 CDS 的 `confc_load` 读取。
+
+### 内置主题和默认主题
+
+没有加载外部主题时，SDLGUI 使用 [src/theme_data.c](src/theme_data.c) 中的内置主题。它参考 Windows 95 的银灰色控件、白色内容区、深蓝色选中项和直角边框，只有 `light` 一个切片。系统切换到深色模式时仍显示亮色，调用 `theme_select_slice("dark")` 返回 0。
+
+随库安装的 [assets/default](assets/default) 主题参考 KDE Breeze，提供 `light` 和 `dark` 两个切片，可跟随系统切换。修改内置主题不会改写这些文件。
+
+### 版本和缺失字段
+
+`theme_versions[0]` 是当前配置版本（`0.0.3`）。只有列表中其余受支持的版本（`0.0.2`、`0.0.1`）启用以下兼容补全。当前版本直接读取配置，缺失的控件颜色、尺寸和时长通过公开查询接口返回 0。版本缺失或不受支持时，加载失败并保留原主题。
+
+每个外部切片必须提供非空的 `color` 数组和文字颜色数组 `text`（`0.0.1` 使用 `text_color`），元素为 `0xRRGGBBAA` 整数。数组短于所需下标时沿用最后一项。补全只处理缺失的键，显式透明色、零时长和零圆角均有效。字段格式错误会导致加载失败。
+
+旧版控件优先使用切片中指定的颜色。缺失时按下表读取当前切片的基础色，下标从 0 开始。开启 `system_cover` 时，系统覆盖的基础色也参与补全。
+
+| 基础色 | 缺少颜色时使用它的字段 |
+| --- | --- |
+| `color[0]` 主背景 | `button.normal`、`selector.track`、`progress.track` |
+| `color[1]` 次要背景 | `button.highlight`、`checkbox.check`、`sidebar.hover`、`sidebar.selected_text`、`message.text` |
+| `color[2]` 强调色 | `button.confirm`、`input.focus_border`、`checkbox.on`、`switch.on`、`progress.fill`、`slider.highlight`、`selector.selected`、`sidebar.selected`、`message.background` |
+| `color[3]` 次强调色 | `divider`、`button.border`、`checkbox.off`、`switch.off`、`slider.normal` |
+
+`0.0.1` 先读取 `divider_color` 和原有专用槽位。`color[2]` 到 `color[8]` 依次对应按钮普通、确认、高亮色，开关关闭、开启色，滑块普通、高亮色。专用槽位缺失时再按上表查找。
+
+旧版尺寸先读取本控件的配置（包括 `0.0.1` 的旧键名），缺失时沿下列顺序查找主题中显式设置的值。整条链都缺失时使用原控件在 `theme_data.c` 中的内置值。没有关联项的尺寸和时长直接回退到各自的内置值。
+
+- `progress.height` → `slider.width`
+- `checkbox.size` → `switch.height`
+- `slider.least_height` → `button.height` → `item_height`
+- `progress.rrect` → `slider.rrect` → `button.rrect`
+- 开关、复选框、选择器和提示消息的 `rrect` → `button.rrect`
 
 ### 翻译目录
 

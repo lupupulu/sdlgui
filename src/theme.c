@@ -35,6 +35,7 @@
 #include "sdlgui.h"
 #include "sdlgui_internal.h"
 #include "theme.h"
+#include "theme_data.h"
 #include "sdlgui_i18n.h"
 #include "fontlookup.h"
 #include "CDS/darray.h"
@@ -50,12 +51,12 @@ typedef struct {
 typedef struct {
     const char *name;   /* 借用主配置中的切片名 */
     theme_config_t config;
-    int dark;
 }theme_slice_t;
 
 typedef struct {
     const char *name;   /* 借用主配置；NULL 表示使用内置主题 */
     int legacy;
+    int compat;
     theme_config_t config;
     theme_slice_t *slices;
     theme_slice_t *now_slice;
@@ -73,104 +74,7 @@ typedef struct {
 }theme_t;
 
 static theme_t theme;
-static theme_slice_t builtin_slices[]={
-    {.name="light"},
-    {.name="dark",.dark=1}
-};
-
-static const unsigned builtin_text_colors[][3]={
-    {0x232629FF,0x4E5964FF,0x232629FF},
-    {0xFCFCFCFF,0xC7CDD2FF,0xFCFCFCFF}
-};
-static const unsigned builtin_text_size[]={18,14,13};
-static const char *const builtin_font_names[]={"sans-serif","sans-serif","sans-serif"};
-
-enum {
-    THEME_COLOR_BUILTIN=-3,  /* 缺失时按明暗切片使用内置配色 */
-    THEME_COLOR_OPTIONAL=-2,
-    THEME_COLOR_DIVIDER=-1
-};
-
-typedef struct {
-    const char *key;
-    int legacy_index;   /* 旧版 color[] 下标或上述特殊值 */
-    unsigned light;
-    unsigned dark;
-}theme_color_rule_t;
-
-static const theme_color_rule_t theme_color_rules[]={
-    {.key="color.0",.legacy_index=0,.light=0xEFF0F1FF,.dark=0x202326FF},
-    {.key="color.1",.legacy_index=1,.light=0xFFFFFFFF,.dark=0x1B1E20FF},
-    {.key="color.2",.legacy_index=2,.light=0x3DAEE9FF,.dark=0x3DAEE9FF},
-    {.key="color.3",.legacy_index=3,.light=0x2980B9FF,.dark=0x6CBBE8FF},
-    {.key="divider",.legacy_index=THEME_COLOR_DIVIDER,.light=0xD5D8DCFF,.dark=0x33383DFF},
-    {.key="button.normal",.legacy_index=2,.light=0xFCFCFCFF,.dark=0x292C30FF},
-    {.key="button.confirm",.legacy_index=3,.light=0xA3D4FAFF,.dark=0x1E5774FF},
-    {.key="button.highlight",.legacy_index=4,.light=0xD6ECF8FF,.dark=0x2D4655FF},
-    {.key="checkbox.off",.legacy_index=THEME_COLOR_BUILTIN,.light=0x697681FF,.dark=0xA2AFBAFF},
-    {.key="checkbox.on",.legacy_index=THEME_COLOR_BUILTIN,.light=0x216D9EFF,.dark=0x389FD6FF},
-    {.key="checkbox.check",.legacy_index=THEME_COLOR_BUILTIN,.light=0xFFFFFFFF,.dark=0x102733FF},
-    {.key="switch.off",.legacy_index=5,.light=0x707D8AFF,.dark=0x545C65FF},
-    {.key="switch.on",.legacy_index=6,.light=0x2980B9FF,.dark=0x1D99F3FF},
-    {.key="progress.track",.legacy_index=THEME_COLOR_BUILTIN,.light=0xD5D8DCFF,.dark=0x454D56FF},
-    {.key="progress.fill",.legacy_index=THEME_COLOR_BUILTIN,.light=0x2980B9FF,.dark=0x3DAEE9FF},
-    {.key="slider.normal",.legacy_index=7,.light=0x898B8DFF,.dark=0x8E9091FF},
-    {.key="slider.highlight",.legacy_index=8,.light=0x2980B9FF,.dark=0x3DAEE9FF},
-    {.key="button.border",.legacy_index=THEME_COLOR_OPTIONAL,.light=0xB7BDC3FF,.dark=0x3B4045FF},
-    {.key="input.focus_border",.legacy_index=THEME_COLOR_OPTIONAL,.light=0x2980B9FF,.dark=0x3DAEE9FF},
-    {.key="selector.track",.legacy_index=THEME_COLOR_OPTIONAL,.light=0xEFF0F1FF,.dark=0x202326FF},
-    {.key="selector.selected",.legacy_index=THEME_COLOR_OPTIONAL,.light=0xC4E3F5FF,.dark=0x204C63FF},
-    {.key="sidebar.hover",.legacy_index=THEME_COLOR_OPTIONAL,.light=0xE3E7EAFF,.dark=0x2A2E32FF},
-    {.key="sidebar.selected",.legacy_index=THEME_COLOR_OPTIONAL,.light=0x3DAEE9FF,.dark=0x3DAEE9FF},
-    {.key="message.background",.legacy_index=THEME_COLOR_BUILTIN,.light=0x232629EB,.dark=0xEFF0F1EB},
-    {.key="message.text",.legacy_index=THEME_COLOR_BUILTIN,.light=0xFCFCFCFF,.dark=0x202326FF}
-};
-
-typedef enum {
-    THEME_SIZE,
-    THEME_NONNEGATIVE_SIZE,
-    THEME_RADIUS,
-    THEME_TIME
-}theme_number_kind_t;
-
-typedef struct {
-    const char *key;
-    const char *legacy_key;
-    double fallback;
-    theme_number_kind_t kind;
-}theme_number_rule_t;
-
-static const theme_number_rule_t theme_number_rules[]={
-    {.key="item_height",.legacy_key="item_height",.fallback=40.0,.kind=THEME_SIZE},
-    {.key="button.height",.legacy_key="button_height",.fallback=32.0,.kind=THEME_SIZE},
-    {.key="button.animation_time",.legacy_key="button_animation_time",.fallback=150.0,.kind=THEME_TIME},
-    {.key="button.rrect",.legacy_key="rect_round_corner",.fallback=5.0,.kind=THEME_RADIUS},
-    {.key="switch.height",.legacy_key=NULL,.fallback=20.0,.kind=THEME_SIZE},
-    {.key="switch.width",.legacy_key="switch_width",.fallback=44.0,.kind=THEME_SIZE},
-    {.key="switch.icon_height",.legacy_key="switch_icon_height",.fallback=20.0,.kind=THEME_NONNEGATIVE_SIZE},
-    {.key="switch.animation_time",.legacy_key="switch_animation_time",.fallback=150.0,.kind=THEME_TIME},
-    {.key="switch.rrect",.legacy_key=NULL,.fallback=-1.0,.kind=THEME_RADIUS},
-    {.key="checkbox.size",.legacy_key=NULL,.fallback=16.0,.kind=THEME_SIZE},
-    {.key="checkbox.rrect",.legacy_key=NULL,.fallback=4.0,.kind=THEME_RADIUS},
-    {.key="checkbox.animation_time",.legacy_key=NULL,.fallback=180.0,.kind=THEME_TIME},
-    {.key="selector.item_width",.legacy_key="selector_item_width",.fallback=80.0,.kind=THEME_SIZE},
-    {.key="selector.rrect",.legacy_key=NULL,.fallback=5.0,.kind=THEME_RADIUS},
-    {.key="tab.animation_time",.legacy_key=NULL,.fallback=240.0,.kind=THEME_TIME},
-    {.key="sidebar.width",.legacy_key=NULL,.fallback=192.0,.kind=THEME_SIZE},
-    {.key="sidebar.animation_time",.legacy_key=NULL,.fallback=180.0,.kind=THEME_TIME},
-    {.key="message.max_width_offset",.legacy_key=NULL,.fallback=0.9,.kind=THEME_SIZE},
-    {.key="message.animation_time",.legacy_key=NULL,.fallback=100.0,.kind=THEME_TIME},
-    {.key="message.rrect",.legacy_key=NULL,.fallback=12.0,.kind=THEME_RADIUS},
-    {.key="message.last_time",.legacy_key=NULL,.fallback=1000.0,.kind=THEME_TIME},
-    {.key="progress.animation_time",.legacy_key=NULL,.fallback=1400.0,.kind=THEME_TIME},
-    {.key="progress.height",.legacy_key=NULL,.fallback=8.0,.kind=THEME_SIZE},
-    {.key="progress.rrect",.legacy_key=NULL,.fallback=-1.0,.kind=THEME_RADIUS},
-    {.key="slider.width",.legacy_key="slider_width",.fallback=6.0,.kind=THEME_SIZE},
-    {.key="slider.least_height",.legacy_key="slider_least_height",.fallback=32.0,.kind=THEME_NONNEGATIVE_SIZE},
-    {.key="slider.animation_time",.legacy_key="slider_animation_time",.fallback=200.0,.kind=THEME_TIME},
-    {.key="slider.vertical.animation_time",.legacy_key=NULL,.fallback=0.0,.kind=THEME_TIME},
-    {.key="slider.rrect",.legacy_key="rect_round_corner",.fallback=-1.0,.kind=THEME_RADIUS}
-};
+static theme_slice_t builtin_slice={.name=theme_builtin_slice_name};
 
 /* 内嵌字体由 tools/ttf_to_c.py 生成到 build/pacman_pixel_font.c。 */
 extern const unsigned char pacman_pixel_ttf[];
@@ -399,7 +303,7 @@ static int theme_check_color(theme_slice_t *slice,const char *key){
 }
 
 static int theme_check_sizes(theme_t *th){
-    for(size_t i=0;i<sizeof(theme_number_rules)/sizeof(theme_number_rules[0]);i++){
+    for(size_t i=0;theme_number_rules[i].key!=NULL;i++){
         const theme_number_rule_t *rule=&theme_number_rules[i];
         const char *key=th->legacy?rule->legacy_key:rule->key;
         confc_type_t *node=theme_find(&th->config,key);
@@ -531,7 +435,6 @@ static int theme_load_slices(theme_t *th,const char *dir){
 
         theme_slice_t *slice=&th->slices[th->slice_size++];
         slice->name=pair->key;
-        slice->dark=strcmp(slice->name,th->legacy?"Dark":"dark")==0;
         toml_init_cache(&slice->config.cache,64,0);
         if(th->legacy){
             slice->config.doc.root=pair->value;
@@ -563,7 +466,7 @@ static int theme_load_slices(theme_t *th,const char *dir){
                 return 0;
             }
         }else{
-            for(size_t j=0;j<sizeof(theme_color_rules)/sizeof(theme_color_rules[0]);j++){
+            for(size_t j=0;theme_color_rules[j].key!=NULL;j++){
                 if(!theme_check_color(slice,theme_color_rules[j].key)){
                     return 0;
                 }
@@ -608,11 +511,16 @@ void theme_set(const char *path,const char *file){
     }
 
     const char *version=confc_take_string(theme_find(&tmp.config,"version"));
-    if(version==NULL||(strcmp(version,"0.0.1")!=0&&strcmp(version,"0.0.2")!=0&&strcmp(version,"0.0.3")!=0)){
+    size_t index=0;
+    while(version!=NULL&&theme_versions[index]!=NULL&&strcmp(version,theme_versions[index])!=0){
+        index++;
+    }
+    if(version==NULL||theme_versions[index]==NULL){
         SDL_LogError(SDL_LOG_CATEGORY_APPLICATION,
                      _("theme_set: missing or unsupported configuration version in %s"),file);
         goto fail;
     }
+    tmp.compat=index!=0;
     tmp.legacy=strcmp(version,"0.0.1")==0;
     tmp.name=confc_take_string(theme_find(&tmp.config,"name"));
     if(tmp.name==NULL||tmp.name[0]=='\0'){
@@ -748,7 +656,7 @@ void theme_apply_preferences(const char *name,int cover){
 int theme_select_slice(const char *name){
     theme_slice_t *slice=theme.slices!=NULL?
         theme_find_slice(theme.slices,theme.slice_size,name):
-        theme_find_slice(builtin_slices,sizeof(builtin_slices)/sizeof(builtin_slices[0]),name);
+        theme_find_slice(&builtin_slice,1,name);
     if(slice==NULL){
         return 0;
     }
@@ -774,7 +682,7 @@ int theme_select_system(void){
 }
 
 static theme_slice_t *theme_current_slice(void){
-    return theme.now_slice!=NULL?theme.now_slice:&builtin_slices[0];
+    return theme.now_slice!=NULL?theme.now_slice:&builtin_slice;
 }
 
 static int theme_read_array_color(theme_slice_t *slice,const char *key,size_t index,unsigned *out){
@@ -802,25 +710,34 @@ unsigned theme_color_or(const char *key,unsigned fallback){
     if(!theme.legacy&&theme_read_color(theme_find(&slice->config,key),&color)){
         return color;
     }
-    for(size_t i=0;i<sizeof(theme_color_rules)/sizeof(theme_color_rules[0]);i++){
+    for(size_t i=0;theme_color_rules[i].key!=NULL;i++){
         const theme_color_rule_t *rule=&theme_color_rules[i];
         if(strcmp(key,rule->key)!=0){
             continue;
         }
-        if(theme.slices!=NULL&&rule->legacy_index==THEME_COLOR_OPTIONAL){
+        if(theme.slices==NULL){
+            return rule->builtin;
+        }
+        if(strncmp(key,"color.",6)==0){
+            return theme_read_array_color(slice,"color",rule->palette_index,&color)?color:fallback;
+        }
+        if(!theme.compat){
             return fallback;
         }
-        if(theme.slices!=NULL&&rule->legacy_index==THEME_COLOR_DIVIDER){
-            if(theme.legacy&&theme_read_color(theme_find(&slice->config,"divider_color"),&color)){
+        if(theme.legacy){
+            if(strcmp(key,"divider")==0&&theme_read_color(theme_find(&slice->config,"divider_color"),&color)){
                 return color;
             }
-            return theme_get_color("color.1");
+            /* 旧数组的专用槽位必须确实存在，不能把末项误认为该控件的颜色。 */
+            confc_array_t *palette=(confc_array_t *)theme_find(&slice->config,"color");
+            if(rule->legacy_index>=0&&(size_t)rule->legacy_index<palette->size&&
+                theme_read_color(palette->items[rule->legacy_index],&color)){
+                return color;
+            }
         }
-        if(rule->legacy_index>=0&&(theme.legacy||strncmp(key,"color.",6)==0)&&
-            theme_read_array_color(slice,"color",(size_t)rule->legacy_index,&color)){
-            return color;
-        }
-        return slice->dark?rule->dark:rule->light;
+        /* 复用基础色查询，使系统颜色覆盖对补全的控件同样生效。 */
+        static const char *const keys[]={"color.0","color.1","color.2","color.3"};
+        return theme_get_color(keys[rule->palette_index]);
     }
     return fallback;
 }
@@ -835,11 +752,11 @@ unsigned theme_get_text_color(theme_text_t index){
     if(theme_read_array_color(slice,theme.legacy?"text_color":"text",(size_t)index,&color)){
         return color;
     }
-    return builtin_text_colors[slice->dark][theme_index((size_t)index,3)];
+    return builtin_text_colors[theme_index((size_t)index,3)];
 }
 
 static const theme_number_rule_t *theme_number_rule(const char *key){
-    for(size_t i=0;i<sizeof(theme_number_rules)/sizeof(theme_number_rules[0]);i++){
+    for(size_t i=0;theme_number_rules[i].key!=NULL;i++){
         if(strcmp(key,theme_number_rules[i].key)==0){
             return &theme_number_rules[i];
         }
@@ -851,23 +768,35 @@ static double theme_get_number(const char *key){
     if(key==NULL){
         return 0.0;
     }
-    const theme_number_rule_t *rule=theme.legacy?theme_number_rule(key):NULL;
-    const char *lookup=rule!=NULL?rule->legacy_key:key;
+    const theme_number_rule_t *rule=theme_number_rule(key);
+    const char *lookup=theme.legacy&&rule!=NULL?rule->legacy_key:key;
     double value;
     if(theme_read_number(theme_find(&theme.config,lookup),&value)){
         return value;
     }
-    if(rule==NULL){
-        rule=theme_number_rule(key);
+    if(rule==NULL||(!theme.compat&&theme.slices!=NULL)){
+        return 0.0;
     }
-    return rule!=NULL?rule->fallback:0.0;
+    /* 只继承主题显式配置的尺寸。整条链都缺失时用原控件自己的内置值。 */
+    const theme_number_rule_t *related=rule;
+    while(theme.compat&&related->related_key!=NULL){
+        related=theme_number_rule(related->related_key);
+        if(related==NULL){
+            break;
+        }
+        lookup=theme.legacy?related->legacy_key:related->key;
+        if(theme_read_number(theme_find(&theme.config,lookup),&value)){
+            return value;
+        }
+    }
+    return rule->fallback;
 }
 
 float theme_get_size(const char *key){
     double value=theme_get_number(key);
     if(key!=NULL&&strcmp(key,"button.height")==0){
         double item_height=theme_get_number("item_height");
-        if(value>item_height){
+        if(item_height>0.0&&value>item_height){
             value=item_height;
         }
     }

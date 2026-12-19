@@ -779,6 +779,22 @@ static int check_switch(int on){
 
 int main(int argc,char *argv[]){
     int running=1;
+    int check=0;
+    const char *theme=NULL;
+    for(int i=1;i<argc;i++){
+        if(SDL_strcmp(argv[i],"--check")==0){
+            check=1;
+        }else if(SDL_strcmp(argv[i],"--theme")==0){
+            theme="";
+            if(i+1<argc&&SDL_strncmp(argv[i+1],"--",2)!=0){
+                /* 命令行不能传入 NUL，也接受字面量反斜杠和 0。 */
+                theme=argv[++i];
+                if(SDL_strcmp(theme,"\\0")==0){
+                    theme="";
+                }
+            }
+        }
+    }
 
 #ifdef SDL_PLATFORM_ANDROID
     /* APK 里的 assets 只有 SDL IO 能读，先解压到内部存储再交给主题加载 */
@@ -790,7 +806,7 @@ int main(int argc,char *argv[]){
     }
 #endif
 
-    sdlgui_init("SDLGUI 控件展示",(int)WINDOW_W,(int)WINDOW_H,NULL,NULL);
+    sdlgui_init("SDLGUI 控件展示",(int)WINDOW_W,(int)WINDOW_H,NULL,theme);
     if(sdlgui_get_window()==NULL){
         return 1;
     }
@@ -807,8 +823,11 @@ int main(int argc,char *argv[]){
     }
     layout_root_update();
 
-    if(argc>1&&SDL_strcmp(argv[1],"--check")==0){
+    if(check){
         int ok=check_window_mode()&&check_input_selection()&&check_selection()&&check_progress()&&check_switch(0);
+        if(theme!=NULL&&theme[0]=='\0'){
+            ok=ok&&theme_select_slice("light")&&!theme_select_slice("dark");
+        }
         on_selector(1,0,NULL);
         ok=ok&&rebuild_page_ui()&&!showcase->switch_widget->on&&
             !showcase->switch_widget->l.animating;
