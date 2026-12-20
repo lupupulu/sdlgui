@@ -143,6 +143,7 @@ void layout_root_update(void){
     }
     layout_root_resize(w,h);
 
+    selection_mouse_frame_begin();
     layout_mouse(&root);
     sdlgui_consume_wheel();   /* 滚轮增量只在本帧的鼠标遍历中生效 */
     layout_dispatch(&root,LAYOUT_EV_UPDATE);
@@ -1296,6 +1297,77 @@ void draft_draw_rrect(void *p){
     }else{
         draft_fill_rrect(d->x,d->y,d->width,d->height,r,draft_color(d->color));
     }
+}
+
+static int draft_rrect_part_event(void *p,layout_event_t ev,...){
+    switch(ev){
+    case LAYOUT_EV_DRAW: draft_draw_rrect_part(p);return 0;
+    case LAYOUT_EV_UPDATE: draft_update_layout(p);return 0;
+    default: return LAYOUT_EVENT_UNHANDLED;
+    }
+}
+
+draft_rrect_part_t *draft_create_rrect_part(draft_rrect_t *rrect,SDL_FRect rect){
+    if(rrect==NULL){
+        return NULL;
+    }
+    draft_rrect_part_t *part=calloc(1,sizeof(*part));
+    if(part==NULL){
+        return NULL;
+    }
+    part->event=draft_rrect_part_event;
+    part->parent=NULL;
+    part->align_pos=ALIGN_POS_FREE;
+    part->align_size=ALIGN_SIZE_FIXED;
+    part->rrect=rrect;
+    part->rect=rect;
+    part->x=rect.x;
+    part->y=rect.y;
+    part->width=rect.w;
+    part->height=rect.h;
+    return part;
+}
+
+draft_rrect_part_t *draft_create_rrect_part_xywh(draft_rrect_t *rrect,float x,float y,float w,float h){
+    return draft_create_rrect_part(rrect,(SDL_FRect){.x=x,.y=y,.w=w,.h=h});
+}
+
+draft_rrect_part_t *draft_create_rrect_part_color(draft_rrect_t *rrect,float x,float y,float w,float h,unsigned color){
+    draft_rrect_part_t *part=draft_create_rrect_part(rrect,(SDL_FRect){.x=x,.y=y,.w=w,.h=h});
+    if(part!=NULL){
+        part->color=color;
+    }
+    return part;
+}
+
+void draft_draw_rrect_part(void *p){
+    draft_rrect_part_t *part=p;
+    if(part==NULL||part->rrect==NULL||renderer==NULL){
+        return;
+    }
+    draft_rrect_t *full=part->rrect;
+    draft_update_layout(DRAFT_SUBLAYOUT(full));
+    if(part->rect.w<=0.0f||part->rect.h<=0.0f||full->width<=0.0f||full->height<=0.0f){
+        return;
+    }
+
+    SDL_Rect old;
+    int had_clip=0;
+    if(!layout_clip_begin(part->rect.x,part->rect.y,part->rect.w,part->rect.h,&old,&had_clip)){
+        return;
+    }
+    unsigned color=full->color;
+    unsigned border_color=full->border_color;
+    if(part->color!=0){
+        full->color=part->color;
+    }
+    if(part->border_color!=0){
+        full->border_color=part->border_color;
+    }
+    draft_draw_rrect(full);
+    full->color=color;
+    full->border_color=border_color;
+    layout_clip_end(&old,had_clip);
 }
 
 /* 初始化一块已经是零值的内存；嵌入到其它 draft 时也复用这里。 */

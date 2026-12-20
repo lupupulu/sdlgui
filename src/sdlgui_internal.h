@@ -28,9 +28,22 @@
 void selection_frame_begin(void);
 void selection_frame_end(void);
 void selection_quit(void);
+/* 覆盖当前帧的文本光标（例如菜单盖在文本框上时恢复默认箭头）。 */
+void selection_cursor_suppress(void);
+/* 丢弃输入框的悬停光标缓存，让菜单关闭后的下一帧重新设置编辑光标。 */
+void input_cursor_suppress(void);
 int selection_key_event(const SDL_Event *event);
 void selection_text_clear(draft_text_t *text);
 void selection_text_draw(draft_text_t *text,SDL_FRect box);
+/* 每帧在鼠标遍历前识别一次右键按下沿，供文本/输入框选区打开菜单。 */
+void selection_mouse_frame_begin(void);
+int selection_right_click_pending(void);
+void selection_right_click_consume(void);
+void selection_menu_open_text(draft_text_t *text,float x,float y);
+struct layout_input_t;
+void selection_menu_open_input(struct layout_input_t *input,float x,float y);
+int selection_menu_contains_point(float x,float y);
+void selection_context_target_removed(const void *target);
 
 /* 核心与 layout/input 模块共享的内部状态，不属于公开 API。 */
 extern SDL_Renderer *renderer;

@@ -523,6 +523,13 @@ static int input_layout_insert(layout_input_t *input,const char *text){
     return 1;
 }
 
+int layout_input_paste(layout_input_t *input,const char *text){
+    if(input==NULL||input->buffer==NULL||text==NULL){
+        return 0;
+    }
+    return input_layout_insert(input,text);
+}
+
 /* 把 IME/候选窗的位置同步到输入框和当前光标。
  * SDL3 的 SDL_SetTextInputArea() 会交给平台输入法使用；
  * rect 是窗口逻辑坐标，cursor 是相对 rect.x 的偏移。 */
@@ -709,6 +716,10 @@ static void input_extend_from_key(layout_input_t *input,int shift){
     }
 }
 
+void input_cursor_suppress(void){
+    input_hover=NULL;
+}
+
 int layout_input_event(const SDL_Event *event){
     if(event==NULL||focused_input==NULL){
         return 0;
@@ -844,6 +855,7 @@ static void input_layout_clear(void *p){
         return;
     }
 
+    selection_context_target_removed(input);
     if(focused_input==input){
         layout_input_blur();
     }
@@ -877,7 +889,30 @@ static void input_mouse(void *p){
     int left=sdlgui_get_mouse_left();
 
     if(inside){
-        if(input_hover!=input){
+        if(selection_right_click_pending()){
+            size_t start=0,end=0;
+            if(layout_input_selection_range(input,&start,&end)){
+                float x1=layout_input_offset_x(input,start);
+                float x2=layout_input_offset_x(input,end);
+                float left_edge=input->l.x;
+                float right_edge=input->l.x+input->l.width;
+                if(x1<left_edge){
+                    x1=left_edge;
+                }
+                if(x2>right_edge){
+                    x2=right_edge;
+                }
+                float mouse_x=sdlgui_get_mouse_x();
+                if(x2>x1&&mouse_x>=x1&&mouse_x<=x2&&
+                    !selection_menu_contains_point(mouse_x,sdlgui_get_mouse_y())){
+                    selection_right_click_consume();
+                    layout_input_focus(input);
+                    selection_menu_open_input(input,mouse_x,sdlgui_get_mouse_y());
+                }
+            }
+        }
+        if(input_hover!=input||(input_text_cursor!=NULL&&
+            SDL_GetCursor()!=input_text_cursor)){
             if(input_text_cursor==NULL){
                 input_text_cursor=SDL_CreateSystemCursor(SDL_SYSTEM_CURSOR_TEXT);
             }
@@ -1481,6 +1516,7 @@ static void input_widget_mouse(void *p){
 
     if(!widget->controllable){
         widget->selection=(selection_t){.last_left=pressed!=0};
+        widget->narrow_tap=0;
         return;
     }
 
@@ -1496,9 +1532,51 @@ static void input_widget_mouse(void *p){
         }
     }
 
+    float mouse_x=sdlgui_get_mouse_x();
+    float mouse_y=sdlgui_get_mouse_y();
+    int left_press=pressed&&!widget->selection.last_left;
+    if(left_press){
+        int tap=0;
+        if(layout_window_mode()==LAYOUT_WINDOW_NARROW&&inside&&!clear_hit&&
+            !selection_menu_contains_point(mouse_x,mouse_y)){
+            size_t start=0,end=0;
+            if(layout_input_selection_range(widget->input,&start,&end)){
+                float x1=layout_input_offset_x(widget->input,start);
+                float x2=layout_input_offset_x(widget->input,end);
+                float left_edge=widget->input->l.x;
+                float right_edge=widget->input->l.x+widget->input->l.width;
+                if(x1<left_edge){
+                    x1=left_edge;
+                }
+                if(x2>right_edge){
+                    x2=right_edge;
+                }
+                tap=x2>x1&&mouse_x>=x1&&mouse_x<=x2;
+            }
+        }
+        widget->narrow_tap=tap?1u:0u;
+    }
+
     selection_action_t action=selection_mouse(&widget->selection,inside&&!clear_hit);
+    if(widget->narrow_tap){
+        if(action==SELECTION_BEGIN){
+            widget->selection.click_time=0;
+            action=SELECTION_NONE;
+        }else if(action==SELECTION_CLICK){
+            widget->narrow_tap=0;
+            if(!selection_menu_contains_point(mouse_x,mouse_y)){
+                layout_input_focus(widget->input);
+                selection_menu_open_input(widget->input,mouse_x,mouse_y);
+            }
+            action=SELECTION_NONE;
+        }else if(action==SELECTION_EXTEND||action==SELECTION_WORD){
+            widget->narrow_tap=0;
+        }else if(action==SELECTION_NONE&&!pressed){
+            widget->narrow_tap=0;
+        }
+    }
     if(action!=SELECTION_NONE&&action!=SELECTION_CLICK){
-        float x=sdlgui_get_mouse_x();
+        float x=mouse_x;
         layout_input_focus(widget->input);
         if(action==SELECTION_WORD){
             layout_input_select_word_at(widget->input,x);

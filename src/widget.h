@@ -404,6 +404,112 @@ typedef struct {
 /* 复制文字并挂接到根布局。返回的指针仅在消息到期前有效。 */
 widget_message_t *widget_message_create(const char *text);
 
+
+typedef struct widget_menu_t widget_menu_t;
+typedef button_callback_func widget_menu_callback_func;
+
+typedef struct {
+    layout_t l;
+    widget_menu_t *menu;
+    char *text;
+    draft_texture_t *label;
+    draft_rrect_part_t *highlight;
+    layout_button_t *button;
+    button_callback_func callback;
+    void (*simple_callback)(void *data);
+    void *data;
+    float content_width;
+    unsigned hover:1;
+}widget_menu_item_t;
+
+typedef struct widget_menu_t {
+    layout_t l;
+    draft_rrect_t *background;
+    layout_list_t *list;
+    draft_texture_t *left_icon;
+    draft_texture_t *right_icon;
+    draft_texture_t *up_icon;
+    draft_texture_t *down_icon;
+    layout_button_t *left_button;
+    layout_button_t *right_button;
+    layout_button_t *up_button;
+    layout_button_t *down_button;
+    TTF_Font *font;
+    float item_height;
+    float padding;
+    unsigned background_color;
+    unsigned text_color;
+    unsigned highlight_color;
+    unsigned border_color;
+    unsigned enabled:1;
+    unsigned horizontal:1;
+    unsigned horizontal_scroll:1;
+    unsigned vertical_scroll:1;
+    unsigned last_left:1;
+    unsigned last_right:1;
+}widget_menu_t;
+
+/* 右键/操作菜单：创建时不挂接父布局，启用时挂到根布局并显示在指定
+ * 位置（不传坐标时使用当前鼠标位置），停用时从根布局摘下。窄布局下
+ * 项目横向排列，宽布局下纵向排列。项目文字支持 \\icon 图标标记。 */
+widget_menu_t *widget_menu_create(void);
+widget_menu_item_t *widget_menu_add_item(widget_menu_t *menu,const char *text,
+    button_callback_func callback);
+widget_menu_item_t *widget_menu_add_item_data(widget_menu_t *menu,const char *text,
+    button_callback_func callback,void *data);
+widget_menu_item_t *widget_menu_add_item_simple(widget_menu_t *menu,const char *text,
+    void (*callback)(void *data));
+widget_menu_item_t *widget_menu_add_item_simple_data(widget_menu_t *menu,const char *text,
+    void (*callback)(void *data),void *data);
+widget_menu_item_t *widget_menu_add(widget_menu_t *menu,const char *text,
+    button_callback_func callback);
+widget_menu_item_t *widget_menu_add_data(widget_menu_t *menu,const char *text,
+    button_callback_func callback,void *data);
+widget_menu_item_t *widget_menu_add_action(widget_menu_t *menu,const char *text,
+    button_callback_func callback);
+widget_menu_item_t *widget_menu_add_action_data(widget_menu_t *menu,const char *text,
+    button_callback_func callback,void *data);
+void widget_menu_enable(widget_menu_t *menu);
+void widget_menu_enable_at(widget_menu_t *menu,float x,float y);
+void widget_menu_disable(widget_menu_t *menu);
+void widget_menu_show(widget_menu_t *menu,float x,float y);
+void widget_menu_hide(widget_menu_t *menu);
+void widget_menu_set_position(widget_menu_t *menu,float x,float y);
+void widget_menu_clear(widget_menu_t *menu);
+void widget_menu_destroy(widget_menu_t *menu);
+
+#ifndef SDLGUI_NO_WIDGET_MENU_ENABLE_MACRO
+#define WIDGET_MENU_ENABLE_PICK(_1,_2,_3,NAME,...) NAME
+#define widget_menu_enable(...) \
+    WIDGET_MENU_ENABLE_PICK(__VA_ARGS__,widget_menu_enable_at,widget_menu_enable_at,widget_menu_enable)(__VA_ARGS__)
+#endif
+
+#ifndef SDLGUI_NO_WIDGET_MENU_ADD_MACRO
+#if defined(__GNUC__) || defined(__clang__) || \
+    (defined(__STDC_VERSION__) && __STDC_VERSION__ >= 201112L)
+#define WIDGET_MENU_ADD_CALL(menu,text,callback,data) \
+    _Generic((callback), \
+        void (*)(void *): widget_menu_add_item_simple_data( \
+            (menu),(text),(void (*)(void *))(void *)(callback),(data)), \
+        default: widget_menu_add_item_data( \
+            (menu),(text),(button_callback_func)(void *)(callback),(data)))
+#else
+#define WIDGET_MENU_ADD_CALL(menu,text,callback,data) \
+    widget_menu_add_item_data((menu),(text),(button_callback_func)(void *)(callback),(data))
+#endif
+#define WIDGET_MENU_ADD_PICK(_1,_2,_3,_4,NAME,...) NAME
+#define WIDGET_MENU_ADD3(menu,text,callback) \
+    WIDGET_MENU_ADD_CALL(menu,text,callback,NULL)
+#define WIDGET_MENU_ADD4(menu,text,callback,data) \
+    WIDGET_MENU_ADD_CALL(menu,text,callback,data)
+#define widget_menu_add_item(...) \
+    WIDGET_MENU_ADD_PICK(__VA_ARGS__,WIDGET_MENU_ADD4,WIDGET_MENU_ADD3)(__VA_ARGS__)
+#define widget_menu_add(...) \
+    WIDGET_MENU_ADD_PICK(__VA_ARGS__,WIDGET_MENU_ADD4,WIDGET_MENU_ADD3)(__VA_ARGS__)
+#define widget_menu_add_action(...) \
+    WIDGET_MENU_ADD_PICK(__VA_ARGS__,WIDGET_MENU_ADD4,WIDGET_MENU_ADD3)(__VA_ARGS__)
+#endif
+
 /* 创建时隐藏。默认关闭后可复用，临时页面可设置 delete_on_close。 */
 typedef struct {
     layout_rect_t l;
@@ -417,5 +523,7 @@ typedef struct {
 widget_tab_t *widget_tab_create(void *parent);
 void widget_tab_enable(widget_tab_t *tab);
 void widget_tab_disable(widget_tab_t *tab);
+/* 处理返回操作：存在覆盖页时关闭它并返回 1，否则返回 0。 */
+int widget_tab_back(void);
 
 #endif

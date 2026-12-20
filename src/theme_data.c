@@ -57,6 +57,10 @@ const theme_color_rule_t theme_color_rules[]={
     {.key="sidebar.selected_text",.builtin=0xFFFFFFFF,.palette_index=1},
     {.key="message.background",.builtin=0x000080FF,.palette_index=2},
     {.key="message.text",.builtin=0xFFFFFFFF,.palette_index=1},
+    {.key="menu.background",.builtin=0xFFFFFFFF,.palette_index=1},
+    {.key="menu.highlight",.builtin=0x000080FF,.palette_index=2},
+    {.key="menu.text",.builtin=0x000000FF,.palette_index=0},
+    {.key="menu.border",.builtin=0x808080FF,.palette_index=3},
     {0}
 };
 
@@ -65,6 +69,8 @@ const theme_number_rule_t theme_number_rules[]={
     {.key="button.height",.related_key="item.height",.fallback=32.0,.kind=THEME_SIZE},
     {.key="button.animation_time",.fallback=150.0,.kind=THEME_TIME},
     {.key="button.rrect",.fallback=0.0,.kind=THEME_RADIUS},
+    {.key="menu.height_per_item",.fallback=20.0,.kind=THEME_SIZE},
+    {.key="menu.rrect",.related_key="button.rrect",.fallback=0.0,.kind=THEME_RADIUS},
     {.key="switch.height",.fallback=20.0,.kind=THEME_SIZE},
     {.key="switch.width",.fallback=44.0,.kind=THEME_SIZE},
     {.key="switch.icon_height",.fallback=20.0,.kind=THEME_NONNEGATIVE_SIZE},

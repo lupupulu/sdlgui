@@ -64,4 +64,8 @@ last_time = 2000 # 持续时长
 rrect = 12
 
 [item]
-height = 40.0
+height = 56.0
+
+[menu]
+height_per_item = 20
+rrect = 12

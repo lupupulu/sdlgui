@@ -69,6 +69,9 @@ typedef struct {
     layout_label_t *message_section;
     widget_button_t *message_button;
 
+    widget_button_t *menu_button;
+    widget_menu_t *menu;
+
     layout_label_t *swatch_section;
     layout_rect_t *swatches[SWATCH_COUNT];
 
@@ -193,6 +196,27 @@ static void on_item_tab(int status,void *data){
     showcase_t *view=data;
     if(view!=NULL&&view->item_tab!=NULL){
         widget_tab_enable(view->item_tab);
+    }
+}
+
+static void on_menu_item(int status,void *data){
+    if(status!=BUTTON_STATUS_TRIGGER){
+        return;
+    }
+    if(showcase_messages){
+        sdlgui_message((const char *)data);
+    }
+}
+
+static void on_menu_open(int status,void *data){
+    if(status!=BUTTON_STATUS_TRIGGER){
+        return;
+    }
+    showcase_t *view=data;
+    if(view!=NULL&&view->menu!=NULL&&view->menu_button!=NULL){
+        widget_menu_enable_at(view->menu,
+            view->menu_button->l.x,
+            view->menu_button->l.y+view->menu_button->l.height);
     }
 }
 
@@ -342,7 +366,10 @@ static void showcase_layout(void *p){
     /* 提示消息 */
     set_label_box(view->message_section,x,y,left_w,22.0f);
     y+=26.0f;
-    set_box(&view->message_button->l,x,y,wide?150.0f:SDL_min(150.0f,left_w),32.0f);
+    float message_w=wide?150.0f:SDL_min(150.0f,left_w);
+    set_box(&view->message_button->l,x,y,message_w,32.0f);
+    set_box(&view->menu_button->l,x+message_w+gap,y,
+        SDL_min(150.0f,SDL_max(60.0f,left_w-message_w-gap)),32.0f);
     y+=32.0f+14.0f;
 
     float progress_h=view->progress->l.height;
@@ -570,6 +597,15 @@ static int build_page(void){
     view->message_button=widget_button_create(parent,150.0f,ALIGN_POS_FREE,ALIGN_SIZE_FIXED,
         "显示提示",on_button,"这是一条 SDLGUI 提示消息");
 
+    view->menu_button=widget_button_create(parent,150.0f,ALIGN_POS_FREE,ALIGN_SIZE_FIXED,
+        "菜单",on_menu_open,view);
+    view->menu=widget_menu_create();
+    if(view->menu!=NULL){
+        widget_menu_add_item(view->menu,"\\cut cut",on_menu_item,"菜单：剪切");
+        widget_menu_add_item(view->menu,"\\copy copy",on_menu_item,"菜单：复制");
+        widget_menu_add_item(view->menu,"\\paste paste",on_menu_item,"菜单：粘贴");
+    }
+
     view->swatch_section=layout_label_create(parent,100.0f,22.0f,ALIGN_POS_FREE,ALIGN_SIZE_FIXED,
         ALIGN_POS_LEFT,subtitle_font,"主题色板",theme_get_text_color(TEXT_TITLE));
     for(int i=0;i<SWATCH_COUNT;i++){
@@ -705,6 +741,8 @@ static int build_page(void){
     SHOWCASE_FAILED(view->vlist);
     SHOWCASE_FAILED(view->message_section);
     SHOWCASE_FAILED(view->message_button);
+    SHOWCASE_FAILED(view->menu_button);
+    SHOWCASE_FAILED(view->menu);
     SHOWCASE_FAILED(view->swatch_section);
     SHOWCASE_FAILED(view->swatches[SWATCH_COUNT-1]);
     SHOWCASE_FAILED(view->list_section);
@@ -720,6 +758,10 @@ static int rebuild_page_ui(void){
     }
     int on=showcase->switch_widget->on;
     int checked=showcase->checkbox->on;
+    if(showcase->menu!=NULL){
+        widget_menu_destroy(showcase->menu);
+        showcase->menu=NULL;
+    }
     if(showcase->item_tab!=NULL){
         layout_detach(&showcase->item_tab->l.l);
         layout_delete(&showcase->item_tab->l.l);
@@ -1013,6 +1055,40 @@ static int check_item_tab(void){
     return !tab->l.l.enable&&layout_root_get_layout()->enable;
 }
 
+static int check_menu(void){
+    widget_menu_t *menu=showcase->menu;
+    if(menu==NULL||menu->enabled||menu->l.parent!=NULL){
+        return 0;
+    }
+    for(int i=0;i<4;i++){
+        if(widget_menu_add_item(menu,"\\paste paste",on_menu_item,"菜单：粘贴")==NULL){
+            return 0;
+        }
+    }
+    widget_menu_enable_at(menu,100.0f,100.0f);
+    layout_root_update();
+    int ok=menu->enabled&&menu->l.parent==(sublayout_t *)layout_root_get_layout()&&
+        menu->list->direction==0&&menu->horizontal==0;
+    SDL_Window *window=sdlgui_get_window();
+    SDL_SetWindowSize(window,360,800);
+    layout_root_update();
+    layout_root_update();
+    ok=ok&&menu->list->direction==1&&menu->horizontal==1&&
+        menu->horizontal_scroll&&menu->left_button->l.enable&&
+        menu->right_button->l.enable;
+    float before=layout_list_get_slide(menu->list);
+    showcase_click(
+        menu->right_button->l.x+menu->right_button->l.width/2.0f,
+        menu->right_button->l.y+menu->right_button->l.height/2.0f);
+    ok=ok&&layout_list_get_slide(menu->list)>before;
+    widget_menu_disable(menu);
+    ok=ok&&!menu->enabled&&menu->l.parent==NULL;
+    SDL_SetWindowSize(window,(int)WINDOW_W,(int)WINDOW_H);
+    layout_root_update();
+    layout_root_update();
+    return ok;
+}
+
 int main(int argc,char *argv[]){
     int running=1;
     int check=0;
@@ -1061,7 +1137,7 @@ int main(int argc,char *argv[]){
 
     if(check){
         int ok=check_window_mode()&&check_input_selection()&&check_selection()&&check_progress()&&
-            check_switch(0)&&check_item_tab();
+            check_switch(0)&&check_item_tab()&&check_menu();
         if(theme!=NULL&&theme[0]=='\0'){
             ok=ok&&theme_select_slice("light")&&!theme_select_slice("dark");
         }

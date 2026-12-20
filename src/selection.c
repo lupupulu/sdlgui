@@ -21,6 +21,8 @@
 
 #include "sdlgui.h"
 #include "sdlgui_internal.h"
+#include "input.h"
+#include "widget.h"
 #include <string.h>
 
 selection_action_t selection_mouse(selection_t *s,int inside){
@@ -112,16 +114,153 @@ typedef struct draft_selection {
     link_t *links;
     int count,pressed,wrap,single;
     int direct_press;
+    int tap_open;
 }draft_selection_t;
 
 static draft_selection_t *focus;
 static SDL_Cursor *hand,*ibeam,*hover;
 static int visible,previous_down;
+static int right_previous,right_click,right_consumed;
+
+static widget_menu_t *context_menu;
+static draft_text_t *context_text;
+static layout_input_t *context_input;
+static size_t context_start,context_end;
+
+void selection_mouse_frame_begin(void){
+    int right=sdlgui_get_mouse_right()!=0;
+    right_click=right&&!right_previous;
+    right_previous=right;
+    right_consumed=0;
+}
+
+int selection_right_click_pending(void){
+    return right_click&&!right_consumed;
+}
+
+void selection_right_click_consume(void){
+    right_consumed=1;
+}
+
+static void selection_menu_cut(int status,void *data){
+    (void)data;
+    if(status!=BUTTON_STATUS_TRIGGER){
+        return;
+    }
+    if(context_input!=NULL){
+        layout_input_focus(context_input);
+        layout_input_set_selection(context_input,context_start,context_end);
+        layout_input_cut_selection(context_input);
+    }else if(context_text!=NULL){
+        selection_copy(context_text->context,context_start,context_end);
+    }
+}
+
+static void selection_menu_copy(int status,void *data){
+    (void)data;
+    if(status!=BUTTON_STATUS_TRIGGER){
+        return;
+    }
+    if(context_input!=NULL){
+        layout_input_focus(context_input);
+        layout_input_set_selection(context_input,context_start,context_end);
+        layout_input_copy_selection(context_input);
+    }else if(context_text!=NULL){
+        selection_copy(context_text->context,context_start,context_end);
+    }
+}
+
+static void selection_menu_paste(int status,void *data){
+    (void)data;
+    if(status!=BUTTON_STATUS_TRIGGER||context_input==NULL){
+        return;
+    }
+    char *clipboard=SDL_GetClipboardText();
+    if(clipboard==NULL){
+        return;
+    }
+    layout_input_focus(context_input);
+    layout_input_set_selection(context_input,context_start,context_end);
+    layout_input_paste(context_input,clipboard);
+    SDL_free(clipboard);
+}
+
+static int selection_menu_ensure(void){
+    if(context_menu!=NULL){
+        return 1;
+    }
+    widget_menu_t *menu=widget_menu_create();
+    if(menu==NULL){
+        return 0;
+    }
+    if(widget_menu_add_item(menu,"\\cut cut",selection_menu_cut,NULL)==NULL||
+       widget_menu_add_item(menu,"\\copy copy",selection_menu_copy,NULL)==NULL||
+       widget_menu_add_item(menu,"\\paste paste",selection_menu_paste,NULL)==NULL){
+        widget_menu_destroy(menu);
+        return 0;
+    }
+    context_menu=menu;
+    return 1;
+}
+
+void selection_menu_open_text(draft_text_t *text,float x,float y){
+    if(text==NULL){
+        return;
+    }
+    size_t start=0,end=0;
+    if(!draft_text_selection_range(text,&start,&end)||!selection_menu_ensure()){
+        return;
+    }
+    context_text=text;
+    context_input=NULL;
+    context_start=start;
+    context_end=end;
+    widget_menu_enable_at(context_menu,x,y);
+}
+
+void selection_menu_open_input(layout_input_t *input,float x,float y){
+    if(input==NULL){
+        return;
+    }
+    size_t start=0,end=0;
+    if(!layout_input_selection_range(input,&start,&end)||!selection_menu_ensure()){
+        return;
+    }
+    context_input=input;
+    context_text=NULL;
+    context_start=start;
+    context_end=end;
+    widget_menu_enable_at(context_menu,x,y);
+}
+
+int selection_menu_contains_point(float x,float y){
+    if(context_menu==NULL||!context_menu->enabled){
+        return 0;
+    }
+    return x>=context_menu->l.x&&x<=context_menu->l.x+context_menu->l.width&&
+        y>=context_menu->l.y&&y<=context_menu->l.y+context_menu->l.height;
+}
+
+void selection_context_target_removed(const void *target){
+    if(target==NULL){
+        return;
+    }
+    if(target==(const void *)context_text){
+        context_text=NULL;
+    }
+    if(target==(const void *)context_input){
+        context_input=NULL;
+    }
+    if(context_text==NULL&&context_input==NULL&&context_menu!=NULL){
+        widget_menu_disable(context_menu);
+    }
+}
 
 void selection_frame_begin(void){
     visible=0;
     hover=NULL;
-    if(!previous_down&&sdlgui_get_mouse_left()){
+    if(!previous_down&&sdlgui_get_mouse_left()&&
+        layout_window_mode()!=LAYOUT_WINDOW_NARROW){
         focus=NULL;
     }
 }
@@ -139,7 +278,21 @@ void selection_frame_end(void){
     }
 }
 
+void selection_cursor_suppress(void){
+    hover=NULL;
+    input_cursor_suppress();
+    SDL_SetCursor(SDL_GetDefaultCursor());
+}
+
 void selection_quit(void){
+    if(context_menu!=NULL){
+        widget_menu_destroy(context_menu);
+        context_menu=NULL;
+    }
+    context_text=NULL;
+    context_input=NULL;
+    context_start=context_end=0;
+    right_previous=right_click=right_consumed=0;
     hover=NULL;
     selection_frame_end();
     SDL_DestroyCursor(hand);
@@ -151,6 +304,7 @@ void selection_quit(void){
 
 void selection_text_clear(draft_text_t *d){
     draft_selection_t *s=d->selection;
+    selection_context_target_removed(d);
     if(!s){
         return;
     }
@@ -321,6 +475,32 @@ static int draw_range(draft_text_t *d,SDL_FRect box,size_t start,size_t end,int 
     return hovered;
 }
 
+static int selection_range_contains(draft_text_t *d,SDL_FRect box,
+    size_t start,size_t end,float x,float y){
+    int n=0;
+    TTF_SubString **lines=TTF_GetTextSubStringsForRange(d->selection->metrics,start,end-start,&n);
+    float scale=sdlgui_get_scale();
+    SDL_FPoint point={x,y};
+    int hit=0;
+    for(int i=0;i<n;i++){
+        SDL_Rect r=lines[i]->rect;
+        SDL_FRect row={
+            .x=box.x+r.x/scale,
+            .y=box.y+(r.y-d->cache_top)/scale,
+            .w=r.w/scale,
+            .h=r.h/scale
+        };
+        SDL_FRect rect;
+        if(SDL_GetRectIntersectionFloat(&box,&row,&rect)&&
+            SDL_PointInRectFloat(&point,&rect)){
+            hit=1;
+            break;
+        }
+    }
+    SDL_free(lines);
+    return hit;
+}
+
 static void open_link(draft_selection_t *s,int index){
     link_t link=s->links[index];
     char *url=SDL_strndup(s->source+link.start,link.end-link.start);
@@ -379,6 +559,22 @@ void selection_text_draw(draft_text_t *d,SDL_FRect box){
         }
         hover=*cursor;
     }
+    int narrow=layout_window_mode()==LAYOUT_WINDOW_NARROW;
+    int left_press=sdlgui_get_mouse_left()&&!s->mouse.last_left;
+    int tap_candidate=0;
+    if(left_press){
+        if(narrow&&focus==s&&!selection_menu_contains_point(x,y)){
+            size_t tap_start=0,tap_end=0;
+            if(draft_text_selection_range(d,&tap_start,&tap_end)&&inside&&
+                selection_range_contains(d,box,tap_start,tap_end,x,y)){
+                tap_candidate=1;
+            }
+        }
+        if(narrow&&focus==s&&!tap_candidate){
+            focus=NULL;
+        }
+        s->tap_open=tap_candidate?1:0;
+    }
     selection_action_t action=selection_mouse(&s->mouse,inside&&((hit&&d->selectable)||jump));
     if(s->direct_press){
         s->mouse.click_time=0;
@@ -390,6 +586,22 @@ void selection_text_draw(draft_text_t *d,SDL_FRect box){
             s->pressed=-1;
         }
         return;
+    }
+    if(s->tap_open){
+        if(action==SELECTION_BEGIN){
+            s->mouse.click_time=0;
+            action=SELECTION_NONE;
+        }else if(action==SELECTION_CLICK){
+            s->tap_open=0;
+            if(!selection_menu_contains_point(x,y)){
+                selection_menu_open_text(d,x,y);
+            }
+            action=SELECTION_NONE;
+        }else if(action==SELECTION_EXTEND||action==SELECTION_WORD){
+            s->tap_open=0;
+        }else if(action==SELECTION_NONE&&!sdlgui_get_mouse_left()){
+            s->tap_open=0;
+        }
     }
     size_t pos=SDL_max(0,glyph.offset);
     if(px>=glyph.rect.x+glyph.rect.w/2){
@@ -419,6 +631,12 @@ void selection_text_draw(draft_text_t *d,SDL_FRect box){
         size_t start,end;
         if(draft_text_selection_range(d,&start,&end)){
             draw_range(d,box,start,end,0);
+            if(selection_right_click_pending()&&inside&&
+                !selection_menu_contains_point(x,y)&&
+                selection_range_contains(d,box,start,end,x,y)){
+                selection_right_click_consume();
+                selection_menu_open_text(d,x,y);
+            }
         }
     }
 }

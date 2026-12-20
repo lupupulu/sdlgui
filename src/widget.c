@@ -29,6 +29,10 @@
 #include "CDS/darray.h"
 #include <stdlib.h>
 
+#undef widget_menu_enable
+#undef widget_menu_add_item
+#undef widget_menu_add
+#undef widget_menu_add_action
 
 #define WIDGET_MAX(a,b) ((a)>(b)?(a):(b))
 
@@ -37,6 +41,8 @@
 
 #define WIDGET_PROGRESS_ARC_SEGMENTS 8
 #define WIDGET_PROGRESS_POLYGON_MAX 64
+
+#define WIDGET_MENU_ITEM_PADDING 8.0f
 
 static unsigned widget_color_interpolate(unsigned target,unsigned origin,float t){
     unsigned tr=(target>>24)&0xFF, tg=(target>>16)&0xFF, tb=(target>>8)&0xFF, ta=target&0xFF;
@@ -3013,6 +3019,685 @@ layout_list_t *widget_item_list_get_list(widget_item_list_t *list){
     return list!=NULL?list->list:NULL;
 }
 
+/* ---- 弹出菜单 ---- */
+
+static void widget_menu_sync(widget_menu_t *menu);
+
+static void widget_menu_item_clear_data(widget_menu_item_t *item){
+    if(item==NULL){
+        return;
+    }
+    if(item->label!=NULL){
+        draft_texture_clear(item->label);
+        free(item->label);
+        item->label=NULL;
+    }
+    free(item->highlight);
+    item->highlight=NULL;
+    free(item->text);
+    item->text=NULL;
+    item->button=NULL;
+    item->callback=NULL;
+    item->simple_callback=NULL;
+    item->hover=0;
+}
+
+static void widget_menu_item_draw(void *p){
+    widget_menu_item_t *item=p;
+    if(item==NULL){
+        return;
+    }
+    if(item->hover&&item->highlight!=NULL&&item->menu!=NULL&&item->menu->background!=NULL){
+        item->highlight->rrect=item->menu->background;
+        item->highlight->rect=(SDL_FRect){
+            .x=item->l.x,
+            .y=item->l.y,
+            .w=item->l.width,
+            .h=item->l.height
+        };
+        item->highlight->color=item->menu->highlight_color;
+        item->highlight->border_color=item->menu->highlight_color;
+        draft_draw_rrect_part(item->highlight);
+    }
+    if(item->label!=NULL){
+        draft_draw_texture(item->label);
+    }
+}
+
+static void widget_menu_item_update(void *p){
+    widget_menu_item_t *item=p;
+    if(item==NULL){
+        return;
+    }
+    layout_update(&item->l);
+    if(item->label!=NULL){
+        item->label->x=item->l.x+WIDGET_MENU_ITEM_PADDING;
+        item->label->y=item->l.y+(item->l.height-item->label->height)/2.0f;
+    }
+}
+
+static void widget_menu_item_event_clear(void *p){
+    widget_menu_item_clear_data(p);
+}
+
+static int widget_menu_item_event(void *p,layout_event_t ev,...){
+    switch(ev){
+    case LAYOUT_EV_DRAW: widget_menu_item_draw(p);return 0;
+    case LAYOUT_EV_UPDATE: widget_menu_item_update(p);return 0;
+    case LAYOUT_EV_CLEAR: widget_menu_item_event_clear(p);return 0;
+    default: return LAYOUT_EVENT_UNHANDLED;
+    }
+}
+
+static void widget_menu_item_button_callback(int status,void *data){
+    widget_menu_item_t *item=data;
+    if(item==NULL){
+        return;
+    }
+    if(status==BUTTON_STATUS_HOVER){
+        item->hover=1;
+        return;
+    }
+    if(status==BUTTON_STATUS_OUT){
+        item->hover=0;
+        return;
+    }
+    if(status!=BUTTON_STATUS_TRIGGER){
+        return;
+    }
+    item->hover=0;
+
+    widget_menu_t *menu=item->menu;
+    button_callback_func callback=item->callback;
+    void (*simple_callback)(void *)=item->simple_callback;
+    void *callback_data=item->data;
+    if(menu!=NULL&&menu->enabled){
+        widget_menu_disable(menu);
+    }
+    if(callback!=NULL){
+        callback(BUTTON_STATUS_TRIGGER,callback_data);
+    }else if(simple_callback!=NULL){
+        simple_callback(callback_data);
+    }
+}
+
+static widget_menu_item_t *widget_menu_item_create(widget_menu_t *menu,const char *text,
+    button_callback_func callback,void *data){
+    if(menu==NULL||menu->font==NULL||text==NULL){
+        return NULL;
+    }
+    widget_menu_item_t *item=layout_create(
+        sizeof(*item),NULL,1.0f,menu->item_height,
+        widget_menu_item_event,ALIGN_POS_FREE,ALIGN_SIZE_FIXED);
+    if(item==NULL){
+        return NULL;
+    }
+    item->menu=menu;
+    item->callback=callback;
+    item->data=data;
+    item->text=SDL_strdup(text);
+    if(item->text==NULL){
+        layout_delete(&item->l);
+        return NULL;
+    }
+
+    item->label=draft_create_icon_with_text(
+        ALIGN_POS_FREE,ALIGN_SIZE_FIXED,
+        menu->font,item->text,0.0f,0.0f,menu->text_color);
+    if(item->label==NULL){
+        layout_delete(&item->l);
+        return NULL;
+    }
+    item->label->parent=(sublayout_t *)&item->l;
+    item->content_width=item->label->width;
+    item->label->height=SDL_min(item->label->height,menu->item_height);
+
+    item->highlight=draft_create_rrect_part(menu->background,(SDL_FRect){0,0,0,0});
+    if(item->highlight==NULL){
+        layout_delete(&item->l);
+        return NULL;
+    }
+    item->highlight->parent=(sublayout_t *)&item->l;
+
+    item->button=layout_button_create_rect(
+        (layout_t *)item,1.0f,menu->item_height,
+        ALIGN_POS_CENTER,ALIGN_SIZE_FILL,
+        widget_menu_item_button_callback,item);
+    if(item->button==NULL){
+        layout_delete(&item->l);
+        return NULL;
+    }
+    item->l.width=item->content_width+WIDGET_MENU_ITEM_PADDING*2.0f;
+    return item;
+}
+
+static void widget_menu_scroll_step(widget_menu_t *menu,float sign){
+    if(menu==NULL||menu->list==NULL){
+        return;
+    }
+    float view=menu->horizontal?menu->list->l.width:menu->list->l.height;
+    float step=view*0.5f;
+    if(step<menu->item_height){
+        step=menu->item_height;
+    }
+    layout_list_slide(menu->list,sign*step);
+    widget_menu_sync(menu);
+}
+
+static void widget_menu_left_callback(int status,void *data){
+    if(status==BUTTON_STATUS_TRIGGER){
+        widget_menu_scroll_step(data,-1.0f);
+    }
+}
+
+static void widget_menu_right_callback(int status,void *data){
+    if(status==BUTTON_STATUS_TRIGGER){
+        widget_menu_scroll_step(data,1.0f);
+    }
+}
+
+static void widget_menu_up_callback(int status,void *data){
+    if(status==BUTTON_STATUS_TRIGGER){
+        widget_menu_scroll_step(data,-1.0f);
+    }
+}
+
+static void widget_menu_down_callback(int status,void *data){
+    if(status==BUTTON_STATUS_TRIGGER){
+        widget_menu_scroll_step(data,1.0f);
+    }
+}
+
+static void widget_menu_place_arrow(draft_texture_t *icon,
+    layout_button_t *button,float x,float y,float w,float h,int visible){
+    if(button==NULL){
+        return;
+    }
+    button->l.x=x;
+    button->l.y=y;
+    button->l.width=w;
+    button->l.height=h;
+    button->l.enable=visible?1u:0u;
+    button->l.active=visible?1u:0u;
+    if(icon!=NULL&&visible){
+        icon->x=x+(w-icon->width)/2.0f;
+        icon->y=y+(h-icon->height)/2.0f;
+    }
+}
+
+/* 按内容重新计算菜单尺寸和项目大小；窄布局横向排列，宽布局纵向排列。 */
+static void widget_menu_sync(widget_menu_t *menu){
+    if(menu==NULL){
+        return;
+    }
+    layout_update(&menu->l);
+    if(menu->list==NULL){
+        return;
+    }
+
+    int horizontal=layout_window_mode()==LAYOUT_WINDOW_NARROW;
+    menu->horizontal=horizontal?1u:0u;
+    menu->list->direction=horizontal?1u:0u;
+
+    size_t count=menu->list->sons.size;
+    float max_width=0.0f;
+    float total_width=0.0f;
+    for(size_t i=0;i<count;i++){
+        widget_menu_item_t *item=(widget_menu_item_t *)menu->list->sons.arr[i];
+        if(item==NULL){
+            continue;
+        }
+        float item_width=item->content_width+WIDGET_MENU_ITEM_PADDING*2.0f;
+        if(item_width>max_width){
+            max_width=item_width;
+        }
+        total_width+=item_width;
+    }
+    float inner_width=horizontal?total_width:max_width;
+    float inner_height=horizontal?menu->item_height:menu->item_height*(float)count;
+    float width=inner_width+menu->padding*2.0f;
+    float height=inner_height+menu->padding*2.0f;
+
+    float root_width=layout_root_width();
+    float root_height=layout_root_height();
+    float limit_width=root_width>0.0f?SDL_max(1.0f,root_width-8.0f):width;
+    float limit_height=root_height>0.0f?SDL_max(1.0f,root_height-8.0f):height;
+    int horizontal_scroll=horizontal&&width>limit_width;
+    int vertical_scroll=!horizontal&&height>limit_height;
+    if(width>limit_width){
+        width=limit_width;
+    }
+    if(height>limit_height){
+        height=limit_height;
+    }
+    menu->horizontal_scroll=horizontal_scroll?1u:0u;
+    menu->vertical_scroll=vertical_scroll?1u:0u;
+    menu->l.width=width;
+    menu->l.height=height;
+
+    if(menu->enabled&&root_width>0.0f&&root_height>0.0f){
+        const float margin=4.0f;
+        if(menu->l.x+width>root_width-margin){
+            menu->l.x=root_width-margin-width;
+        }
+        if(menu->l.y+height>root_height-margin){
+            menu->l.y=root_height-margin-height;
+        }
+        if(menu->l.x<margin){
+            menu->l.x=margin;
+        }
+        if(menu->l.y<margin){
+            menu->l.y=margin;
+        }
+    }
+
+    if(menu->background!=NULL){
+        menu->background->x=menu->l.x;
+        menu->background->y=menu->l.y;
+        menu->background->width=menu->l.width;
+        menu->background->height=menu->l.height;
+    }
+
+    float arrow_extent=menu->item_height;
+    float list_x=menu->l.x+menu->padding;
+    float list_y=menu->l.y+menu->padding;
+    float list_w=SDL_max(0.0f,menu->l.width-menu->padding*2.0f);
+    float list_h=SDL_max(0.0f,menu->l.height-menu->padding*2.0f);
+    if(horizontal_scroll){
+        list_x+=arrow_extent;
+        list_w=SDL_max(0.0f,list_w-arrow_extent*2.0f);
+    }
+    if(vertical_scroll){
+        list_y+=arrow_extent;
+        list_h=SDL_max(0.0f,list_h-arrow_extent*2.0f);
+    }
+    menu->list->l.x=list_x;
+    menu->list->l.y=list_y;
+    menu->list->l.width=list_w;
+    menu->list->l.height=list_h;
+
+    widget_menu_place_arrow(menu->left_icon,menu->left_button,
+        menu->l.x+menu->padding,
+        menu->l.y+menu->padding,
+        arrow_extent,
+        SDL_max(0.0f,menu->l.height-menu->padding*2.0f),
+        horizontal_scroll);
+    widget_menu_place_arrow(menu->right_icon,menu->right_button,
+        menu->l.x+menu->l.width-menu->padding-arrow_extent,
+        menu->l.y+menu->padding,
+        arrow_extent,
+        SDL_max(0.0f,menu->l.height-menu->padding*2.0f),
+        horizontal_scroll);
+    widget_menu_place_arrow(menu->up_icon,menu->up_button,
+        menu->l.x+menu->padding,
+        menu->l.y+menu->padding,
+        SDL_max(0.0f,menu->l.width-menu->padding*2.0f),
+        arrow_extent,
+        vertical_scroll);
+    widget_menu_place_arrow(menu->down_icon,menu->down_button,
+        menu->l.x+menu->padding,
+        menu->l.y+menu->l.height-menu->padding-arrow_extent,
+        SDL_max(0.0f,menu->l.width-menu->padding*2.0f),
+        arrow_extent,
+        vertical_scroll);
+
+    for(size_t i=0;i<count;i++){
+        widget_menu_item_t *item=(widget_menu_item_t *)menu->list->sons.arr[i];
+        if(item==NULL){
+            continue;
+        }
+        item->l.width=horizontal?
+            item->content_width+WIDGET_MENU_ITEM_PADDING*2.0f:
+            menu->list->l.width;
+        item->l.height=menu->item_height;
+    }
+    layout_list_update(menu->list);
+}
+
+static int widget_menu_contains(const widget_menu_t *menu,float x,float y){
+    return x>=menu->l.x&&x<=menu->l.x+menu->l.width&&
+        y>=menu->l.y&&y<=menu->l.y+menu->l.height;
+}
+
+static void widget_menu_draw(void *p){
+    widget_menu_t *menu=p;
+    if(menu==NULL||menu->background==NULL){
+        return;
+    }
+    if(menu->enabled&&widget_menu_contains(menu,sdlgui_get_mouse_x(),sdlgui_get_mouse_y())){
+        selection_cursor_suppress();
+    }
+    draft_draw_rrect(menu->background);
+    if(menu->left_button!=NULL&&menu->left_button->l.enable&&menu->left_icon!=NULL){
+        draft_draw_texture(menu->left_icon);
+    }
+    if(menu->right_button!=NULL&&menu->right_button->l.enable&&menu->right_icon!=NULL){
+        draft_draw_texture(menu->right_icon);
+    }
+    if(menu->up_button!=NULL&&menu->up_button->l.enable&&menu->up_icon!=NULL){
+        draft_draw_texture(menu->up_icon);
+    }
+    if(menu->down_button!=NULL&&menu->down_button->l.enable&&menu->down_icon!=NULL){
+        draft_draw_texture(menu->down_icon);
+    }
+}
+
+static void widget_menu_clear_data(void *p){
+    widget_menu_t *menu=p;
+    if(menu==NULL){
+        return;
+    }
+    if(menu->left_icon!=NULL){
+        draft_texture_clear(menu->left_icon);
+        free(menu->left_icon);
+        menu->left_icon=NULL;
+    }
+    if(menu->right_icon!=NULL){
+        draft_texture_clear(menu->right_icon);
+        free(menu->right_icon);
+        menu->right_icon=NULL;
+    }
+    if(menu->up_icon!=NULL){
+        draft_texture_clear(menu->up_icon);
+        free(menu->up_icon);
+        menu->up_icon=NULL;
+    }
+    if(menu->down_icon!=NULL){
+        draft_texture_clear(menu->down_icon);
+        free(menu->down_icon);
+        menu->down_icon=NULL;
+    }
+    free(menu->background);
+    menu->background=NULL;
+    menu->list=NULL;
+    menu->left_button=NULL;
+    menu->right_button=NULL;
+    menu->up_button=NULL;
+    menu->down_button=NULL;
+    menu->font=NULL;
+}
+
+static int widget_menu_event(void *p,layout_event_t ev,...){
+    widget_menu_t *menu=p;
+    switch(ev){
+    case LAYOUT_EV_DRAW: widget_menu_draw(p);return 0;
+    case LAYOUT_EV_MOUSE_UPDATE:
+        if(menu!=NULL&&menu->enabled&&
+            widget_menu_contains(menu,sdlgui_get_mouse_x(),sdlgui_get_mouse_y())){
+            selection_cursor_suppress();
+        }
+        return 0;
+    case LAYOUT_EV_UPDATE:{
+        if(menu==NULL){
+            return 0;
+        }
+        int left=sdlgui_get_mouse_left()!=0;
+        int right=sdlgui_get_mouse_right()!=0;
+        int pressed=(left&&!menu->last_left)||(right&&!menu->last_right);
+        menu->last_left=left?1u:0u;
+        menu->last_right=right?1u:0u;
+        if(pressed&&menu->enabled&&
+            !widget_menu_contains(menu,sdlgui_get_mouse_x(),sdlgui_get_mouse_y())){
+            widget_menu_disable(menu);
+            return 0;
+        }
+        widget_menu_sync(menu);
+        return 0;
+    }
+    case LAYOUT_EV_CLEAR: widget_menu_clear_data(p);return 0;
+    case LAYOUT_EV_WINDOW_MODE_CHANGED:
+        widget_menu_sync(p);
+        return 0;
+    default: return LAYOUT_EVENT_UNHANDLED;
+    }
+}
+
+static draft_texture_t *widget_menu_arrow_icon(const char *name,float size){
+    SDL_Texture *texture=theme_obtain_icon(name,size);
+    if(texture==NULL){
+        return NULL;
+    }
+    return draft_create_texture(ALIGN_POS_FREE,ALIGN_SIZE_FIXED,texture,size,size);
+}
+
+widget_menu_t *widget_menu_create(void){
+    TTF_Font *font=theme_obtain_font(theme_get_font(TEXT_CONTEXT),theme_get_text_size(TEXT_CONTEXT));
+    if(font==NULL){
+        return NULL;
+    }
+
+    widget_menu_t *menu=layout_create(
+        sizeof(*menu),NULL,0.0f,0.0f,
+        widget_menu_event,ALIGN_POS_FREE,ALIGN_SIZE_FIXED);
+    if(menu==NULL){
+        return NULL;
+    }
+    menu->l.enable=0;
+    menu->l.active=0;
+    menu->l.draw_last=1;
+    menu->font=font;
+    menu->padding=0.0f;
+    menu->item_height=theme_get_size("menu.height_per_item");
+    if(menu->item_height<=0.0f){
+        float scale=sdlgui_get_scale();
+        if(scale<=0.0f){
+            scale=1.0f;
+        }
+        menu->item_height=(float)TTF_GetFontHeight(font)/scale;
+    }
+    if(menu->item_height<=0.0f){
+        menu->item_height=theme_get_size("button.height");
+    }
+    if(menu->item_height<=0.0f){
+        menu->item_height=20.0f;
+    }
+    unsigned fallback_background=theme_get_color("color.1");
+    if(fallback_background==0){
+        fallback_background=theme_get_color("color.0");
+    }
+    menu->background_color=theme_color_or("menu.background",fallback_background);
+    menu->border_color=theme_color_or("menu.border",theme_color_or("divider",0));
+    menu->text_color=theme_color_or("menu.text",theme_get_text_color(TEXT_CONTEXT));
+    menu->highlight_color=theme_color_or("menu.highlight",theme_get_color("button.highlight"));
+    if(menu->highlight_color==0){
+        menu->highlight_color=theme_get_color("button.confirm");
+    }
+
+    menu->background=draft_create_rrect(
+        ALIGN_POS_FREE,ALIGN_SIZE_FIXED,0.0f,0.0f,
+        theme_get_size("menu.rrect"),menu->background_color,menu->border_color);
+    if(menu->background==NULL){
+        layout_delete(&menu->l);
+        return NULL;
+    }
+    menu->background->parent=(sublayout_t *)&menu->l;
+    menu->list=layout_list_create(
+        (layout_t *)menu,0.0f,0.0f,
+        ALIGN_POS_FREE,ALIGN_SIZE_FIXED,0,NULL);
+    if(menu->list==NULL){
+        layout_delete(&menu->l);
+        return NULL;
+    }
+    float arrow_size=SDL_min(menu->item_height*0.6f,16.0f);
+    if(arrow_size<8.0f){
+        arrow_size=8.0f;
+    }
+    menu->left_icon=widget_menu_arrow_icon("left",arrow_size);
+    menu->right_icon=widget_menu_arrow_icon("right",arrow_size);
+    menu->up_icon=widget_menu_arrow_icon("up",arrow_size);
+    menu->down_icon=widget_menu_arrow_icon("down",arrow_size);
+    if(menu->left_icon!=NULL){
+        menu->left_icon->parent=(sublayout_t *)&menu->l;
+    }
+    if(menu->right_icon!=NULL){
+        menu->right_icon->parent=(sublayout_t *)&menu->l;
+    }
+    if(menu->up_icon!=NULL){
+        menu->up_icon->parent=(sublayout_t *)&menu->l;
+    }
+    if(menu->down_icon!=NULL){
+        menu->down_icon->parent=(sublayout_t *)&menu->l;
+    }
+    menu->left_button=layout_button_create_rect(
+        (layout_t *)menu,1.0f,1.0f,ALIGN_POS_FREE,ALIGN_SIZE_FIXED,
+        widget_menu_left_callback,menu);
+    menu->right_button=layout_button_create_rect(
+        (layout_t *)menu,1.0f,1.0f,ALIGN_POS_FREE,ALIGN_SIZE_FIXED,
+        widget_menu_right_callback,menu);
+    menu->up_button=layout_button_create_rect(
+        (layout_t *)menu,1.0f,1.0f,ALIGN_POS_FREE,ALIGN_SIZE_FIXED,
+        widget_menu_up_callback,menu);
+    menu->down_button=layout_button_create_rect(
+        (layout_t *)menu,1.0f,1.0f,ALIGN_POS_FREE,ALIGN_SIZE_FIXED,
+        widget_menu_down_callback,menu);
+    if(menu->left_button==NULL||menu->right_button==NULL||
+       menu->up_button==NULL||menu->down_button==NULL){
+        layout_delete(&menu->l);
+        return NULL;
+    }
+    menu->left_button->l.enable=0;
+    menu->left_button->l.active=0;
+    menu->right_button->l.enable=0;
+    menu->right_button->l.active=0;
+    menu->up_button->l.enable=0;
+    menu->up_button->l.active=0;
+    menu->down_button->l.enable=0;
+    menu->down_button->l.active=0;
+    return menu;
+}
+
+static widget_menu_item_t *widget_menu_add_item_any(widget_menu_t *menu,const char *text,
+    button_callback_func callback,void (*simple_callback)(void *data),void *data){
+    if(menu==NULL||menu->list==NULL){
+        return NULL;
+    }
+    widget_menu_item_t *item=widget_menu_item_create(menu,text,callback,data);
+    if(item==NULL){
+        return NULL;
+    }
+    item->simple_callback=simple_callback;
+    if(!layout_list_add(menu->list,&item->l)){
+        layout_delete(&item->l);
+        return NULL;
+    }
+    widget_menu_sync(menu);
+    return item;
+}
+
+widget_menu_item_t *widget_menu_add_item_data(widget_menu_t *menu,const char *text,
+    button_callback_func callback,void *data){
+    return widget_menu_add_item_any(menu,text,callback,NULL,data);
+}
+
+widget_menu_item_t *widget_menu_add_item_simple_data(widget_menu_t *menu,const char *text,
+    void (*callback)(void *data),void *data){
+    return widget_menu_add_item_any(menu,text,NULL,callback,data);
+}
+
+widget_menu_item_t *widget_menu_add_item(widget_menu_t *menu,const char *text,
+    button_callback_func callback){
+    return widget_menu_add_item_data(menu,text,callback,NULL);
+}
+
+widget_menu_item_t *widget_menu_add_item_simple(widget_menu_t *menu,const char *text,
+    void (*callback)(void *data)){
+    return widget_menu_add_item_simple_data(menu,text,callback,NULL);
+}
+
+widget_menu_item_t *widget_menu_add_data(widget_menu_t *menu,const char *text,
+    button_callback_func callback,void *data){
+    return widget_menu_add_item_data(menu,text,callback,data);
+}
+
+widget_menu_item_t *widget_menu_add(widget_menu_t *menu,const char *text,
+    button_callback_func callback){
+    return widget_menu_add_item_data(menu,text,callback,NULL);
+}
+
+widget_menu_item_t *widget_menu_add_action_data(widget_menu_t *menu,const char *text,
+    button_callback_func callback,void *data){
+    return widget_menu_add_item_data(menu,text,callback,data);
+}
+
+widget_menu_item_t *widget_menu_add_action(widget_menu_t *menu,const char *text,
+    button_callback_func callback){
+    return widget_menu_add_item_data(menu,text,callback,NULL);
+}
+
+void widget_menu_enable_at(widget_menu_t *menu,float x,float y){
+    if(menu==NULL){
+        return;
+    }
+    if(!menu->enabled){
+        menu->l.enable=1;
+        menu->l.active=1;
+        if(!layout_attach(&menu->l,layout_root_get_layout())){
+            menu->l.enable=0;
+            menu->l.active=0;
+            return;
+        }
+        menu->enabled=1;
+        menu->last_left=sdlgui_get_mouse_left()!=0?1u:0u;
+        menu->last_right=sdlgui_get_mouse_right()!=0?1u:0u;
+    }
+    menu->l.x=x;
+    menu->l.y=y;
+    widget_menu_sync(menu);
+}
+
+void widget_menu_enable(widget_menu_t *menu){
+    if(menu!=NULL){
+        widget_menu_enable_at(menu,sdlgui_get_mouse_x(),sdlgui_get_mouse_y());
+    }
+}
+
+void widget_menu_disable(widget_menu_t *menu){
+    if(menu==NULL){
+        return;
+    }
+    if(menu->l.parent!=NULL){
+        layout_detach(&menu->l);
+    }
+    menu->l.enable=0;
+    menu->l.active=0;
+    menu->enabled=0;
+}
+
+void widget_menu_show(widget_menu_t *menu,float x,float y){
+    widget_menu_enable_at(menu,x,y);
+}
+
+void widget_menu_hide(widget_menu_t *menu){
+    widget_menu_disable(menu);
+}
+
+void widget_menu_set_position(widget_menu_t *menu,float x,float y){
+    if(menu==NULL){
+        return;
+    }
+    menu->l.x=x;
+    menu->l.y=y;
+    widget_menu_sync(menu);
+}
+
+void widget_menu_clear(widget_menu_t *menu){
+    if(menu==NULL||menu->list==NULL){
+        return;
+    }
+    layout_list_clear(menu->list);
+    widget_menu_sync(menu);
+}
+
+void widget_menu_destroy(widget_menu_t *menu){
+    if(menu==NULL){
+        return;
+    }
+    if(menu->l.parent!=NULL){
+        layout_detach(&menu->l);
+    }
+    layout_delete(&menu->l);
+}
+
 /* ---- 临时消息 ---- */
 
 static void widget_message_clear(void *p){
@@ -3433,4 +4118,31 @@ void widget_tab_disable(widget_tab_t *tab){
     layout_input_blur();
     layout_set_animation(l,1);
     widget_tab_update(tab);
+}
+
+static widget_tab_t *widget_tab_find_overlay(layout_t *l){
+    if(l==NULL){
+        return NULL;
+    }
+    if(l->overlay!=NULL&&l->overlay->event==widget_tab_event){
+        return (widget_tab_t *)l->overlay;
+    }
+    for(size_t i=0;i<l->son_size;i++){
+        widget_tab_t *tab=widget_tab_find_overlay(l->sons[i]);
+        if(tab!=NULL){
+            return tab;
+        }
+    }
+    return NULL;
+}
+
+int widget_tab_back(void){
+    widget_tab_t *tab=widget_tab_find_overlay(layout_root_get_layout());
+    if(tab==NULL){
+        return 0;
+    }
+    if(tab->opening){
+        widget_tab_disable(tab);
+    }
+    return 1;
 }

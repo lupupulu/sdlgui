@@ -45,5 +45,11 @@ highlight = 0x2980B9FF
 background = 0x232629EB
 text = 0xFCFCFCFF
 
+[menu]
+background = 0xC8D2DCFF
+highlight = 0xD6ECF8FF
+text = 0x232629FF
+border = 0xB7BDC3FF
+
 [item]
 background = [0xFFFFFFFF, 0xD9E1E7FF]

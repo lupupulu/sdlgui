@@ -208,6 +208,21 @@ typedef struct {
 draft_rrect_t *draft_create_rrect(align_pos_t align_pos,align_size_t align_size,float w,float h,float r,unsigned color,unsigned border_color);
 void draft_draw_rrect(void *l);
 
+/* 从一个完整的圆角矩形中切出 rect 指定的矩形范围再绘制。
+ * rrect 由调用方持有，color/border_color 非 0 时临时覆盖完整 rrect 的颜色。 */
+typedef struct {
+    SUBLAYOUT_DEF
+    draft_rrect_t *rrect;
+    SDL_FRect rect;
+    unsigned color;
+    unsigned border_color;
+}draft_rrect_part_t;
+
+draft_rrect_part_t *draft_create_rrect_part(draft_rrect_t *rrect,SDL_FRect rect);
+draft_rrect_part_t *draft_create_rrect_part_xywh(draft_rrect_t *rrect,float x,float y,float w,float h);
+draft_rrect_part_t *draft_create_rrect_part_color(draft_rrect_t *rrect,float x,float y,float w,float h,unsigned color);
+void draft_draw_rrect_part(void *l);
+
 typedef struct {
     SUBLAYOUT_DEF
 

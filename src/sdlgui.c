@@ -816,8 +816,11 @@ int sdlgui_handle_event(const SDL_Event *event){
     case SDL_EVENT_QUIT:
         return 0;
     case SDL_EVENT_KEY_DOWN:
-        /* Android 返回键：正常退出应用，不进入游戏的二次确认流程。 */
+        /* Android 返回键：有覆盖页面时先返回上一页，否则退出应用。 */
         if(event->key.key==SDLK_AC_BACK){
+            if(widget_tab_back()){
+                return 1;
+            }
             return 0;
         }
         break;

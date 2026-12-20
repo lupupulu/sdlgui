@@ -106,6 +106,8 @@ int layout_input_select_word_at(layout_input_t *input,float x);
 /* 复制/剪切选区到系统剪贴板；没有选区返回 0。 */
 int layout_input_copy_selection(layout_input_t *input);
 int layout_input_cut_selection(layout_input_t *input);
+/* 在光标处插入文字；有选区时先替换选区。 */
+int layout_input_paste(layout_input_t *input,const char *text);
 /* 删除选区并把光标落到选区起点；没有选区返回 0。 */
 int layout_input_delete_selection(layout_input_t *input);
 /* 字节下标对应的窗口横坐标（已含 l.x 与 text_scroll），用于画选区。 */
@@ -196,6 +198,7 @@ typedef struct {
     unsigned clear_visible:1;    /* 有内容且聚焦/悬停时才显示 */
     unsigned clear_hover:1;
     unsigned clear_press:1;
+    unsigned narrow_tap:1;
     unsigned last_focused:1;
     unsigned caret_visible:1;
     unsigned icon_owned:1;       /* 图标纹理由控件创建，绘制时按 icon_color 染色 */
