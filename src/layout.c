@@ -2978,8 +2978,22 @@ static float layout_vlist_view_extent(const layout_vlist_t *l){
     return l->direction?l->l.width:l->l.height;
 }
 
+static float layout_vlist_total_extent(const layout_vlist_t *l){
+    if(l->offsets!=NULL){
+        return l->offsets[l->count];
+    }
+    return (float)l->count*l->item_extent;
+}
+
+static float layout_vlist_item_offset(const layout_vlist_t *l,size_t index){
+    if(l->offsets!=NULL){
+        return l->offsets[index<l->count?index:l->count];
+    }
+    return (float)index*l->item_extent;
+}
+
 static float layout_vlist_content_extent(const layout_vlist_t *l){
-    return l->front_offset+l->back_offset+(float)l->count*l->item_extent;
+    return l->front_offset+l->back_offset+layout_vlist_total_extent(l);
 }
 
 static float layout_vlist_max_slide(const layout_vlist_t *l){
@@ -2999,7 +3013,10 @@ static void layout_vlist_refresh_slidable(layout_vlist_t *l){
 
 /* 计算当前视口覆盖的逻辑索引范围；项目沿排列方向等长。 */
 static int layout_vlist_visible_range(const layout_vlist_t *l,size_t *first,size_t *last){
-    if(l==NULL||l->count==0||l->item_extent<=0.0f){
+    if(l==NULL||l->count==0){
+        return 0;
+    }
+    if(l->offsets==NULL&&l->item_extent<=0.0f){
         return 0;
     }
     float view=layout_vlist_view_extent(l);
@@ -3010,26 +3027,58 @@ static int layout_vlist_visible_range(const layout_vlist_t *l,size_t *first,size
     /* base 是逻辑内容起点在视口内的坐标（可能为负）。 */
     float base=l->slide-l->front_offset;
     size_t first_index=0;
-    if(base>0.0f){
-        float q=base/l->item_extent;
-        if(q>=(float)l->count){
+    size_t last_index=0;
+    if(l->offsets!=NULL){
+        float end=base+view;
+        size_t lo=0;
+        size_t hi=l->count;
+        while(lo<hi){
+            size_t mid=lo+(hi-lo)/2;
+            if(l->offsets[mid+1]>base){
+                hi=mid;
+            }else{
+                lo=mid+1;
+            }
+        }
+        if(lo>=l->count){
             return 0;
         }
-        first_index=(size_t)SDL_floorf(q);
-        if(first_index>=l->count){
+        first_index=lo;
+        lo=0;
+        hi=l->count;
+        while(lo<hi){
+            size_t mid=lo+(hi-lo)/2;
+            if(l->offsets[mid]>=end){
+                hi=mid;
+            }else{
+                lo=mid+1;
+            }
+        }
+        if(lo==0){
             return 0;
         }
+        last_index=lo-1;
+    }else{
+        if(base>0.0f){
+            float q=base/l->item_extent;
+            if(q>=(float)l->count){
+                return 0;
+            }
+            first_index=(size_t)SDL_floorf(q);
+            if(first_index>=l->count){
+                return 0;
+            }
+        }
+        float end=(view+base)/l->item_extent;
+        if(end<=0.0f){
+            return 0;
+        }
+        last_index=(size_t)SDL_ceilf(end);
+        if(last_index==0){
+            return 0;
+        }
+        last_index--;
     }
-
-    float end=(view+base)/l->item_extent;
-    if(end<=0.0f){
-        return 0;
-    }
-    size_t last_index=(size_t)SDL_ceilf(end);
-    if(last_index==0){
-        return 0;
-    }
-    last_index--;
     if(last_index>=l->count){
         last_index=l->count-1;
     }
@@ -3137,7 +3186,7 @@ static void layout_vlist_sync(layout_vlist_t *l){
         size_t pos=0;
         if(layout_vlist_find_slot(l,index,&pos)){
             layout_t *item=l->slots[pos].item;
-            float offset=l->front_offset+(float)index*l->item_extent-l->slide;
+            float offset=l->front_offset+layout_vlist_item_offset(l,index)-l->slide;
             item->parent=(sublayout_t *)&l->l;
             item->align_pos=l->direction?
                 ALIGN_POS(ALIGN_START,ALIGN_START,offset,0.0f):
@@ -3316,6 +3365,8 @@ void layout_vlist_clear(void *p){
     }
     free(l->slots);
     l->slots=NULL;
+    free(l->offsets);
+    l->offsets=NULL;
     l->generated=0;
     l->slide=0.0f;
     l->can_be_slided=0;
@@ -3373,6 +3424,67 @@ void layout_vlist_set_max_generated(layout_vlist_t *l,size_t max_generated){
             (max_generated-l->max_generated)*sizeof(*l->slots));
     }
     l->max_generated=max_generated;
+}
+
+int layout_vlist_set_extent_func(layout_vlist_t *l,layout_vlist_extent_func func){
+    if(l==NULL){
+        return 0;
+    }
+    if(func==NULL){
+        free(l->offsets);
+        l->offsets=NULL;
+        l->extent_func=NULL;
+        return 1;
+    }
+    float *offsets=NULL;
+    if(l->count>0){
+        offsets=malloc((l->count+1)*sizeof(*offsets));
+        if(offsets==NULL){
+            return 0;
+        }
+        offsets[0]=0.0f;
+        for(size_t i=0;i<l->count;i++){
+            float extent=func(i,l->data);
+            if(!(extent>0.0f)){
+                extent=1.0f;
+            }
+            offsets[i+1]=offsets[i]+extent;
+        }
+    }
+    free(l->offsets);
+    l->offsets=offsets;
+    l->extent_func=func;
+    return 1;
+}
+
+int layout_vlist_reset(layout_vlist_t *l,size_t count){
+    if(l==NULL){
+        return 0;
+    }
+    float *offsets=NULL;
+    if(l->extent_func!=NULL&&count>0){
+        offsets=malloc((count+1)*sizeof(*offsets));
+        if(offsets==NULL){
+            return 0;
+        }
+        offsets[0]=0.0f;
+        for(size_t i=0;i<count;i++){
+            float extent=l->extent_func(i,l->data);
+            if(!(extent>0.0f)){
+                extent=1.0f;
+            }
+            offsets[i+1]=offsets[i]+extent;
+        }
+    }
+    while(l->generated>0){
+        layout_vlist_remove_slot(l,l->generated-1);
+    }
+    free(l->offsets);
+    l->offsets=offsets;
+    l->count=count;
+    l->slide=0.0f;
+    l->can_be_slided=0;
+    return 1;
 }
 
 /* ---- tab layout：整页内容可上下滚动 ---- */

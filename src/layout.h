@@ -430,12 +430,15 @@ void layout_list_set_slide(layout_list_t *l,float offset);
 /* 虚拟列表项生成函数：index 是逻辑索引，data 是创建时传入的用户数据。
  * 返回的布局所有权交给虚拟列表；返回 NULL 表示该项生成失败。 */
 typedef layout_t *(*layout_vlist_item_func)(size_t index,void *data);
+/* 每个逻辑项在排列方向上的长度；返回值 <=0 时按 1 处理。 */
+typedef float (*layout_vlist_extent_func)(size_t index,void *data);
 
 /* list 的虚拟化变体：逻辑上有 count 项，但只按需调用 create_item()
  * 生成可见项，并最多保存 max_generated 个已生成项目。滚动离开视口的
  * 项目会保留在缓存中，超过上限时淘汰最远的缓存项。
- * 所有项目沿排列方向的长度必须与第一项一致（生成时读取第一项尺寸），
- * 第一项需带有非零的排列方向尺寸。 */
+ * 未设置 extent_func 时所有项目沿排列方向的长度与第一项一致（生成时读取
+ * 第一项尺寸），第一项需带有非零的排列方向尺寸；设置 extent_func 后按索引
+ * 计算每项长度。 */
 typedef struct {
     layout_t l;
 
@@ -445,12 +448,14 @@ typedef struct {
     size_t count;               // 逻辑项目总数
     size_t max_generated;       // 最多同时保存的生成项目数
     size_t generated;           // 当前保存的生成项目数
-    float item_extent;          // 每项在排列方向上的长度
+    float item_extent;          // 没有 extent_func 时每项的固定长度
     float slide;                // 当前绝对滚动偏移
     float front_offset;
     float back_offset;
 
     layout_vlist_item_func create_item;
+    layout_vlist_extent_func extent_func; /* 可选：按索引计算项目长度 */
+    float *offsets;             /* extent_func 非空时 count+1 个前缀和 */
     void *data;
 
     /* 已生成项目缓存，slots[0..generated-1] 有效。 */
@@ -480,6 +485,12 @@ void layout_vlist_set_slide(layout_vlist_t *l,float offset);
 size_t layout_vlist_get_generated(const layout_vlist_t *l);
 /* 调整最多保存的生成项目数；缩小时会立即淘汰超出上限的缓存项。 */
 void layout_vlist_set_max_generated(layout_vlist_t *l,size_t max_generated);
+/* 设置按索引计算项目长度的回调；成功后后续总数和长度都按回调计算。
+ * 传 NULL 恢复使用创建时确定的固定长度。 */
+int layout_vlist_set_extent_func(layout_vlist_t *l,layout_vlist_extent_func func);
+/* 清空全部已生成项目，替换逻辑项目总数并重置滚动位置。
+ * 用于内容整体替换，随后由下一次更新重新生成可见项目。 */
+int layout_vlist_reset(layout_vlist_t *l,size_t count);
 
 
 

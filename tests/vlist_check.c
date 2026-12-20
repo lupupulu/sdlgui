@@ -31,6 +31,11 @@ static size_t memory_used(void){
 #endif
 }
 
+static float create_extent(size_t index,void *data){
+    (void)data;
+    return (index%2)==0?20.0f:40.0f;
+}
+
 static layout_t *create_row(size_t index,void *data){
     (void)data;
     unsigned color=(index%2)==0?0xC0C0C0FFu:0xFFFFFFFFu;
@@ -98,6 +103,16 @@ int main(void){
     CHECK(SDL_fabsf(layout_vlist_get_slide(vlist)-max_slide)<0.5f);
 
     size_t vlist_bytes=memory_used()-base;
+
+    CHECK(layout_vlist_set_extent_func(vlist,create_extent));
+    CHECK(layout_vlist_reset(vlist,100));
+    layout_vlist_update(vlist);
+    CHECK(layout_vlist_get_content_height(vlist)==3000.0f);
+    CHECK(layout_vlist_get_generated(vlist)<=MAX_GENERATED);
+    layout_vlist_reset(vlist,10);
+    layout_vlist_update(vlist);
+    CHECK(layout_vlist_get_content_height(vlist)==300.0f);
+    CHECK(layout_vlist_get_generated(vlist)>0);
     layout_delete(vlist_host);
 
 #ifdef HAVE_MALLINFO2
