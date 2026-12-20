@@ -540,10 +540,6 @@ void theme_set(const char *path,const char *file){
     theme_release_icon_cache();
     theme_free(&theme);
     theme=tmp;
-    /* 嵌入时由宿主管理进程级 locale 和 gettext 域。 */
-    if(!sdlgui_is_embedded()){
-        sdlgui_i18n_init();
-    }
     theme_select_system();
 
     SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION,

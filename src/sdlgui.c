@@ -115,8 +115,8 @@ static int sdlgui_path_list_add(char **list,const char *entry){
 }
 
 /* 环境 locale 不可用（例如 LANG=C）时，只在 LC_CTYPE 上退回常见 UTF-8
- * locale。CDS/input 的 UTF-8 光标移动依赖 MB_CUR_MAX>1，而 LC_MESSAGES
- * 继续留在 C，避免内建主题意外启用了系统 messages 域的翻译。 */
+ * locale。CDS/input 的 UTF-8 光标移动依赖 MB_CUR_MAX>1，LC_MESSAGES
+ * 由调用方通过 sdlgui_i18n_init() 独立设置。 */
 static void sdlgui_setup_ctype(void){
     if(MB_CUR_MAX>1){
         return;
@@ -134,68 +134,6 @@ static void sdlgui_setup_ctype(void){
         }
     }
 }
-
-/* 加载外部主题后按环境 locale 启用完整的本地化（含 LC_MESSAGES）。 */
-static void sdlgui_setup_locale(void){
-    if(setlocale(LC_ALL,"")==NULL){
-        setlocale(LC_ALL,"C");
-    }
-    sdlgui_setup_ctype();
-}
-
-#ifdef SDLGUI_HAVE_GETTEXT
-/* 主题可在启动后重新加载，保留域名副本，不借用调用者的字符串。 */
-static char *gettext_name=NULL;
-
-static int sdlgui_try_locale_dir(const char *domain,const char *dir){
-    /* /usr/bin/locale 可能是命令，全局目录也可能只有其他应用的翻译。 */
-    SDL_PathInfo info;
-    if(!sdlgui_path_readable(dir)||!SDL_GetPathInfo(dir,&info)||info.type!=SDL_PATHTYPE_DIRECTORY){
-        return 0;
-    }
-    if(!bindtextdomain(domain,dir)){
-        return 0;
-    }
-    /* 空 msgid 返回翻译文件头，让 gettext 自行处理语言列表和地区回退。 */
-    return dgettext(domain,"")[0]!='\0';
-}
-#endif
-
-void sdlgui_i18n_init(void){
-    sdlgui_setup_locale();
-#ifdef SDLGUI_HAVE_GETTEXT
-    const char *domain=gettext_name;
-    if(domain==NULL&&sdlgui_get_window()!=NULL){
-        domain=SDL_GetWindowTitle(sdlgui_get_window());
-    }
-    if(domain==NULL||domain[0]=='\0'){
-        domain=SDLGUI_TEXT_DOMAIN;
-    }
-    bind_textdomain_codeset(domain,"UTF-8");
-    textdomain(domain);
-    if(sdlgui_try_locale_dir(domain,SDLGUI_LOCALEDIR)){
-        return;
-    }
-#if defined(__linux__)&&!defined(__ANDROID__)
-    if(strcmp(SDLGUI_LOCALEDIR,"/usr/share/locale")!=0&&sdlgui_try_locale_dir(domain,"/usr/share/locale")){
-        return;
-    }
-#endif
-
-    static const char *paths[]={"locale","../locale","../Resources/locale"};
-    const char *base=SDL_GetBasePath();
-    for(size_t i=0;base!=NULL&&i<SDL_arraysize(paths);i++){
-        char *dir=sdlgui_join_path(base,paths[i]);
-        int found=sdlgui_try_locale_dir(domain,dir);
-        free(dir);
-        if(found){
-            return;
-        }
-    }
-    bindtextdomain(domain,SDLGUI_LOCALEDIR);
-#endif
-}
-
 
 static int embedded=0;
 static SDL_Window *window=NULL;
@@ -641,23 +579,8 @@ int sdlgui_init_embedded(SDL_Window *w,SDL_Renderer *r,const char *theme){
     return 1;
 }
 
-void sdlgui_init(const char *title,int width,int height,const char *theme,
-    const char *iconpath,const char *gettextname){
-    /* 独立应用沿用原有的语言环境和失败退出行为。 */
-#ifdef SDLGUI_HAVE_GETTEXT
-    const char *domain=gettextname!=NULL?gettextname:title;
-    if(domain!=NULL){
-        gettext_name=SDL_strdup(domain);
-        if(gettext_name==NULL){
-            SDL_LogError(SDL_LOG_CATEGORY_APPLICATION,_("Failed to copy gettext domain"));
-            exit(1);
-        }
-    }
-#else
-    (void)gettextname;
-#endif
+void sdlgui_init(const char *title,int width,int height,const char *iconpath,const char *theme){
     standalone=SDL_WasInit(0)==0;
-    setlocale(LC_ALL,"C");
     if(!sdlgui_init_video()||!sdlgui_create_window(title,width,height)||
         !sdlgui_init_fonts()||!sdlgui_init_theme(theme)){
         SDL_LogError(SDL_LOG_CATEGORY_APPLICATION,_("SDLGUI initialization failed: %s"),SDL_GetError());
@@ -670,10 +593,6 @@ void sdlgui_init(const char *title,int width,int height,const char *theme,
 }
 
 void sdlgui_quit(void){
-#ifdef SDLGUI_HAVE_GETTEXT
-    SDL_free(gettext_name);
-    gettext_name=NULL;
-#endif
     if(live_resize){
         sdlgui_disable_live_resize();
     }

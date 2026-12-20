@@ -26,11 +26,6 @@
 #define SDLGUI_TEXT_DOMAIN "pacman-gui"
 #endif
 
-/* 优先使用安装前缀的全局翻译，再尝试相对可执行文件的目录。 */
-#ifndef SDLGUI_LOCALEDIR
-#define SDLGUI_LOCALEDIR "/usr/local/share/locale"
-#endif
-
 /* 有 libintl 就使用真正的 gettext；macOS 默认没有 libintl，
  * 未安装 gettext 时退化为直接返回英文 msgid（界面仍然可用）。 */
 #ifndef SDLGUI_HAVE_GETTEXT
@@ -54,8 +49,11 @@
 
 #define _(String) gettext(String)
 
-/* 按环境 locale 启用 gettext；由 theme_set() 成功加载外部主题后调用。
- * 内建主题不调用它，只补 LC_CTYPE，界面保持英文。 */
-void sdlgui_i18n_init(void);
+/* 按环境 locale 启用 gettext，并把搜索目录切换到 SDLGUI_GETTEXT_PATH
+ * 中第一个含有当前语言翻译的目录。domain 不带 .mo，NULL 或空串时使用
+ * SDLGUI_TEXT_DOMAIN。该接口与窗口、主题初始化独立，不调用则不启用翻译。 */
+void sdlgui_i18n_init(const char *domain);
+/* 释放保存的域名副本；可在退出时调用。 */
+void sdlgui_i18n_quit(void);
 
 #endif

@@ -6,11 +6,10 @@ root=$(mktemp -d "$(pwd -P)/build/locale-test.XXXXXX")
 trap 'rm -rf "$root"' EXIT
 mkdir "$root/bin"
 cp build/locale-check "$root/bin/check"
-export SDLGUI_THEME_PATH="$(pwd -P)/assets"
 export SDL_VIDEODRIVER=dummy SDL_RENDER_DRIVER=software
 cd "$root"
 touch bin/locale
-bin/check
+bin/check "$root/bin/global"
 
 # C/POSIX 语言环境禁用 gettext，选择本机已有的其他语言运行翻译测试。
 lang=$(locale -a | grep -ivE '^(C|POSIX)([.@].*)?$' | head -n 1)
@@ -32,12 +31,12 @@ catalog locale parent
 bin/check "$root/bin/../locale" parent
 rm bin/locale
 catalog bin/locale local
-mkdir global
+mkdir bin/global
 bin/check "$root/bin/locale" local
-catalog global system
-bin/check global system
-# 标题对应的全局翻译仍在，显式域名应独立查找本地翻译。
+catalog bin/global system
+bin/check "$root/bin/global" system
+# 全局目录仍有默认域名翻译，显式域名应继续查找本地翻译。
 catalog bin/locale explicit sdlgui-other
 bin/check "$root/bin/locale" explicit sdlgui-other
-mv global/zz global/yy
+mv bin/global/zz bin/global/yy
 bin/check "$root/bin/locale" local

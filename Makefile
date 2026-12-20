@@ -35,7 +35,7 @@ CFLAGS += -std=c99 -Wall -Wextra -Wshadow -MMD -MP $(PICFLAGS)
 LDLIBS += -lSDL3_ttf -lSDL3_image -lSDL3 $(PLATFORM_LDLIBS) -lm
 OBJS := $(patsubst src/%.c,build/%.o,$(wildcard src/*.c)) build/cds.o build/pacman_pixel_font.o build/lost_icon.o
 # 只安装公开 API 头文件；内部头文件不随库分发。
-HEADERS := sdlgui.h theme.h layout.h widget.h input.h selection.h
+HEADERS := sdlgui.h sdlgui_i18n.h theme.h layout.h widget.h input.h selection.h
 # 默认主题：theme.toml 映射、切片配置和图标。
 THEME_FILES := $(patsubst assets/%,%,$(wildcard assets/theme.toml assets/default/*.toml assets/default/icon/*))
 
@@ -130,9 +130,10 @@ uninstall:
 	-rmdir $(DESTDIR)$(THEMEDIR)/default/icon $(DESTDIR)$(THEMEDIR)/default $(DESTDIR)$(THEMEDIR) 2>/dev/null
 
 # 用独立翻译域和测试目录，不读写系统中已安装的应用翻译。
-build/locale-check: tests/locale_check.c src/sdlgui.c build/libsdlgui.a
-	$(CC) $(LDFLAGS) $(CPPFLAGS) $(CFLAGS) -USDLGUI_LOCALEDIR -DSDLGUI_LOCALEDIR='"global"' \
-		$< src/sdlgui.c build/libsdlgui.a -o $@ $(LDLIBS)
+build/locale-check: tests/locale_check.c src/sdlgui_i18n.c
+	$(CC) $(LDFLAGS) $(CPPFLAGS) $(CFLAGS) -USDLGUI_GETTEXT_PATH \
+		-DSDLGUI_GETTEXT_PATH='"global:locale:../locale:../Resources/locale"' \
+		$< src/sdlgui_i18n.c -o $@ $(LDLIBS)
 
 build/theme-check: tests/theme_check.c build/libsdlgui.a
 	$(CC) $(LDFLAGS) $(CPPFLAGS) $(CFLAGS) $< build/libsdlgui.a -o $@ $(LDLIBS)

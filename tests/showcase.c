@@ -806,7 +806,7 @@ int main(int argc,char *argv[]){
     }
 #endif
 
-    sdlgui_init("SDLGUI 控件展示",(int)WINDOW_W,(int)WINDOW_H,theme,NULL,NULL);
+    sdlgui_init("SDLGUI 控件展示",(int)WINDOW_W,(int)WINDOW_H,NULL,theme);
     if(sdlgui_get_window()==NULL){
         return 1;
     }
