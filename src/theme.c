@@ -705,6 +705,17 @@ unsigned theme_get_color(const char *key){
     return theme_color_or(key,0);
 }
 
+unsigned theme_get_color_at(const char *key,size_t index,unsigned fallback){
+    if(key==NULL){
+        return fallback;
+    }
+    unsigned color;
+    if(theme_read_array_color(theme_current_slice(),key,index,&color)){
+        return color;
+    }
+    return fallback;
+}
+
 unsigned theme_get_text_color(theme_text_t index){
     theme_slice_t *slice=theme_current_slice();
     unsigned color;
@@ -750,7 +761,7 @@ static double theme_get_number(const char *key){
 float theme_get_size(const char *key){
     double value=theme_get_number(key);
     if(key!=NULL&&strcmp(key,"button.height")==0){
-        double item_height=theme_get_number("item_height");
+        double item_height=theme_get_number("item.height");
         if(item_height>0.0&&value>item_height){
             value=item_height;
         }

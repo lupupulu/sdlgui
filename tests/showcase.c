@@ -416,7 +416,7 @@ static void showcase_layout(void *p){
     /* 行项 */
     set_label_box(view->item_section,x,column_bottom,left_w,22.0f);
     column_bottom+=26.0f;
-    float item_h=theme_get_size("item_height");
+    float item_h=theme_get_size("item.height");
     if(item_h<=0.0f){
         item_h=theme_get_size("button.height");
     }
@@ -563,7 +563,7 @@ static int build_page(void){
     view->item_section=layout_label_create(parent,100.0f,22.0f,ALIGN_POS_FREE,ALIGN_SIZE_FIXED,
         ALIGN_POS_LEFT,subtitle_font,"行项",theme_get_text_color(TEXT_TITLE));
     view->item_list=widget_item_list_create(parent,100.0f,160.0f,
-        ALIGN_POS_FREE,ALIGN_SIZE_FIXED,20,showcase_item_list_item,view);
+        ALIGN_POS_FREE,ALIGN_SIZE_FIXED,4,showcase_item_list_item,view);
 
     view->message_section=layout_label_create(parent,100.0f,22.0f,ALIGN_POS_FREE,ALIGN_SIZE_FIXED,
         ALIGN_POS_LEFT,subtitle_font,"提示消息",theme_get_text_color(TEXT_TITLE));
@@ -697,6 +697,7 @@ static int build_page(void){
     SHOWCASE_FAILED(view->input);
     SHOWCASE_FAILED(view->item_section);
     SHOWCASE_FAILED(view->item_list);
+    SHOWCASE_FAILED(view->item_tab_row);
     SHOWCASE_FAILED(view->item_tab);
     SHOWCASE_FAILED(view->item_tab_title);
     SHOWCASE_FAILED(view->item_tab_back);
@@ -974,18 +975,14 @@ static int check_item_tab(void){
         return 0;
     }
 
-    layout_vlist_t *item_vlist=widget_item_list_get_list(showcase->item_list);
-    float item_h=theme_get_size("item_height");
-    if(item_h<=0.0f){
-        item_h=theme_get_size("button.height");
+    layout_list_t *item_list=widget_item_list_get_list(showcase->item_list);
+    if(item_list==NULL||item_list->sons.size!=4||item_list->can_be_slided){
+        return 0;
     }
-    if(item_h<=0.0f){
-        item_h=32.0f;
-    }
-    size_t visible=(size_t)SDL_ceilf(showcase->item_list->l.height/item_h);
-    size_t expected_max=visible*2;
-    if(item_vlist==NULL||item_vlist->max_generated!=expected_max||
-       layout_vlist_get_generated(item_vlist)!=visible){
+    widget_item_t *item0=(widget_item_t *)item_list->sons.arr[0];
+    widget_item_t *item1=(widget_item_t *)item_list->sons.arr[1];
+    if(item0->background==0||item1->background==0||
+       item0->background==item1->background){
         return 0;
     }
 

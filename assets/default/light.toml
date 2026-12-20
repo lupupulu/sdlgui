@@ -44,3 +44,6 @@ highlight = 0x2980B9FF
 [message]
 background = 0x232629EB
 text = 0xFCFCFCFF
+
+[item]
+background = [0xFFFFFFFF, 0xD9E1E7FF]

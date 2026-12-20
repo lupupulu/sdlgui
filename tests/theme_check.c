@@ -27,6 +27,7 @@ int main(void){
     CHECK(theme_get_color("color.0")==0xC0C0C0FF);
     CHECK(theme_get_color("progress.fill")==0x000080FF);
     CHECK(theme_get_size("button.rrect")==0.0f);
+    CHECK(theme_get_size("item.height")==40.0f);
     CHECK(theme_get_text_size(TEXT_TITLE)==18.0f);
     CHECK(theme_get_text_size(TEXT_SUBTITLE)==14.0f);
     CHECK(theme_get_text_size(TEXT_CONTEXT)==13.0f);
@@ -34,7 +35,8 @@ int main(void){
     CHECK(strcmp(theme_get_font(TEXT_DESCRIPTION),"sans-serif")==0);
 
     const char *palette="color=[0x111111FF,0x222222FF,0x333333FF,0x444444FF]\n"
-        "text=[0x000000FF]\n[button]\nnormal=0\n";
+        "text=[0x000000FF]\n[item]\nbackground=[0x123456FF,0x654321FF]\n"
+        "[button]\nnormal=0\n";
 
     /* 0.0.4 不再接受旧版主题配置。 */
     const char *old="version='0.0.2'\nname='old'\n[button]\nrrect=3\n"
@@ -59,6 +61,11 @@ int main(void){
     CHECK(theme_get_size("progress.height")==0.0f);
     CHECK(theme_get_size("button.height")==26.0f);
     CHECK(theme_get_text_size(TEXT_DESCRIPTION)==10.0f);
+    CHECK(theme_get_color_at("item.background",0,0)==0x123456FF);
+    CHECK(theme_get_color_at("item.background",1,0)==0x654321FF);
+    CHECK(theme_get_color_at("item.background",2,0)==0x654321FF);
+    CHECK(theme_get_color_at("item.background",0,0xFFFFFFFF)==0x123456FF);
+    CHECK(theme_get_color_at("missing.background",0,0xABCDEF01)==0xABCDEF01);
 
     /* 失败的配置不能替换正在使用的主题。 */
     CHECK(load_theme("version='0.0.4'\nname='bad'\n[slices]\nbad='test-slice.toml'\n","color=[]\ntext=[0]\n"));

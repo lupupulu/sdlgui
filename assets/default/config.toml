@@ -8,8 +8,6 @@ default = "light"
 fonts = ["sans-serif", "sans-serif", "sans-serif", "sans-serif"]
 text_size = [18, 14, 13, 11]
 # 行高和控件尺寸单位为 px。图标路径相对于本文件，默认为 icon。
-item_height = 40.0
-# icon_path = "icon"
 
 # 键为切片名，文件路径相对于本文件。light 和 dark 跟随系统配色。
 [slices]
@@ -64,3 +62,6 @@ max_width_offset = 0.9
 animation_time = 200 # 渐入/渐出持续时长
 last_time = 2000 # 持续时长
 rrect = 12
+
+[item]
+height = 40.0

@@ -23,6 +23,7 @@
 #include <SDL3_ttf/SDL_ttf.h>
 #include "widget.h"
 #include "sdlgui.h"
+#include "sdlgui_i18n.h"
 #include "sdlgui_internal.h"
 #include "input.h"
 #include "CDS/darray.h"
@@ -2424,7 +2425,7 @@ void widget_slider_mouse(void *p){
 #define WIDGET_ITEM_ARROW_SIZE 16.0f
 
 static float widget_item_theme_height(void){
-    float height=theme_get_size("item_height");
+    float height=theme_get_size("item.height");
     if(height<=0.0f){
         height=theme_get_size("button.height");
     }
@@ -2629,7 +2630,20 @@ static int widget_item_set_content(widget_item_t *item,const char *text,const ch
 
 static void widget_item_draw(void *p){
     widget_item_t *item=p;
-    if(item!=NULL&&item->text_draft!=NULL){
+    if(item==NULL){
+        return;
+    }
+    if(item->background!=0&&renderer!=NULL){
+        unsigned color=item->background;
+        SDL_FRect box={.x=item->l.x,.y=item->l.y,.w=item->l.width,.h=item->l.height};
+        SDL_SetRenderDrawColor(renderer,
+            (Uint8)((color>>24)&0xFF),
+            (Uint8)((color>>16)&0xFF),
+            (Uint8)((color>>8)&0xFF),
+            (Uint8)(color&0xFF));
+        SDL_RenderFillRect(renderer,&box);
+    }
+    if(item->text_draft!=NULL){
         draft_draw_texture(item->text_draft);
     }
 }
@@ -2932,41 +2946,11 @@ widget_item_t *widget_item_tab_create(void *parent,const char *text,const char *
     return item;
 }
 
-static float widget_item_list_item_height(void){
-    return widget_item_theme_height();
-}
-
-static size_t widget_item_list_max_generated(float height){
-    float item_height=widget_item_list_item_height();
-    if(item_height<=0.0f){
-        item_height=1.0f;
-    }
-    float visible=height/item_height;
-    size_t count=(size_t)SDL_ceilf(visible);
-    if(count==0){
-        count=1;
-    }
-    return count*2;
-}
-
-static layout_t *widget_item_list_vlist_create_item(size_t index,void *data){
-    widget_item_list_t *list=data;
-    if(list==NULL||list->create_item==NULL){
-        return NULL;
-    }
-    widget_item_t *item=list->create_item(index,list->data);
-    return item!=NULL?&item->l:NULL;
-}
-
 static int widget_item_list_event(void *p,layout_event_t ev,...){
     widget_item_list_t *list=p;
     switch(ev){
     case LAYOUT_EV_UPDATE:
         layout_update(&list->l);
-        if(list->list!=NULL){
-            layout_vlist_set_max_generated(list->list,
-                widget_item_list_max_generated(list->l.height));
-        }
         return 0;
     case LAYOUT_EV_CLEAR:
         if(list!=NULL){
@@ -2982,7 +2966,7 @@ static int widget_item_list_event(void *p,layout_event_t ev,...){
 widget_item_list_t *widget_item_list_create(void *parent,float width,float height,
     align_pos_t align_pos,align_size_t align_size,
     size_t count,widget_item_list_item_func create_item,void *data){
-    if(width<=0.0f||height<=0.0f||create_item==NULL){
+    if(width<=0.0f||height<=0.0f||(count>0&&create_item==NULL)){
         return NULL;
     }
 
@@ -2995,20 +2979,37 @@ widget_item_list_t *widget_item_list_create(void *parent,float width,float heigh
     list->create_item=create_item;
     list->data=data;
 
-    list->list=layout_vlist_create(
+    list->list=layout_list_create(
         (layout_t *)list,width,height,
         ALIGN_POS(ALIGN_START,ALIGN_START,0.0f,0.0f),ALIGN_SIZE_FILL,
-        0,count,widget_item_list_vlist_create_item,list,
-        widget_item_list_max_generated(height));
+        0,NULL);
     if(list->list==NULL){
         layout_detach(&list->l);
         layout_delete(&list->l);
         return NULL;
     }
+
+    for(size_t index=0;index<count;index++){
+        widget_item_t *item=create_item(index,data);
+        if(item==NULL){
+            SDL_LogError(SDL_LOG_CATEGORY_APPLICATION,_("Failed to create item %zu"),index);
+            layout_detach(&list->l);
+            layout_delete(&list->l);
+            return NULL;
+        }
+        unsigned fallback=(index%2)==0?theme_get_color("color.1"):theme_get_color("color.0");
+        item->background=theme_get_color_at("item.background",index%2,fallback);
+        if(!layout_list_add(list->list,&item->l)){
+            layout_delete(&item->l);
+            layout_detach(&list->l);
+            layout_delete(&list->l);
+            return NULL;
+        }
+    }
     return list;
 }
 
-layout_vlist_t *widget_item_list_get_list(widget_item_list_t *list){
+layout_list_t *widget_item_list_get_list(widget_item_list_t *list){
     return list!=NULL?list->list:NULL;
 }
 

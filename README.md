@@ -176,7 +176,7 @@ int run_ui(SDL_Window *window,SDL_Renderer *renderer){
 
 - `progress.height` → `slider.width`
 - `checkbox.size` → `switch.height`
-- `slider.least_height` → `button.height` → `item_height`
+- `slider.least_height` → `button.height` → `item.height`
 - `progress.rrect` → `slider.rrect` → `button.rrect`
 - 开关、复选框、选择器和提示消息的 `rrect` → `button.rrect`
 

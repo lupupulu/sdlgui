@@ -57,6 +57,9 @@ int theme_select_system(void);
 /* 按点分键名查询。颜色来自当前切片，尺寸（px）和时长（ms）来自主配置。
  * 受支持的旧版主题按兼容规则补全控件颜色和尺寸，当前版本缺失的键返回 0。 */
 unsigned theme_get_color(const char *key);
+/* 读取切片中颜色数组的第 index 项，数组不足时沿用最后一项；
+ * 找不到或格式错误时返回 fallback。 */
+unsigned theme_get_color_at(const char *key,size_t index,unsigned fallback);
 float theme_get_size(const char *key);
 unsigned long theme_get_time(const char *key);
 unsigned theme_get_text_color(theme_text_t index);

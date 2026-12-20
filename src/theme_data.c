@@ -61,8 +61,8 @@ const theme_color_rule_t theme_color_rules[]={
 };
 
 const theme_number_rule_t theme_number_rules[]={
-    {.key="item_height",.fallback=40.0,.kind=THEME_SIZE},
-    {.key="button.height",.related_key="item_height",.fallback=32.0,.kind=THEME_SIZE},
+    {.key="item.height",.fallback=40.0,.kind=THEME_SIZE},
+    {.key="button.height",.related_key="item.height",.fallback=32.0,.kind=THEME_SIZE},
     {.key="button.animation_time",.fallback=150.0,.kind=THEME_TIME},
     {.key="button.rrect",.fallback=0.0,.kind=THEME_RADIUS},
     {.key="switch.height",.fallback=20.0,.kind=THEME_SIZE},

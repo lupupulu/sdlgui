@@ -70,7 +70,7 @@ static unsigned input_color_gradient(unsigned target,unsigned origin,Uint64 time
 }
 
 static float input_theme_height(void){
-    float height=theme_get_size("item_height");
+    float height=theme_get_size("item.height");
     if(height<=0.0f){
         height=theme_get_size("button.height");
     }
