@@ -332,27 +332,64 @@ typedef struct {
         WIDGET_ITEM_SWITCH,
         WIDGET_ITEM_WITH_BUTTON,
         WIDGET_ITEM_SELECTOR,
-        WIDGET_ITEM_BAR, // 暂未实现
-        WIDGET_ITEM_BUTTON // 暂未实现
+        WIDGET_ITEM_TAB
     }type;
-    draft_texture_t *text;   /* 左侧文字（可含 \icon），由 item 释放 */
+    char *text;              /* 主字符串，支持 \icon 与文字混排，由 item 释放 */
+    char *description;       /* 描述字符串，仅显示普通文字，由 item 释放 */
     void *widget;            /* 右侧控件，作为 item 的子布局 */
+    float widget_width;      /* 右侧控件宽度 */
+    float widget_height;     /* 右侧控件高度 */
+    layout_button_t *button; /* TAB 覆盖整块区域的按钮，允许调用方修改 */
+
+    /* 内部绘制状态 */
+    draft_texture_t *text_draft;
+    layout_label_t *description_label;
+    float text_limit;
+    button_callback_func callback; /* TAB 点击回调，只在触发时调用 */
+    void *data;
 }widget_item_t;
 
 /* 左侧文字 + 右侧控件的通用行布局。
- * text 的所有权会在成功后交给 item；widget 会被挂到 item 下。
- * w<=0 时由 align 决定宽度，h<=0 时使用主题 item_height。 */
-widget_item_t *widget_item_create_raw(void *parent,align_pos_t align_pos,align_size_t align_size,float w,float h,
-    draft_texture_t *text,int type,void *widget);
+ * text/description 会被复制到 item；text 支持 \icon 与文字混排，
+ * description 仅显示普通文字并使用主题 text_size[3]/fonts[3]。
+ * widget 会被挂到 item 下并记录其尺寸。宽度始终与 parent 一致，由父布局
+ * （通常是列表）负责摆放位置；h<=0 时使用主题 item_height。
+ * type 为 WIDGET_ITEM_TAB 且 widget 为 NULL 时右侧自动使用 arrow 图标。 */
+widget_item_t *widget_item_create_raw(void *parent,float h,
+    const char *text,const char *description,int type,void *widget);
 
 /* 右侧开关/按钮；按钮宽度取主题 switch_width。 */
-widget_item_t *widget_item_switch_create(void *parent,align_pos_t align_pos,align_size_t align_size,const char *text,
+widget_item_t *widget_item_switch_create(void *parent,const char *text,const char *description,
     widget_switch_callback_func callback,void *data);
-widget_item_t *widget_item_with_button_create(void *parent,align_pos_t align_pos,align_size_t align_size,const char *text,
+widget_item_t *widget_item_with_button_create(void *parent,const char *text,const char *description,
     const char *button,button_callback_func callback,void *data);
 /* 右侧 selector；每一项宽度取主题 selector_item_width。 */
-widget_item_t *widget_item_selector_create(void *parent,align_pos_t align_pos,align_size_t align_size,const char *text,
+widget_item_t *widget_item_selector_create(void *parent,const char *text,const char *description,
     widget_selector_callback_func callback,void *data,...);
+/* 右侧显示 > 箭头的标签页入口；整个 item 都是判定框，
+ * 点击触发时调用 callback(BUTTON_STATUS_TRIGGER,data)。 */
+widget_item_t *widget_item_tab_create(void *parent,const char *text,const char *description,
+    button_callback_func callback,void *data);
+
+/* 行项列表：按需生成 widget_item_t，内部使用 layout_vlist_t 保存视口
+ * 附近的项。create_item(index,data) 返回的 item 归列表所有，可用
+ * widget_item_create_raw() 创建任意一种行项。 */
+typedef widget_item_t *(*widget_item_list_item_func)(size_t index,void *data);
+
+typedef struct {
+    layout_t l;
+    layout_vlist_t *list;      /* 内部虚拟列表 */
+    size_t count;              /* 逻辑项目总数 */
+    widget_item_list_item_func create_item;
+    void *data;
+}widget_item_list_t;
+
+/* 最多保存的生成项目数为（可视高度 / item_height）向上取整后乘以 2，
+ * 并随列表高度变化自动调整。 */
+widget_item_list_t *widget_item_list_create(void *parent,float width,float height,
+    align_pos_t align_pos,align_size_t align_size,
+    size_t count,widget_item_list_item_func create_item,void *data);
+layout_vlist_t *widget_item_list_get_list(widget_item_list_t *list);
 
 
 typedef struct {

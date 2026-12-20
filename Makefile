@@ -8,7 +8,7 @@ LIBDIR ?= $(PREFIX)/lib
 INCLUDEDIR ?= $(PREFIX)/include
 THEMEDIR ?= /etc/sdlgui
 DESTDIR ?=
-CDS_TAG := v0.4.1
+CDS_TAG := v0.5.0
 CDS_REPO ?= $(if $(wildcard ../CDS/.git),$(abspath ../CDS),https://github.com/lupupulu/CDS.git)
 UNAME_S := $(shell uname -s)
 
@@ -141,10 +141,14 @@ build/theme-check: tests/theme_check.c build/libsdlgui.a
 build/embedded-check: tests/embedded_check.c build/libsdlgui.a
 	$(CC) $(LDFLAGS) $(CPPFLAGS) $(CFLAGS) $< build/libsdlgui.a -o $@ $(LDLIBS)
 
-check: build/showcase build/showcase-shared build/locale-check build/theme-check build/embedded-check
+build/vlist-check: tests/vlist_check.c build/libsdlgui.a
+	$(CC) $(LDFLAGS) $(CPPFLAGS) $(CFLAGS) $< build/libsdlgui.a -o $@ $(LDLIBS)
+
+check: build/showcase build/showcase-shared build/locale-check build/theme-check build/embedded-check build/vlist-check
 	SDL_VIDEODRIVER=dummy SDL_RENDER_DRIVER=software ./build/embedded-check
 	./build/theme-check
 	sh tests/locale_check.sh
+	./build/vlist-check
 	SDL_VIDEODRIVER=dummy SDL_RENDER_DRIVER=software ./build/showcase --check
 	SDL_VIDEODRIVER=dummy SDL_RENDER_DRIVER=software ./build/showcase --theme "" --check
 	SDL_VIDEODRIVER=dummy SDL_RENDER_DRIVER=software ./build/showcase-shared --check
@@ -155,4 +159,4 @@ test: build/showcase
 clean:
 	rm -rf build
 
--include $(OBJS:.o=.d) build/showcase.d build/showcase-shared.d build/locale-check.d build/theme-check.d build/embedded-check.d
+-include $(OBJS:.o=.d) build/showcase.d build/showcase-shared.d build/locale-check.d build/theme-check.d build/embedded-check.d build/vlist-check.d

@@ -26,6 +26,8 @@ extern const char *const sdlgui_showcase_assets[];
 
 #define ROW_COUNT 10
 #define SWATCH_COUNT 4
+#define VLIST_COUNT 50000
+#define VLIST_MAX_GENERATED 12
 
 typedef struct {
     layout_t l;                     /* 整页内容容器，作为 tab 的子布局 */
@@ -53,6 +55,16 @@ typedef struct {
 
     layout_label_t *input_section;
     widget_input_t *input;
+
+    layout_label_t *item_section;
+    widget_item_list_t *item_list;
+    widget_item_t *item_tab_row;
+    widget_tab_t *item_tab;
+    layout_label_t *item_tab_title;
+    widget_button_t *item_tab_back;
+
+    layout_label_t *vlist_section;
+    layout_vlist_t *vlist;
 
     layout_label_t *message_section;
     widget_button_t *message_button;
@@ -155,6 +167,106 @@ static void on_input(const char *text,void *data){
     (void)data;
     if(showcase_messages){
         sdlgui_message_fmt("输入内容：%s",text);
+    }
+}
+
+static void on_item_switch(int on,void *data){
+    (void)data;
+    if(showcase_messages){
+        sdlgui_message_fmt("行项开关：%s",on?"已开启":"已关闭");
+    }
+}
+
+static void on_item_selector(size_t now,size_t from,void *data){
+    static const char *names[]={"选项一","选项二","选项三"};
+    (void)from;
+    (void)data;
+    if(showcase_messages){
+        sdlgui_message_fmt("行项选择器：%s",names[now<3?now:0]);
+    }
+}
+
+static void on_item_tab(int status,void *data){
+    if(status!=BUTTON_STATUS_TRIGGER){
+        return;
+    }
+    showcase_t *view=data;
+    if(view!=NULL&&view->item_tab!=NULL){
+        widget_tab_enable(view->item_tab);
+    }
+}
+
+static void on_item_tab_back(int status,void *data){
+    if(status!=BUTTON_STATUS_TRIGGER){
+        return;
+    }
+    widget_tab_disable((widget_tab_t *)data);
+}
+
+static layout_t *showcase_vlist_item(size_t index,void *data){
+    (void)data;
+    char text[96];
+    SDL_snprintf(text,sizeof(text),"虚拟列表项 %zu —— 滚动时按需生成",index+1);
+    layout_rect_t *row=layout_rect_create(NULL,100.0f,40.0f,ALIGN_POS_FREE,ALIGN_SIZE_FILL_WIDTH,
+        theme_get_color((index%2)==0?"color.1":"color.0"));
+    if(row==NULL){
+        return NULL;
+    }
+    layout_label_t *label=layout_label_create(&row->l,100.0f,24.0f,
+        ALIGN_POS(ALIGN_START,ALIGN_CENTER,12.0f,0.0f),
+        ALIGN_SIZE(ALIGN_OFFSET,ALIGN_FIXED,-24.0f,0.0f),
+        ALIGN_POS_LEFT,body_font,text,theme_get_text_color(TEXT_CONTEXT));
+    if(label==NULL){
+        layout_delete(&row->l);
+        return NULL;
+    }
+    return &row->l;
+}
+
+static widget_item_t *showcase_item_list_item(size_t index,void *data){
+    showcase_t *view=data;
+    switch(index%4){
+    case 0:{
+        widget_switch_t *sw=widget_switch_create(NULL,ALIGN_POS_FREE,ALIGN_SIZE_FIXED,
+            on_item_switch,NULL);
+        if(sw==NULL){
+            return NULL;
+        }
+        return widget_item_create_raw(NULL,0.0f,"行项开关","控制消息提示开关",
+            WIDGET_ITEM_SWITCH,sw);
+    }
+    case 1:{
+        float width=theme_get_size("switch.width");
+        widget_button_t *btn=widget_button_create(NULL,width,ALIGN_POS_FREE,ALIGN_SIZE_FIXED,
+            "点击",on_button,"行项按钮被点击");
+        if(btn==NULL){
+            return NULL;
+        }
+        return widget_item_create_raw(NULL,0.0f,"行项按钮","右侧按钮可独立点击",
+            WIDGET_ITEM_WITH_BUTTON,btn);
+    }
+    case 2:{
+        widget_selector_t *selector=widget_selector_create(NULL,ALIGN_POS_FREE,ALIGN_SIZE_FIXED,
+            theme_get_size("selector.item_width"),on_item_selector,NULL,
+            "选项一","选项二","选项三",NULL);
+        if(selector==NULL){
+            return NULL;
+        }
+        return widget_item_create_raw(NULL,0.0f,"行项选择器","主字符串和右侧选择器",
+            WIDGET_ITEM_SELECTOR,selector);
+    }
+    default:{
+        widget_item_t *item=widget_item_create_raw(NULL,0.0f,"打开标签页","点击整行进入标签页",
+            WIDGET_ITEM_TAB,NULL);
+        if(item!=NULL){
+            item->callback=on_item_tab;
+            item->data=view;
+            if(index==3){
+                view->item_tab_row=item;
+            }
+        }
+        return item;
+    }
     }
 }
 
@@ -301,6 +413,20 @@ static void showcase_layout(void *p){
         column_bottom=list_bottom;
     }
 
+    /* 行项 */
+    set_label_box(view->item_section,x,column_bottom,left_w,22.0f);
+    column_bottom+=26.0f;
+    float item_h=theme_get_size("item_height");
+    if(item_h<=0.0f){
+        item_h=theme_get_size("button.height");
+    }
+    if(item_h<=0.0f){
+        item_h=32.0f;
+    }
+    float items_h=item_h*4.0f;
+    set_box(&view->item_list->l,x,column_bottom,left_w,items_h);
+    column_bottom+=items_h+14.0f;
+
     set_label_box(view->footer,x,column_bottom,left_w,22.0f);
     column_bottom+=22.0f+margin;
 
@@ -434,6 +560,11 @@ static int build_page(void){
     view->input=widget_input_create(parent,100.0f,ALIGN_POS_FREE,ALIGN_SIZE_FIXED,
         "在这里输入文字，回车提交",NULL,NULL,on_input,NULL);
 
+    view->item_section=layout_label_create(parent,100.0f,22.0f,ALIGN_POS_FREE,ALIGN_SIZE_FIXED,
+        ALIGN_POS_LEFT,subtitle_font,"行项",theme_get_text_color(TEXT_TITLE));
+    view->item_list=widget_item_list_create(parent,100.0f,160.0f,
+        ALIGN_POS_FREE,ALIGN_SIZE_FIXED,20,showcase_item_list_item,view);
+
     view->message_section=layout_label_create(parent,100.0f,22.0f,ALIGN_POS_FREE,ALIGN_SIZE_FIXED,
         ALIGN_POS_LEFT,subtitle_font,"提示消息",theme_get_text_color(TEXT_TITLE));
     view->message_button=widget_button_create(parent,150.0f,ALIGN_POS_FREE,ALIGN_SIZE_FIXED,
@@ -523,6 +654,28 @@ static int build_page(void){
         ALIGN_POS_LEFT,subtitle_font,"列表可以滚动（手机上是整页滚动）。",
         theme_get_text_color(TEXT_SUBTITLE));
 
+    view->item_tab=widget_tab_create(layout_root_get_layout());
+    if(view->item_tab!=NULL){
+        layout_t *page=&view->item_tab->l.l;
+        view->item_tab_title=layout_label_create(page,100.0f,40.0f,
+            ALIGN_POS(ALIGN_START,ALIGN_START,24.0f,76.0f),
+            ALIGN_SIZE(ALIGN_OFFSET,ALIGN_FIXED,-48.0f,0.0f),
+            ALIGN_POS_LEFT,title_font,"标签页",
+            theme_get_text_color(TEXT_TITLE));
+        view->item_tab_back=widget_button_create(page,120.0f,
+            ALIGN_POS(ALIGN_START,ALIGN_START,24.0f,24.0f),ALIGN_SIZE_FIXED,
+            "返回",on_item_tab_back,view->item_tab);
+        view->vlist_section=layout_label_create(page,100.0f,22.0f,
+            ALIGN_POS(ALIGN_START,ALIGN_START,24.0f,132.0f),
+            ALIGN_SIZE(ALIGN_OFFSET,ALIGN_FIXED,-48.0f,0.0f),
+            ALIGN_POS_LEFT,subtitle_font,"虚拟列表（50000 项，最多生成 12 个）",
+            theme_get_text_color(TEXT_TITLE));
+        view->vlist=layout_vlist_create(page,100.0f,300.0f,
+            ALIGN_POS(ALIGN_START,ALIGN_START,24.0f,162.0f),
+            ALIGN_SIZE(ALIGN_OFFSET,ALIGN_FIXED,-48.0f,0.0f),0,
+            VLIST_COUNT,showcase_vlist_item,NULL,VLIST_MAX_GENERATED);
+    }
+
 #define SHOWCASE_FAILED(field) do{ if((field)==NULL){ SDL_LogError(SDL_LOG_CATEGORY_APPLICATION,#field " is NULL"); return 0; } }while(0)
     SHOWCASE_FAILED(view->title);
     SHOWCASE_FAILED(view->subtitle);
@@ -542,6 +695,13 @@ static int build_page(void){
     SHOWCASE_FAILED(view->selector);
     SHOWCASE_FAILED(view->input_section);
     SHOWCASE_FAILED(view->input);
+    SHOWCASE_FAILED(view->item_section);
+    SHOWCASE_FAILED(view->item_list);
+    SHOWCASE_FAILED(view->item_tab);
+    SHOWCASE_FAILED(view->item_tab_title);
+    SHOWCASE_FAILED(view->item_tab_back);
+    SHOWCASE_FAILED(view->vlist_section);
+    SHOWCASE_FAILED(view->vlist);
     SHOWCASE_FAILED(view->message_section);
     SHOWCASE_FAILED(view->message_button);
     SHOWCASE_FAILED(view->swatch_section);
@@ -559,6 +719,10 @@ static int rebuild_page_ui(void){
     }
     int on=showcase->switch_widget->on;
     int checked=showcase->checkbox->on;
+    if(showcase->item_tab!=NULL){
+        layout_detach(&showcase->item_tab->l.l);
+        layout_delete(&showcase->item_tab->l.l);
+    }
     layout_detach(&showcase->tab->l);
     layout_delete(&showcase->tab->l);
     showcase=NULL;
@@ -777,6 +941,81 @@ static int check_switch(int on){
         sw->track->color==(on?sw->on_color:sw->off_color)&&SDL_fabsf(center-expected)<0.5f;
 }
 
+static void showcase_click(float x,float y){
+    sdlgui_set_mouse_pos(x,y);
+    sdlgui_render_frame();
+    sdlgui_set_mouse_button(1,0,0,0,0);
+    sdlgui_render_frame();
+    sdlgui_set_mouse_button(0,0,0,0,0);
+    sdlgui_render_frame();
+}
+
+static void showcase_finish_tab_animation(widget_tab_t *tab){
+    tab->l.l.animation_start=SDL_GetTicks()-tab->duration-1;
+    layout_root_update();
+}
+
+static int check_item_tab(void){
+    widget_tab_t *tab=showcase->item_tab;
+    if(tab==NULL||tab->opening||tab->l.l.enable){
+        return 0;
+    }
+
+    /* 没有描述字符串时主字符串仍应垂直居中。 */
+    widget_item_t *centered=widget_item_create_raw(
+        NULL,0.0f,"无描述","",WIDGET_ITEM_SWITCH,NULL);
+    if(centered==NULL||centered->text_draft==NULL){
+        return 0;
+    }
+    float center_y=centered->l.y+(centered->l.height-centered->text_draft->height)/2.0f;
+    int centered_ok=SDL_fabsf(centered->text_draft->y-center_y)<0.5f;
+    layout_delete((layout_t *)centered);
+    if(!centered_ok){
+        return 0;
+    }
+
+    layout_vlist_t *item_vlist=widget_item_list_get_list(showcase->item_list);
+    float item_h=theme_get_size("item_height");
+    if(item_h<=0.0f){
+        item_h=theme_get_size("button.height");
+    }
+    if(item_h<=0.0f){
+        item_h=32.0f;
+    }
+    size_t visible=(size_t)SDL_ceilf(showcase->item_list->l.height/item_h);
+    size_t expected_max=visible*2;
+    if(item_vlist==NULL||item_vlist->max_generated!=expected_max||
+       layout_vlist_get_generated(item_vlist)!=visible){
+        return 0;
+    }
+
+    layout_tab_set_slide(showcase->tab,10000.0f);
+    layout_root_update();
+    widget_item_t *row=showcase->item_tab_row;
+    if(row==NULL||row->button==NULL||row->text==NULL||row->description==NULL||
+       row->widget_width<=0.0f||row->widget_height<=0.0f){
+        return 0;
+    }
+    showcase_click(row->l.x+row->l.width/2.0f,row->l.y+row->l.height/2.0f);
+    if(!tab->opening){
+        return 0;
+    }
+    showcase_finish_tab_animation(tab);
+    if(layout_vlist_get_generated(showcase->vlist)==0||
+       layout_vlist_get_generated(showcase->vlist)>VLIST_MAX_GENERATED){
+        return 0;
+    }
+    widget_button_t *back=showcase->item_tab_back;
+    showcase_click(back->l.x+back->l.width/2.0f,back->l.y+back->l.height/2.0f);
+    if(tab->opening||tab->l.l.active){
+        return 0;
+    }
+    showcase_finish_tab_animation(tab);
+    layout_tab_set_slide(showcase->tab,0.0f);
+    layout_root_update();
+    return !tab->l.l.enable&&layout_root_get_layout()->enable;
+}
+
 int main(int argc,char *argv[]){
     int running=1;
     int check=0;
@@ -824,7 +1063,8 @@ int main(int argc,char *argv[]){
     layout_root_update();
 
     if(check){
-        int ok=check_window_mode()&&check_input_selection()&&check_selection()&&check_progress()&&check_switch(0);
+        int ok=check_window_mode()&&check_input_selection()&&check_selection()&&check_progress()&&
+            check_switch(0)&&check_item_tab();
         if(theme!=NULL&&theme[0]=='\0'){
             ok=ok&&theme_select_slice("light")&&!theme_select_slice("dark");
         }

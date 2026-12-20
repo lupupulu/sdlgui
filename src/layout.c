@@ -52,6 +52,7 @@ static void draft_text_init(draft_text_t *d,align_pos_t align_pos,align_size_t a
 
 static int layout_tab_event(void *p,layout_event_t ev,...);
 static int layout_list_event(void *p,layout_event_t ev,...);
+static int layout_vlist_event(void *p,layout_event_t ev,...);
 
 int layout_dispatch(void *p,layout_event_t ev){
     sublayout_t *sl=p;
@@ -97,6 +98,13 @@ static void layout_broadcast_mode(layout_t *l){
         layout_list_t *list=(layout_list_t *)l;
         for(size_t i=0;i<list->sons.size;i++){
             layout_broadcast_mode(list->sons.arr[i]);
+        }
+    }else if(l->event==layout_vlist_event){
+        layout_vlist_t *vlist=(layout_vlist_t *)l;
+        for(size_t i=0;i<vlist->generated;i++){
+            if(vlist->slots[i].item!=NULL){
+                layout_broadcast_mode(vlist->slots[i].item);
+            }
         }
     }
 }
@@ -504,7 +512,7 @@ static layout_t *layout_scroll_find(layout_t *l,float x,float y){
                 return found;
             }
         }
-    }else if(l->event!=layout_list_event){
+    }else if(l->event!=layout_list_event&&l->event!=layout_vlist_event){
         for(size_t i=l->son_size;i>0;i--){
             layout_t *son=l->sons[i-1];
             if(son==NULL||son->delete_pending||!son->enable){
@@ -518,6 +526,9 @@ static layout_t *layout_scroll_find(layout_t *l,float x,float y){
     }
 
     if(l->event==layout_list_event&&((layout_list_t *)l)->can_be_slided){
+        return l;
+    }
+    if(l->event==layout_vlist_event&&((layout_vlist_t *)l)->can_be_slided){
         return l;
     }
     if(l->event==layout_tab_event&&((layout_tab_t *)l)->can_be_slided){
@@ -538,6 +549,11 @@ int layout_scroll_drag(float delta){
     if(target->event==layout_list_event){
         layout_list_t *list=(layout_list_t *)target;
         layout_list_set_slide(list,layout_list_get_slide(list)+delta);
+        return 1;
+    }
+    if(target->event==layout_vlist_event){
+        layout_vlist_t *vlist=(layout_vlist_t *)target;
+        layout_vlist_set_slide(vlist,layout_vlist_get_slide(vlist)+delta);
         return 1;
     }
     if(target->event==layout_tab_event){
@@ -2494,6 +2510,22 @@ layout_button_t *layout_button_create(void *parent,float w,float h,align_pos_t a
     return l;
 }
 
+layout_button_t *layout_button_create_rect(void *parent,float w,float h,align_pos_t align_pos,align_size_t align_size,
+    button_callback_func callback,void *data){
+    bbox_default_t *bbox=bbox_create_default(
+        bbox_check_rect,ALIGN_POS_CENTER,ALIGN_SIZE_FILL,w,h);
+    if(bbox==NULL){
+        return NULL;
+    }
+    layout_button_t *button=layout_button_create(
+        parent,w,h,align_pos,align_size,callback,data,bbox,NULL);
+    if(button==NULL){
+        free(bbox);
+        return NULL;
+    }
+    return button;
+}
+
 void layout_button_clear(void *p){
     layout_button_t *l=p;
     if(l->sublayout_resizable){
@@ -2938,6 +2970,409 @@ void layout_list_mouse(void *p){
     if(inside&&l->can_be_slided){
         sdlgui_consume_wheel();
     }
+}
+
+/* ---- 虚拟列表：只生成并保存视口附近的项目 ---- */
+
+static float layout_vlist_view_extent(const layout_vlist_t *l){
+    return l->direction?l->l.width:l->l.height;
+}
+
+static float layout_vlist_content_extent(const layout_vlist_t *l){
+    return l->front_offset+l->back_offset+(float)l->count*l->item_extent;
+}
+
+static float layout_vlist_max_slide(const layout_vlist_t *l){
+    float max=layout_vlist_content_extent(l)-layout_vlist_view_extent(l);
+    return max>0.0f?max:0.0f;
+}
+
+static void layout_vlist_refresh_slidable(layout_vlist_t *l){
+    l->can_be_slided=layout_vlist_content_extent(l)>layout_vlist_view_extent(l)+0.5f;
+    float max=layout_vlist_max_slide(l);
+    if(l->slide<0.0f){
+        l->slide=0.0f;
+    }else if(l->slide>max){
+        l->slide=max;
+    }
+}
+
+/* 计算当前视口覆盖的逻辑索引范围；项目沿排列方向等长。 */
+static int layout_vlist_visible_range(const layout_vlist_t *l,size_t *first,size_t *last){
+    if(l==NULL||l->count==0||l->item_extent<=0.0f){
+        return 0;
+    }
+    float view=layout_vlist_view_extent(l);
+    if(view<=0.0f){
+        return 0;
+    }
+
+    /* base 是逻辑内容起点在视口内的坐标（可能为负）。 */
+    float base=l->slide-l->front_offset;
+    size_t first_index=0;
+    if(base>0.0f){
+        float q=base/l->item_extent;
+        if(q>=(float)l->count){
+            return 0;
+        }
+        first_index=(size_t)SDL_floorf(q);
+        if(first_index>=l->count){
+            return 0;
+        }
+    }
+
+    float end=(view+base)/l->item_extent;
+    if(end<=0.0f){
+        return 0;
+    }
+    size_t last_index=(size_t)SDL_ceilf(end);
+    if(last_index==0){
+        return 0;
+    }
+    last_index--;
+    if(last_index>=l->count){
+        last_index=l->count-1;
+    }
+    if(last_index<first_index){
+        return 0;
+    }
+
+    *first=first_index;
+    *last=last_index;
+    return 1;
+}
+
+static int layout_vlist_find_slot(const layout_vlist_t *l,size_t index,size_t *pos){
+    for(size_t i=0;i<l->generated;i++){
+        if(l->slots[i].item!=NULL&&l->slots[i].index==index){
+            if(pos!=NULL){
+                *pos=i;
+            }
+            return 1;
+        }
+    }
+    return 0;
+}
+
+static void layout_vlist_remove_slot(layout_vlist_t *l,size_t pos){
+    if(l==NULL||pos>=l->generated){
+        return;
+    }
+    layout_t *item=l->slots[pos].item;
+    l->generated--;
+    if(pos!=l->generated){
+        l->slots[pos]=l->slots[l->generated];
+    }
+    l->slots[l->generated].item=NULL;
+    l->slots[l->generated].index=0;
+    if(item!=NULL){
+        layout_delete(item);
+    }
+}
+
+/* 淘汰一个不在当前可见范围内的缓存项，优先淘汰离视口最远的。 */
+static int layout_vlist_evict(layout_vlist_t *l,int has_visible,size_t first,size_t last){
+    int found=0;
+    size_t best=0;
+    float best_dist=0.0f;
+    for(size_t i=0;i<l->generated;i++){
+        size_t index=l->slots[i].index;
+        if(has_visible&&index>=first&&index<=last){
+            continue;
+        }
+        float dist=0.0f;
+        if(has_visible){
+            dist=index<first?(float)(first-index):(float)(index-last);
+        }
+        if(!found||dist>best_dist){
+            found=1;
+            best=i;
+            best_dist=dist;
+        }
+    }
+    if(!found){
+        return 0;
+    }
+    layout_vlist_remove_slot(l,best);
+    return 1;
+}
+
+static void layout_vlist_sync(layout_vlist_t *l){
+    if(l==NULL){
+        return;
+    }
+    layout_vlist_refresh_slidable(l);
+
+    size_t first=0;
+    size_t last=0;
+    int has_visible=layout_vlist_visible_range(l,&first,&last);
+    if(!has_visible){
+        return;
+    }
+
+    for(size_t index=first;;index++){
+        size_t pos=0;
+        if(!layout_vlist_find_slot(l,index,&pos)){
+            if(l->generated>=l->max_generated&&!layout_vlist_evict(l,1,first,last)){
+                break;
+            }
+            if(l->create_item==NULL){
+                break;
+            }
+            layout_t *item=l->create_item(index,l->data);
+            if(item!=NULL){
+                layout_detach(item);
+                item->parent=(sublayout_t *)&l->l;
+                l->slots[l->generated].item=item;
+                l->slots[l->generated].index=index;
+                l->generated++;
+            }
+        }
+        if(index==last){
+            break;
+        }
+    }
+
+    for(size_t index=first;;index++){
+        size_t pos=0;
+        if(layout_vlist_find_slot(l,index,&pos)){
+            layout_t *item=l->slots[pos].item;
+            float offset=l->front_offset+(float)index*l->item_extent-l->slide;
+            item->parent=(sublayout_t *)&l->l;
+            item->align_pos=l->direction?
+                ALIGN_POS(ALIGN_START,ALIGN_START,offset,0.0f):
+                ALIGN_POS(ALIGN_START,ALIGN_START,0.0f,offset);
+            if(!item->enable){
+                layout_align((sublayout_t *)item);
+            }else{
+                layout_dispatch(item,LAYOUT_EV_UPDATE);
+            }
+            layout_update_sons((sublayout_t *)item);
+        }
+        if(index==last){
+            break;
+        }
+    }
+}
+
+void layout_vlist_update(void *p){
+    layout_vlist_t *l=p;
+    if(l==NULL){
+        return;
+    }
+    layout_update(&l->l);
+    layout_vlist_sync(l);
+}
+
+void layout_vlist_draw(void *p){
+    layout_vlist_t *l=p;
+    if(l==NULL){
+        return;
+    }
+    size_t first=0;
+    size_t last=0;
+    if(!layout_vlist_visible_range(l,&first,&last)){
+        return;
+    }
+    for(size_t index=first;;index++){
+        size_t pos=0;
+        if(layout_vlist_find_slot(l,index,&pos)){
+            layout_sublayout_draw((sublayout_t *)l->slots[pos].item);
+        }
+        if(index==last){
+            break;
+        }
+    }
+}
+
+static int layout_vlist_mouse_inside(const layout_vlist_t *l){
+    float x=sdlgui_get_mouse_x();
+    float y=sdlgui_get_mouse_y();
+    return x>=l->l.x&&x<=l->l.x+l->l.width
+        &&y>=l->l.y&&y<=l->l.y+l->l.height;
+}
+
+static void layout_vlist_handle_wheel(layout_vlist_t *l){
+    if(l==NULL||!layout_vlist_mouse_inside(l)||!l->can_be_slided){
+        return;
+    }
+    float delta;
+    if(l->direction){
+        delta=sdlgui_get_mouse_wheel_x()-sdlgui_get_mouse_wheel_y();
+    }else{
+        delta=-sdlgui_get_mouse_wheel_y();
+    }
+    if(delta==0.0f){
+        return;
+    }
+    layout_vlist_set_slide(l,l->slide+delta*LIST_WHEEL_STEP);
+    layout_vlist_sync(l);
+    sdlgui_consume_wheel();
+}
+
+void layout_vlist_mouse(void *p){
+    layout_vlist_t *l=p;
+    if(l==NULL){
+        return;
+    }
+
+    layout_update_ancestors((sublayout_t *)&l->l);
+    layout_update(&l->l);
+    layout_vlist_sync(l);
+
+    int inside=layout_vlist_mouse_inside(l);
+    if(inside){
+        layout_vlist_handle_wheel(l);
+    }
+
+    size_t first=0;
+    size_t last=0;
+    if(layout_vlist_visible_range(l,&first,&last)){
+        for(size_t index=first;;index++){
+            size_t pos=0;
+            if(layout_vlist_find_slot(l,index,&pos)){
+                layout_mouse_dispatch(l->slots[pos].item,inside);
+            }
+            if(index==last){
+                break;
+            }
+        }
+    }
+
+    if(inside&&l->can_be_slided){
+        sdlgui_consume_wheel();
+    }
+}
+
+static int layout_vlist_event(void *p,layout_event_t ev,...){
+    switch(ev){
+    case LAYOUT_EV_DRAW: layout_vlist_draw(p);return 0;
+    case LAYOUT_EV_UPDATE: layout_vlist_update(p);return 0;
+    case LAYOUT_EV_CLEAR: layout_vlist_clear(p);return 0;
+    case LAYOUT_EV_MOUSE_UPDATE: layout_vlist_mouse(p);return 0;
+    default: return LAYOUT_EVENT_UNHANDLED;
+    }
+}
+
+layout_vlist_t *layout_vlist_create(void *parent,float w,float h,align_pos_t align_pos,align_size_t align_size,
+    int direction,size_t count,layout_vlist_item_func create_item,void *data,size_t max_generated){
+    if(max_generated==0||(count>0&&create_item==NULL)){
+        return NULL;
+    }
+
+    layout_t *parent_layout=parent?parent:&root;
+    layout_vlist_t *l=layout_create(
+        sizeof(layout_vlist_t),parent_layout,w,h,layout_vlist_event,align_pos,align_size);
+    if(l==NULL){
+        return NULL;
+    }
+
+    l->direction=direction?1u:0u;
+    l->count=count;
+    l->max_generated=max_generated;
+    l->create_item=create_item;
+    l->data=data;
+    l->slots=calloc(max_generated,sizeof(*l->slots));
+    if(l->slots==NULL){
+        layout_detach(&l->l);
+        layout_delete(&l->l);
+        return NULL;
+    }
+
+    if(count>0){
+        layout_t *item=create_item(0,data);
+        if(item==NULL){
+            layout_detach(&l->l);
+            layout_delete(&l->l);
+            return NULL;
+        }
+        layout_detach(item);
+        l->item_extent=l->direction?item->width:item->height;
+        if(l->item_extent<=0.0f){
+            layout_delete(item);
+            layout_detach(&l->l);
+            layout_delete(&l->l);
+            return NULL;
+        }
+        item->parent=(sublayout_t *)&l->l;
+        l->slots[0].item=item;
+        l->slots[0].index=0;
+        l->generated=1;
+    }
+
+    layout_vlist_refresh_slidable(l);
+    return l;
+}
+
+void layout_vlist_clear(void *p){
+    layout_vlist_t *l=p;
+    if(l==NULL){
+        return;
+    }
+    for(size_t i=0;i<l->generated;i++){
+        if(l->slots[i].item!=NULL){
+            layout_delete(l->slots[i].item);
+        }
+    }
+    free(l->slots);
+    l->slots=NULL;
+    l->generated=0;
+    l->slide=0.0f;
+    l->can_be_slided=0;
+}
+
+void layout_vlist_slide(layout_vlist_t *l,float off){
+    if(l==NULL||!l->can_be_slided||off==0.0f){
+        return;
+    }
+    layout_vlist_set_slide(l,l->slide+off);
+}
+
+float layout_vlist_get_slide(const layout_vlist_t *l){
+    if(l==NULL||!l->can_be_slided){
+        return 0.0f;
+    }
+    return l->slide;
+}
+
+float layout_vlist_get_content_height(const layout_vlist_t *l){
+    return l!=NULL?layout_vlist_content_extent(l):0.0f;
+}
+
+void layout_vlist_set_slide(layout_vlist_t *l,float offset){
+    if(l==NULL||!l->can_be_slided){
+        return;
+    }
+    float max=layout_vlist_max_slide(l);
+    if(offset<0.0f){
+        offset=0.0f;
+    }else if(offset>max){
+        offset=max;
+    }
+    l->slide=offset;
+}
+
+size_t layout_vlist_get_generated(const layout_vlist_t *l){
+    return l!=NULL?l->generated:0;
+}
+
+void layout_vlist_set_max_generated(layout_vlist_t *l,size_t max_generated){
+    if(l==NULL||max_generated==0||max_generated==l->max_generated){
+        return;
+    }
+    while(l->generated>max_generated){
+        layout_vlist_remove_slot(l,l->generated-1);
+    }
+    void *slots=realloc(l->slots,max_generated*sizeof(*l->slots));
+    if(slots==NULL){
+        return;
+    }
+    l->slots=slots;
+    if(max_generated>l->max_generated){
+        memset(&l->slots[l->max_generated],0,
+            (max_generated-l->max_generated)*sizeof(*l->slots));
+    }
+    l->max_generated=max_generated;
 }
 
 /* ---- tab layout：整页内容可上下滚动 ---- */

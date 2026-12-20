@@ -27,45 +27,48 @@ int main(void){
     CHECK(theme_get_color("color.0")==0xC0C0C0FF);
     CHECK(theme_get_color("progress.fill")==0x000080FF);
     CHECK(theme_get_size("button.rrect")==0.0f);
+    CHECK(theme_get_text_size(TEXT_TITLE)==18.0f);
+    CHECK(theme_get_text_size(TEXT_SUBTITLE)==14.0f);
+    CHECK(theme_get_text_size(TEXT_CONTEXT)==13.0f);
+    CHECK(theme_get_text_size(TEXT_DESCRIPTION)==11.0f);
+    CHECK(strcmp(theme_get_font(TEXT_DESCRIPTION),"sans-serif")==0);
 
-    const char *old="version='0.0.2'\nname='old'\n[button]\nrrect=3\n"
-        "[slider]\nwidth=11\n[progress]\nanimation_time=0\n[slices]\nold='test-slice.toml'\n";
     const char *palette="color=[0x111111FF,0x222222FF,0x333333FF,0x444444FF]\n"
         "text=[0x000000FF]\n[button]\nnormal=0\n";
+
+    /* 0.0.4 不再接受旧版主题配置。 */
+    const char *old="version='0.0.2'\nname='old'\n[button]\nrrect=3\n"
+        "[slider]\nwidth=11\n[progress]\nanimation_time=0\n[slices]\nold='test-slice.toml'\n";
     CHECK(load_theme(old,palette));
-    CHECK(theme_select_slice("old"));
-    CHECK(theme_get_color("button.normal")==0);
-    CHECK(theme_get_color("progress.track")==0x111111FF);
-    CHECK(theme_get_color("checkbox.check")==0x222222FF);
-    CHECK(theme_get_color("progress.fill")==0x333333FF);
-    CHECK(theme_get_color("divider")==0x444444FF);
-    CHECK(theme_get_size("progress.height")==11.0f);
-    CHECK(theme_get_size("progress.rrect")==3.0f);
-    CHECK(theme_get_size("checkbox.size")==16.0f);
-    CHECK(theme_get_time("progress.animation_time")==0);
+    CHECK(!theme_select_slice("old"));
+    CHECK(theme_get_color("color.0")==0xC0C0C0FF);
+    CHECK(load_theme("version='0.0.3'\nname='old'\n[slices]\nold='test-slice.toml'\n",palette));
+    CHECK(!theme_select_slice("old"));
+    CHECK(theme_get_color("color.0")==0xC0C0C0FF);
 
-    CHECK(load_theme(old,"color=[0x123456FF]\ntext=[0]\n"));
-    CHECK(theme_get_color("slider.normal")==0x123456FF);
-    /* 失败的配置不能替换正在使用的主题。 */
-    CHECK(load_theme(old,"text=[0]\n"));
-    CHECK(load_theme(old,"color=[]\ntext=[0]\n"));
-    CHECK(load_theme(old,"color=['bad']\ntext=[0]\n"));
-    CHECK(load_theme(old,"color=[1]\ntext=[0]\n[progress]\nfill='bad'\n"));
-    CHECK(theme_get_color("color.0")==0x123456FF);
+    /* text_size 必须是非空数组，且每项在合法范围内。 */
+    CHECK(load_theme("version='0.0.4'\nname='bad'\ntext_size=[]\n[slices]\nbad='test-slice.toml'\n",palette));
+    CHECK(load_theme("version='0.0.4'\nname='bad'\ntext_size=[18,14,13,0]\n[slices]\nbad='test-slice.toml'\n",palette));
 
-    /* 即便切片符合现有格式，也必须拒绝已移除的版本。 */
-    CHECK(load_theme("version='0.0.1'\nname='removed'\n[slices]\nother='test-slice.toml'\n",palette));
-    CHECK(theme_select_slice("old")&&theme_get_color("color.0")==0x123456FF);
-
-    CHECK(load_theme("version='0.0.3'\nname='current'\n[button]\nheight=26\n[slider]\nwidth=11\n"
+    CHECK(load_theme("version='0.0.4'\nname='current'\ntext_size=[18,14,13,10]\n"
+        "[button]\nheight=26\n[slider]\nwidth=11\n"
         "[slices]\ncurrent='test-slice.toml'\n",palette));
     CHECK(theme_select_slice("current"));
     CHECK(theme_get_color("color.2")==0x333333FF);
     CHECK(theme_get_color("progress.fill")==0);
     CHECK(theme_get_size("progress.height")==0.0f);
     CHECK(theme_get_size("button.height")==26.0f);
+    CHECK(theme_get_text_size(TEXT_DESCRIPTION)==10.0f);
+
+    /* 失败的配置不能替换正在使用的主题。 */
+    CHECK(load_theme("version='0.0.4'\nname='bad'\n[slices]\nbad='test-slice.toml'\n","color=[]\ntext=[0]\n"));
+    CHECK(!theme_select_slice("bad"));
+    CHECK(theme_get_color("color.0")==0x111111FF);
+    CHECK(load_theme("version='0.0.4'\nname='bad'\n[slices]\nbad='test-slice.toml'\n",
+        "color=['bad']\ntext=[0]\n"));
+    CHECK(theme_get_color("color.0")==0x111111FF);
     CHECK(load_theme("version='9.9.9'\nname='unknown'\n[slices]\nother='test-slice.toml'\n",palette));
-    CHECK(theme_select_slice("current"));
+    CHECK(theme_select_slice("current")&&theme_get_color("color.0")==0x111111FF);
     theme_quit();
     return 0;
 }

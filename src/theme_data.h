@@ -46,9 +46,9 @@ typedef struct {
 
 extern const char *const theme_versions[];
 extern const char theme_builtin_slice_name[];
-extern const unsigned builtin_text_colors[3];
-extern const unsigned builtin_text_size[3];
-extern const char *const builtin_font_names[3];
+extern const unsigned builtin_text_colors[4];
+extern const unsigned builtin_text_size[4];
+extern const char *const builtin_font_names[4];
 extern const theme_color_rule_t theme_color_rules[];
 extern const theme_number_rule_t theme_number_rules[];
 

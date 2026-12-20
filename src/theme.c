@@ -711,7 +711,8 @@ unsigned theme_get_text_color(theme_text_t index){
     if(theme_read_array_color(slice,"text",(size_t)index,&color)){
         return color;
     }
-    return builtin_text_colors[theme_index((size_t)index,3)];
+    return builtin_text_colors[theme_index((size_t)index,
+        sizeof(builtin_text_colors)/sizeof(builtin_text_colors[0]))];
 }
 
 static const theme_number_rule_t *theme_number_rule(const char *key){

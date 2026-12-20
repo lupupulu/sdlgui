@@ -36,7 +36,8 @@ typedef struct SDL_Texture SDL_Texture;
 typedef enum {
     TEXT_TITLE=0,
     TEXT_SUBTITLE,
-    TEXT_CONTEXT
+    TEXT_CONTEXT,
+    TEXT_DESCRIPTION
 }theme_text_t;
 
 /* 生命周期函数，供 sdlgui_init() / sdlgui_quit() 调用。

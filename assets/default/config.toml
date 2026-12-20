@@ -1,12 +1,12 @@
 # SDLGUI 主题配置。各配色切片共享这里的字体、尺寸、动画和图标。
-version = "0.0.3"
+version = "0.0.4"
 name = "default"
 description = "Breeze-inspired light and dark theme."
 # 启动时系统配色未知或没有对应切片，就使用此切片。
 default = "light"
-# 按标题、副标题、正文排列；缺少的级别沿用最后一项。字号单位为 pt。
-fonts = ["sans-serif", "sans-serif", "sans-serif"]
-text_size = [18, 14, 13]
+# 按标题、副标题、正文、描述排列；缺少的级别沿用最后一项。字号单位为 pt。
+fonts = ["sans-serif", "sans-serif", "sans-serif", "sans-serif"]
+text_size = [18, 14, 13, 11]
 # 行高和控件尺寸单位为 px。图标路径相对于本文件，默认为 icon。
 item_height = 40.0
 # icon_path = "icon"

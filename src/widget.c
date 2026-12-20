@@ -2420,6 +2420,8 @@ void widget_slider_mouse(void *p){
 
 #define WIDGET_ITEM_SIDE_MARGIN 12.0f
 #define WIDGET_ITEM_CONTROL_GAP 12.0f
+#define WIDGET_ITEM_TEXT_GAP 2.0f
+#define WIDGET_ITEM_ARROW_SIZE 16.0f
 
 static float widget_item_theme_height(void){
     float height=theme_get_size("item_height");
@@ -2437,26 +2439,198 @@ static float widget_item_parent_width(void *parent){
     return p!=NULL?p->width:0.0f;
 }
 
+typedef struct {
+    layout_t l;
+    draft_texture_t *texture;
+}widget_item_icon_t;
+
+static int widget_item_icon_event(void *p,layout_event_t ev,...){
+    widget_item_icon_t *icon=p;
+    switch(ev){
+    case LAYOUT_EV_DRAW:
+        if(icon!=NULL&&icon->texture!=NULL){
+            icon->texture->x=icon->l.x;
+            icon->texture->y=icon->l.y;
+            draft_draw_texture(icon->texture);
+        }
+        return 0;
+    case LAYOUT_EV_UPDATE:
+        if(icon!=NULL){
+            layout_update(&icon->l);
+            if(icon->texture!=NULL){
+                icon->texture->x=icon->l.x;
+                icon->texture->y=icon->l.y;
+            }
+        }
+        return 0;
+    case LAYOUT_EV_CLEAR:
+        if(icon!=NULL&&icon->texture!=NULL){
+            draft_texture_clear(icon->texture);
+            free(icon->texture);
+            icon->texture=NULL;
+        }
+        return 0;
+    default: return LAYOUT_EVENT_UNHANDLED;
+    }
+}
+
+static layout_t *widget_item_icon_create(void *parent,const char *name,float size){
+    widget_item_icon_t *icon=layout_create(
+        sizeof(*icon),parent,size,size,widget_item_icon_event,
+        ALIGN_POS_FREE,ALIGN_SIZE_FIXED);
+    if(icon==NULL){
+        return NULL;
+    }
+    SDL_Texture *texture=theme_obtain_icon(name,size);
+    if(texture==NULL){
+        layout_delete(&icon->l);
+        return NULL;
+    }
+    icon->texture=draft_create_texture(ALIGN_POS_FREE,ALIGN_SIZE_FIXED,texture,size,size);
+    if(icon->texture==NULL){
+        layout_delete(&icon->l);
+        return NULL;
+    }
+    return &icon->l;
+}
+
 static float widget_item_text_limit(widget_item_t *item){
     if(item==NULL){
         return 1.0f;
     }
 
-    float control_width=0.0f;
-    if(item->widget!=NULL){
-        layout_t *control=item->widget;
-        layout_update(control);
-        control_width=control->width;
+    float width=item->l.width-WIDGET_ITEM_SIDE_MARGIN*2.0f;
+    if(item->widget!=NULL&&item->widget_width>0.0f){
+        width-=WIDGET_ITEM_CONTROL_GAP+item->widget_width;
+    }
+    return width>1.0f?width:1.0f;
+}
+
+static void widget_item_clear_text_draft(widget_item_t *item){
+    if(item->text_draft!=NULL){
+        draft_texture_clear(item->text_draft);
+        free(item->text_draft);
+        item->text_draft=NULL;
+    }
+    item->text_limit=0.0f;
+}
+
+static int widget_item_rebuild_text(widget_item_t *item){
+    if(item==NULL){
+        return 0;
+    }
+    if(item->text==NULL||item->text[0]=='\0'){
+        widget_item_clear_text_draft(item);
+        return 1;
     }
 
-    float width=item->l.width-WIDGET_ITEM_SIDE_MARGIN*2.0f-WIDGET_ITEM_CONTROL_GAP-control_width;
-    return width>1.0f?width:1.0f;
+    TTF_Font *font=theme_obtain_font(theme_get_font(TEXT_CONTEXT),theme_get_text_size(TEXT_CONTEXT));
+    if(font==NULL){
+        return 0;
+    }
+
+    float limit=widget_item_text_limit(item);
+    draft_texture_t *draft=draft_create_icon_with_text(
+        ALIGN_POS_FREE,ALIGN_SIZE_FIXED,
+        font,
+        item->text,
+        limit,
+        0.0f,
+        theme_get_text_color(TEXT_CONTEXT)
+    );
+    if(draft==NULL){
+        return 0;
+    }
+
+    draft->parent=(sublayout_t *)&item->l;
+    draft->align_pos=ALIGN_POS_FREE;
+    draft->align_size=ALIGN_SIZE_FIXED;
+    widget_item_clear_text_draft(item);
+    item->text_draft=draft;
+    item->text_limit=limit;
+    return 1;
+}
+
+static void widget_item_clear_description(widget_item_t *item){
+    if(item==NULL||item->description_label==NULL){
+        return;
+    }
+    layout_detach(&item->description_label->l);
+    layout_delete(&item->description_label->l);
+    item->description_label=NULL;
+}
+
+static void widget_item_tab_button_callback(int status,void *data);
+
+static int widget_item_rebuild_description(widget_item_t *item){
+    widget_item_clear_description(item);
+    if(item==NULL||item->description==NULL||item->description[0]=='\0'){
+        return 1;
+    }
+
+    TTF_Font *font=theme_obtain_font(
+        theme_get_font(TEXT_DESCRIPTION),theme_get_text_size(TEXT_DESCRIPTION));
+    if(font==NULL){
+        return 0;
+    }
+    float scale=sdlgui_get_scale();
+    if(scale<=0.0f){
+        scale=1.0f;
+    }
+    int line_height_px=TTF_GetFontHeight(font);
+    float line_height=line_height_px>0?(float)line_height_px/scale:1.0f;
+
+    layout_label_t *label=layout_label_create(
+        (layout_t *)item,
+        widget_item_text_limit(item),
+        line_height,
+        ALIGN_POS_FREE,ALIGN_SIZE_FIXED,
+        ALIGN_POS_LEFT,
+        font,
+        item->description,
+        theme_get_text_color(TEXT_DESCRIPTION)
+    );
+    if(label==NULL){
+        return 0;
+    }
+    label->fade_end=1;
+    item->description_label=label;
+    return 1;
+}
+
+static int widget_item_set_content(widget_item_t *item,const char *text,const char *description){
+    if(item==NULL){
+        return 0;
+    }
+    char *text_copy=NULL;
+    if(text!=NULL&&text[0]!='\0'){
+        text_copy=SDL_strdup(text);
+        if(text_copy==NULL){
+            return 0;
+        }
+    }
+    char *description_copy=NULL;
+    if(description!=NULL&&description[0]!='\0'){
+        description_copy=SDL_strdup(description);
+        if(description_copy==NULL){
+            free(text_copy);
+            return 0;
+        }
+    }
+    free(item->text);
+    free(item->description);
+    item->text=text_copy;
+    item->description=description_copy;
+    if(!widget_item_rebuild_text(item)||!widget_item_rebuild_description(item)){
+        return 0;
+    }
+    return 1;
 }
 
 static void widget_item_draw(void *p){
     widget_item_t *item=p;
-    if(item!=NULL&&item->text!=NULL){
-        draft_draw_texture(item->text);
+    if(item!=NULL&&item->text_draft!=NULL){
+        draft_draw_texture(item->text_draft);
     }
 }
 
@@ -2467,17 +2641,52 @@ static void widget_item_update(void *p){
     }
 
     layout_update(&item->l);
+    if(item->widget!=NULL){
+        layout_t *control=item->widget;
+        layout_update(control);
+        item->widget_width=control->width;
+        item->widget_height=control->height;
+    }else{
+        item->widget_width=0.0f;
+        item->widget_height=0.0f;
+    }
 
     if(item->text!=NULL){
-        item->text->x=item->l.x+WIDGET_ITEM_SIDE_MARGIN;
-        item->text->y=item->l.y+(item->l.height-item->text->height)/2.0f;
+        float limit=widget_item_text_limit(item);
+        if(SDL_fabsf(limit-item->text_limit)>0.5f){
+            widget_item_rebuild_text(item);
+        }
+    }
+
+    float limit=widget_item_text_limit(item);
+    if(item->description_label!=NULL){
+        item->description_label->l.width=limit;
+    }
+
+    float main_h=item->text_draft!=NULL?item->text_draft->height:0.0f;
+    float desc_h=item->description_label!=NULL?item->description_label->l.height:0.0f;
+    float gap=(main_h>0.0f&&desc_h>0.0f)?WIDGET_ITEM_TEXT_GAP:0.0f;
+    float total=main_h+gap+desc_h;
+    float top=item->l.y+(item->l.height-total)/2.0f;
+    if(top<item->l.y){
+        top=item->l.y;
+    }
+
+    if(item->text_draft!=NULL){
+        item->text_draft->x=item->l.x+WIDGET_ITEM_SIDE_MARGIN;
+        item->text_draft->y=top;
+    }
+
+    if(item->description_label!=NULL){
+        layout_t *label=&item->description_label->l;
+        label->x=item->l.x+WIDGET_ITEM_SIDE_MARGIN;
+        label->y=top+main_h+gap;
     }
 
     if(item->widget!=NULL){
         layout_t *control=item->widget;
-        layout_update(control);
-        control->x=item->l.x+item->l.width-WIDGET_ITEM_SIDE_MARGIN-control->width;
-        control->y=item->l.y+(item->l.height-control->height)/2.0f;
+        control->x=item->l.x+item->l.width-WIDGET_ITEM_SIDE_MARGIN-item->widget_width;
+        control->y=item->l.y+(item->l.height-item->widget_height)/2.0f;
     }
 }
 
@@ -2487,12 +2696,14 @@ static void widget_item_clear(void *p){
         return;
     }
 
-    if(item->text!=NULL){
-        draft_texture_clear(item->text);
-        free(item->text);
-        item->text=NULL;
-    }
+    widget_item_clear_text_draft(item);
+    free(item->text);
+    item->text=NULL;
+    free(item->description);
+    item->description=NULL;
+    item->description_label=NULL;
     item->widget=NULL;
+    item->button=NULL;
 }
 
 static int widget_item_event(void *p,layout_event_t ev,...){
@@ -2504,22 +2715,21 @@ static int widget_item_event(void *p,layout_event_t ev,...){
     }
 }
 
-widget_item_t *widget_item_create_raw(void *parent,align_pos_t align_pos,align_size_t align_size,float w,float h,
-    draft_texture_t *text,int type,void *widget){
+widget_item_t *widget_item_create_raw(void *parent,float h,
+    const char *text,const char *description,int type,void *widget){
     if(h<=0.0f){
         h=widget_item_theme_height();
     }
-    if(w<0.0f){
-        w=0.0f;
-    }
+    float width=widget_item_parent_width(parent);
 
     widget_item_t *item=layout_create(
         sizeof(*item),
         parent,
-        w,
+        width,
         h,
         widget_item_event,
-        align_pos,align_size
+        ALIGN_POS(ALIGN_START,ALIGN_START,0,0),
+        ALIGN_SIZE_FILL_WIDTH
     );
     if(item==NULL){
         return NULL;
@@ -2527,7 +2737,7 @@ widget_item_t *widget_item_create_raw(void *parent,align_pos_t align_pos,align_s
 
     item->type=type;
     item->text=NULL;
-    item->widget=NULL;
+    item->description=NULL;
 
     if(widget!=NULL){
         if(!layout_attach((layout_t *)widget,(layout_t *)item)){
@@ -2537,68 +2747,48 @@ widget_item_t *widget_item_create_raw(void *parent,align_pos_t align_pos,align_s
         ((layout_t *)widget)->align_pos=ALIGN_POS_FREE;
         ((layout_t *)widget)->align_size=ALIGN_SIZE_FIXED;
         item->widget=widget;
+        item->widget_width=((layout_t *)widget)->width;
+        item->widget_height=((layout_t *)widget)->height;
     }
 
-    if(text!=NULL){
-        text->parent=(sublayout_t *)&item->l;
-        text->align_pos=ALIGN_POS_FREE;
-        text->align_size=ALIGN_SIZE_FIXED;
-        item->text=text;
+    if(type==WIDGET_ITEM_TAB){
+        if(item->widget==NULL){
+            item->widget=widget_item_icon_create(
+                (layout_t *)item,"arrow",WIDGET_ITEM_ARROW_SIZE);
+            if(item->widget==NULL){
+                layout_delete((layout_t *)item);
+                return NULL;
+            }
+            item->widget_width=((layout_t *)item->widget)->width;
+            item->widget_height=((layout_t *)item->widget)->height;
+        }
+        item->button=layout_button_create_rect(
+            (layout_t *)item,item->l.width,item->l.height,
+            ALIGN_POS_CENTER,ALIGN_SIZE_FILL,
+            widget_item_tab_button_callback,item);
+        if(item->button==NULL){
+            layout_delete((layout_t *)item);
+            return NULL;
+        }
+    }
+
+    if(!widget_item_set_content(item,text,description)){
+        layout_delete((layout_t *)item);
+        return NULL;
     }
 
     widget_item_update(item);
     return item;
 }
 
-static int widget_item_set_text(widget_item_t *item,const char *text){
-    if(item==NULL){
-        return 0;
-    }
-    if(text==NULL||text[0]=='\0'){
-        return 1;
-    }
-
-    TTF_Font *font=theme_obtain_font(theme_get_font(TEXT_CONTEXT),theme_get_text_size(TEXT_CONTEXT));
-    if(font==NULL){
-        return 0;
-    }
-
-    draft_texture_t *draft=draft_create_icon_with_text(
-        ALIGN_POS_FREE,ALIGN_SIZE_FIXED,
-        font,
-        (char *)text,
-        widget_item_text_limit(item),
-        0.0f,
-        theme_get_text_color(TEXT_CONTEXT)
-    );
-    if(draft==NULL){
-        return 0;
-    }
-
-    draft->parent=(sublayout_t *)&item->l;
-    draft->align_pos=ALIGN_POS_FREE;
-    draft->align_size=ALIGN_SIZE_FIXED;
-    item->text=draft;
-    return 1;
+static widget_item_t *widget_item_base(void *parent,const char *text,const char *description,int type){
+    return widget_item_create_raw(
+        parent,widget_item_theme_height(),text,description,type,NULL);
 }
 
-static widget_item_t *widget_item_base(void *parent,align_pos_t align_pos,align_size_t align_size,int type){
-    widget_item_t *item=widget_item_create_raw(
-        parent,align_pos,align_size,0.0f,widget_item_theme_height(),NULL,type,NULL);
-    if(item==NULL){
-        return NULL;
-    }
-
-    layout_update(&item->l);
-    if(item->l.width<=0.0f){
-        item->l.width=widget_item_parent_width(parent);
-    }
-    return item;
-}
-
-widget_item_t *widget_item_switch_create(void *parent,align_pos_t align_pos,align_size_t align_size,const char *text,
+widget_item_t *widget_item_switch_create(void *parent,const char *text,const char *description,
     widget_switch_callback_func callback,void *data){
-    widget_item_t *item=widget_item_base(parent,align_pos,align_size,WIDGET_ITEM_SWITCH);
+    widget_item_t *item=widget_item_base(parent,text,description,WIDGET_ITEM_SWITCH);
     if(item==NULL){
         return NULL;
     }
@@ -2613,23 +2803,18 @@ widget_item_t *widget_item_switch_create(void *parent,align_pos_t align_pos,alig
     sw->l.align_size=ALIGN_SIZE_FIXED;
     item->widget=sw;
 
-    if(!widget_item_set_text(item,text)){
-        layout_delete((layout_t *)item);
-        return NULL;
-    }
-
     widget_item_update(item);
     return item;
 }
 
-widget_item_t *widget_item_with_button_create(void *parent,align_pos_t align_pos,align_size_t align_size,const char *text,
+widget_item_t *widget_item_with_button_create(void *parent,const char *text,const char *description,
     const char *button,button_callback_func callback,void *data){
     float width=theme_get_size("switch.width");
     if(width<=0.0f){
         return NULL;
     }
 
-    widget_item_t *item=widget_item_base(parent,align_pos,align_size,WIDGET_ITEM_WITH_BUTTON);
+    widget_item_t *item=widget_item_base(parent,text,description,WIDGET_ITEM_WITH_BUTTON);
     if(item==NULL){
         return NULL;
     }
@@ -2644,16 +2829,11 @@ widget_item_t *widget_item_with_button_create(void *parent,align_pos_t align_pos
     btn->l.align_size=ALIGN_SIZE_FIXED;
     item->widget=btn;
 
-    if(!widget_item_set_text(item,text)){
-        layout_delete((layout_t *)item);
-        return NULL;
-    }
-
     widget_item_update(item);
     return item;
 }
 
-widget_item_t *widget_item_selector_create(void *parent,align_pos_t align_pos,align_size_t align_size,const char *text,
+widget_item_t *widget_item_selector_create(void *parent,const char *text,const char *description,
     widget_selector_callback_func callback,void *data,...){
     float item_width=theme_get_size("selector.item_width");
     if(item_width<=0.0f){
@@ -2680,7 +2860,7 @@ widget_item_t *widget_item_selector_create(void *parent,align_pos_t align_pos,al
         return NULL;
     }
 
-    widget_item_t *item=widget_item_base(parent,align_pos,align_size,WIDGET_ITEM_SELECTOR);
+    widget_item_t *item=widget_item_base(parent,text,description,WIDGET_ITEM_SELECTOR);
     if(item==NULL){
         da_clear(&items);
         return NULL;
@@ -2725,13 +2905,111 @@ widget_item_t *widget_item_selector_create(void *parent,align_pos_t align_pos,al
     selector->l.l.align_size=ALIGN_SIZE_FIXED;
     item->widget=selector;
 
-    if(!widget_item_set_text(item,text)){
-        layout_delete((layout_t *)item);
+    widget_item_update(item);
+    return item;
+}
+
+static void widget_item_tab_button_callback(int status,void *data){
+    widget_item_t *item=data;
+    if(item==NULL||status!=BUTTON_STATUS_TRIGGER){
+        return;
+    }
+    if(item->callback!=NULL){
+        item->callback(status,item->data);
+    }
+}
+
+widget_item_t *widget_item_tab_create(void *parent,const char *text,const char *description,
+    button_callback_func callback,void *data){
+    widget_item_t *item=widget_item_base(parent,text,description,WIDGET_ITEM_TAB);
+    if(item==NULL){
         return NULL;
     }
+    item->callback=callback;
+    item->data=data;
 
     widget_item_update(item);
     return item;
+}
+
+static float widget_item_list_item_height(void){
+    return widget_item_theme_height();
+}
+
+static size_t widget_item_list_max_generated(float height){
+    float item_height=widget_item_list_item_height();
+    if(item_height<=0.0f){
+        item_height=1.0f;
+    }
+    float visible=height/item_height;
+    size_t count=(size_t)SDL_ceilf(visible);
+    if(count==0){
+        count=1;
+    }
+    return count*2;
+}
+
+static layout_t *widget_item_list_vlist_create_item(size_t index,void *data){
+    widget_item_list_t *list=data;
+    if(list==NULL||list->create_item==NULL){
+        return NULL;
+    }
+    widget_item_t *item=list->create_item(index,list->data);
+    return item!=NULL?&item->l:NULL;
+}
+
+static int widget_item_list_event(void *p,layout_event_t ev,...){
+    widget_item_list_t *list=p;
+    switch(ev){
+    case LAYOUT_EV_UPDATE:
+        layout_update(&list->l);
+        if(list->list!=NULL){
+            layout_vlist_set_max_generated(list->list,
+                widget_item_list_max_generated(list->l.height));
+        }
+        return 0;
+    case LAYOUT_EV_CLEAR:
+        if(list!=NULL){
+            list->list=NULL;
+            list->create_item=NULL;
+            list->data=NULL;
+        }
+        return 0;
+    default: return LAYOUT_EVENT_UNHANDLED;
+    }
+}
+
+widget_item_list_t *widget_item_list_create(void *parent,float width,float height,
+    align_pos_t align_pos,align_size_t align_size,
+    size_t count,widget_item_list_item_func create_item,void *data){
+    if(width<=0.0f||height<=0.0f||create_item==NULL){
+        return NULL;
+    }
+
+    widget_item_list_t *list=layout_create(
+        sizeof(*list),parent,width,height,widget_item_list_event,align_pos,align_size);
+    if(list==NULL){
+        return NULL;
+    }
+    list->count=count;
+    list->create_item=create_item;
+    list->data=data;
+
+    list->list=layout_vlist_create(
+        (layout_t *)list,width,height,
+        ALIGN_POS(ALIGN_START,ALIGN_START,0.0f,0.0f),ALIGN_SIZE_FILL,
+        0,count,widget_item_list_vlist_create_item,list,
+        widget_item_list_max_generated(height));
+    if(list->list==NULL){
+        layout_detach(&list->l);
+        layout_delete(&list->l);
+        return NULL;
+    }
+    return list;
+}
+
+layout_vlist_t *widget_item_list_get_list(widget_item_list_t *list){
+    return list!=NULL?list->list:NULL;
 }
 
 /* ---- 临时消息 ---- */

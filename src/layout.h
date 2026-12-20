@@ -371,6 +371,9 @@ typedef struct {
 
 /* 可变参数是若干 bbox 指针，以 NULL 结尾；所有权交给按钮，layout_button_clear() 会释放。 */
 layout_button_t *layout_button_create(void *parent,float w,float h,align_pos_t align_pos,align_size_t align_size,button_callback_func callback,void *data,...);
+/* 创建判定框覆盖整个按钮区域的矩形按钮，无需调用方管理 bbox。 */
+layout_button_t *layout_button_create_rect(void *parent,float w,float h,align_pos_t align_pos,align_size_t align_size,
+    button_callback_func callback,void *data);
 
 void layout_button_clear(void *l);
 void layout_button_mouse(void *l);
@@ -422,6 +425,61 @@ float layout_list_get_slide(const layout_list_t *l);
 /* 内容在滚动方向上的总长度；没有子布局时返回 0。 */
 float layout_list_get_content_height(const layout_list_t *l);
 void layout_list_set_slide(layout_list_t *l,float offset);
+
+
+/* 虚拟列表项生成函数：index 是逻辑索引，data 是创建时传入的用户数据。
+ * 返回的布局所有权交给虚拟列表；返回 NULL 表示该项生成失败。 */
+typedef layout_t *(*layout_vlist_item_func)(size_t index,void *data);
+
+/* list 的虚拟化变体：逻辑上有 count 项，但只按需调用 create_item()
+ * 生成可见项，并最多保存 max_generated 个已生成项目。滚动离开视口的
+ * 项目会保留在缓存中，超过上限时淘汰最远的缓存项。
+ * 所有项目沿排列方向的长度必须与第一项一致（生成时读取第一项尺寸），
+ * 第一项需带有非零的排列方向尺寸。 */
+typedef struct {
+    layout_t l;
+
+    unsigned direction:1;       // 延伸方向 0:竖向 1:横向
+    unsigned can_be_slided:1;   // 内容超出视口时可滚动
+
+    size_t count;               // 逻辑项目总数
+    size_t max_generated;       // 最多同时保存的生成项目数
+    size_t generated;           // 当前保存的生成项目数
+    float item_extent;          // 每项在排列方向上的长度
+    float slide;                // 当前绝对滚动偏移
+    float front_offset;
+    float back_offset;
+
+    layout_vlist_item_func create_item;
+    void *data;
+
+    /* 已生成项目缓存，slots[0..generated-1] 有效。 */
+    struct {
+        layout_t *item;
+        size_t index;
+    } *slots;
+}layout_vlist_t;
+
+/* count 为逻辑项目总数，max_generated 为最多保存的生成项目数。
+ * count>0 时会在构造时调用一次 create_item(0,data) 以确定项目长度。
+ * direction=0 竖向排列，非 0 横向排列。 */
+layout_vlist_t *layout_vlist_create(void *parent,float w,float h,align_pos_t align_pos,align_size_t align_size,
+    int direction,size_t count,layout_vlist_item_func create_item,void *data,size_t max_generated);
+
+void layout_vlist_draw(void *l);
+void layout_vlist_update(void *l);
+void layout_vlist_clear(void *l);
+void layout_vlist_mouse(void *l);
+
+/* 与 layout_list_* 相同的滚动接口。 */
+void layout_vlist_slide(layout_vlist_t *l,float off);
+float layout_vlist_get_slide(const layout_vlist_t *l);
+float layout_vlist_get_content_height(const layout_vlist_t *l);
+void layout_vlist_set_slide(layout_vlist_t *l,float offset);
+/* 当前保存的生成项目数，始终不超过 max_generated。 */
+size_t layout_vlist_get_generated(const layout_vlist_t *l);
+/* 调整最多保存的生成项目数；缩小时会立即淘汰超出上限的缓存项。 */
+void layout_vlist_set_max_generated(layout_vlist_t *l,size_t max_generated);
 
 
 
