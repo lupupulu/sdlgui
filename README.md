@@ -38,10 +38,10 @@ cd sdlgui
 同时拉取构建依赖 CDS（可选，首次 `make` 会自动完成）：
 
 ```sh
-git clone --branch v0.5.0 https://github.com/lupupulu/CDS.git ../CDS
+git clone --branch v0.5.1 https://github.com/lupupulu/CDS.git ../CDS
 ```
 
-首次构建会优先从同级的 `../CDS` 克隆 v0.5.0 到本仓库的 `src/CDS`，也可用 `make CDS_REPO=/path/to/CDS` 指定来源。没有同级仓库时从上游克隆。
+首次构建会优先从同级的 `../CDS` 克隆 v0.5.1 到本仓库的 `src/CDS`，也可用 `make CDS_REPO=/path/to/CDS` 指定来源。没有同级仓库时从上游克隆。
 
 ### 编译
 

@@ -31,7 +31,7 @@
 #include "theme.h"
 #include "CDS/darray.h"
 #ifdef _WIN32
-/* CDS v0.4.1 的 cds.c 在 Windows 下跳过了行编辑实现。 */
+/* CDS v0.5.1 的 cds.c 在 Windows 下跳过了行编辑实现。 */
 #define INPUT_IMPLEMENTATION
 #endif
 #include "CDS/input.h"

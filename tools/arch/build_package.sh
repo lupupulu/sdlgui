@@ -14,7 +14,7 @@ work="$root/build/archlinux"
 rm -rf "$work"
 mkdir -p "$work"
 
-cds_tag=${1:-v0.4.1}
+cds_tag=${1:-v0.5.1}
 cds_repo="$root/src/CDS"
 if [ ! -d "$cds_repo/.git" ]; then
     echo "package: 缺少 src/CDS，请先执行 make prepare-cds" >&2

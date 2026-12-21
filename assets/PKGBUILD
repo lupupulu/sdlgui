@@ -9,7 +9,7 @@ license=('LGPL-3.0-or-later')
 depends=('sdl3' 'sdl3_ttf' 'sdl3_image' 'fontconfig')
 makedepends=('git' 'python')
 source=("sdlgui::git+https://github.com/lupupulu/sdlgui.git#tag=v0.0.3"
-        "cds::git+https://github.com/lupupulu/CDS.git#tag=v0.4.1")
+        "cds::git+https://github.com/lupupulu/CDS.git#tag=v0.5.1")
 sha256sums=('SKIP' 'SKIP')
 
 pkgver() {
@@ -25,15 +25,15 @@ pkgver() {
 build() {
     cd "$srcdir/sdlgui"
     # 复用随源码拉取的 CDS，避免构建时联网克隆。
-    make CDS_REPO="$srcdir/cds" shared
+    make CDS_TAG=v0.5.1 CDS_REPO="$srcdir/cds" shared
 }
 
 check() {
     cd "$srcdir/sdlgui"
-    make CDS_REPO="$srcdir/cds" check
+    make CDS_TAG=v0.5.1 CDS_REPO="$srcdir/cds" check
 }
 
 package() {
     cd "$srcdir/sdlgui"
-    make CDS_REPO="$srcdir/cds" PREFIX=/usr DESTDIR="$pkgdir" install
+    make CDS_TAG=v0.5.1 CDS_REPO="$srcdir/cds" PREFIX=/usr DESTDIR="$pkgdir" install
 }

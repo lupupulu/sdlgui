@@ -8,7 +8,7 @@ LIBDIR ?= $(PREFIX)/lib
 INCLUDEDIR ?= $(PREFIX)/include
 THEMEDIR ?= /etc/sdlgui
 DESTDIR ?=
-CDS_TAG := v0.5.0
+CDS_TAG := v0.5.1
 CDS_REPO ?= $(if $(wildcard ../CDS/.git),$(abspath ../CDS),https://github.com/lupupulu/CDS.git)
 UNAME_S := $(shell uname -s)
 
