@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: LGPL-3.0-or-later */
+#include <stdint.h>
 #include <SDL3/SDL.h>
 #include <stdio.h>
 #include <string.h>
@@ -53,13 +54,14 @@ int main(void){
     CHECK(load_theme("version='0.0.4'\nname='bad'\ntext_size=[18,14,13,0]\n[slices]\nbad='test-slice.toml'\n",palette));
 
     CHECK(load_theme("version='0.0.4'\nname='current'\ntext_size=[18,14,13,10]\n"
-        "[button]\nheight=26\n[slider]\nwidth=11\n"
+        "[button]\nheight=26\nanimation_time=4294967297\n[slider]\nwidth=11\n"
         "[slices]\ncurrent='test-slice.toml'\n",palette));
     CHECK(theme_select_slice("current"));
     CHECK(theme_get_color("color.2")==0x333333FF);
     CHECK(theme_get_color("progress.fill")==0);
     CHECK(theme_get_size("progress.height")==0.0f);
     CHECK(theme_get_size("button.height")==26.0f);
+    CHECK(theme_get_time("button.animation_time")==UINT64_C(4294967297));
     CHECK(theme_get_text_size(TEXT_DESCRIPTION)==10.0f);
     CHECK(theme_get_color_at("item.background",0,0)==0x123456FF);
     CHECK(theme_get_color_at("item.background",1,0)==0x654321FF);

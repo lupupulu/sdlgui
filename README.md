@@ -59,7 +59,7 @@ make package     # 用当前源码树制作 Arch Linux 包到 build/archlinux/
 ```
 
 `make install` 安装动态库（`libsdlgui.so`/`.dylib`/`.dll`）、公开头文件
-（`sdlgui.h`、`sdlgui_i18n.h`、`theme.h`、`layout.h`、`widget.h`、`input.h`、`selection.h`）和默认主题
+（`sdlgui.h`、`sdlgui_fwd.h`、`sdlgui_i18n.h`、`theme.h`、`layout.h`、`widget.h`、`input.h`、`selection.h`）和默认主题
 （`theme.toml`、`default/` 配置及图标），不安装静态库和内部头文件。
 头文件安装到 `$(INCLUDEDIR)/sdlgui`，默认主题安装到 `$(THEMEDIR)`（默认 `/etc/sdlgui`）。
 可用 `PREFIX=/usr`、`LIBDIR=...`、`INCLUDEDIR=...`、`THEMEDIR=...` 覆盖默认位置，
@@ -83,6 +83,8 @@ Linux/macOS 下 CDS 以隐藏可见性编译进动态库，不会把 `confc_*`�
 
 窗口最小尺寸可用 `sdlgui_set_min_window_size(width,height)` 设置；Android 上窗口由系统全屏管理，
 该调用不生效。
+
+使用 SDL 或 SDL_ttf 函数时，请在对应源文件中显式包含 `<SDL3/SDL.h>` 或 `<SDL3_ttf/SDL_ttf.h>`。
 
 ## 接入已有 SDL3 游戏或应用
 
@@ -133,6 +135,45 @@ int run_ui(SDL_Window *window,SDL_Renderer *renderer){
 主题参数为 `NULL` 时加载默认主题，空字符串只使用内置主题，也可以传入外部主题名。`sdlgui_init_theme()` 初始化内置资源并按需加载外部配置，已有的 `sdlgui_theme_init()` 仅负责加载外部配置。
 
 请在销毁宿主窗口和渲染器之前调用 `sdlgui_quit()`。SDLGUI 会释放布局、字体、纹理及自身获取的子系统引用。宿主可继续使用原窗口和渲染器。独立应用可使用 `sdlgui_init()` 一次完成初始化。
+
+## 多窗口与布局类型
+
+独立应用完成初始化后，可以在主线程创建附加窗口。每个窗口有自己的根布局、渲染器、输入状态和图标缓存。主题配置由所有窗口共享。嵌入模式仍由宿主管理单个窗口。
+
+```c
+layout_window_t *previous=sdlgui_window_current();
+layout_window_t *settings=sdlgui_window_create(
+    "Settings",480,320,SDL_WINDOW_RESIZABLE|SDL_WINDOW_HIGH_PIXEL_DENSITY
+);
+if(settings&&sdlgui_window_set_current(settings)){
+    layout_t *root=layout_root_get_layout();
+    root->name="settings";
+    layout_rect_t *panel=layout_rect_create(
+        root,240,120,ALIGN_POS_CENTER,ALIGN_SIZE_FIXED,0x406080FF
+    );
+    if(panel){
+        panel->l.name="preview";
+    }
+    sdlgui_window_set_current(previous);
+}
+```
+
+每个事件只需传给 `sdlgui_handle_event()` 一次，每帧调用一次 `sdlgui_render_frame()` 即可更新并呈现所有独立窗口。事件和绘制回调使用所属窗口的上下文。手工构造 SDL 事件时要初始化相应的联合体成员和窗口 ID。关闭主窗口时事件处理返回 0，应用退出循环后调用 `sdlgui_quit()`。
+
+附加窗口可在回调内调用 `sdlgui_window_close(settings)` 请求关闭。帧末会释放窗口及其布局，之后不能再使用对应指针。需要长期引用时可保存 `SDL_WindowID`，使用 `sdlgui_window_find()` 查找。操作布局、构造纹理前先选中对应窗口。跨窗口复用界面时应在目标窗口重新构造布局和纹理。
+
+控件共享从具体类型到基础布局的只读 ID 数组，以 `TYPE_END`（0）结束。例如选择器的类型链为 `{WIDGET_SELECTOR,LAYOUT_LIST,LAYOUT_DEFAULT,TYPE_END}`。用 `panel->l.type[0]` 读取具体类型，用 `layout_is(panel,LAYOUT_RECT)` 判断是否兼容指定类型，用 `layout_type_name()` 查询内置类型名。
+
+自定义类型从 `TYPE_USER` 开始分配唯一 ID。将静态数组传给 `layout_create_typed()`，基类必须与实际结构体前缀兼容。
+
+```c
+enum { PACKAGE_CARD=TYPE_USER };
+static const layout_type_t package_card_type[]={PACKAGE_CARD,LAYOUT_DEFAULT,TYPE_END};
+```
+
+实例名是借用字符串，可省略，也可以在不同窗口重复。使用 `layout_find(root,"preview")` 查找首个匹配项，`layout_dump(root)` 输出布局树。两者都只遍历已创建的虚拟列表项。
+
+公共布局结构已扩展，升级时需要重新编译依赖 sdlgui 的程序和自定义控件。
 
 ## 展示页启动参数
 

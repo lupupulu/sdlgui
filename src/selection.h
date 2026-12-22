@@ -22,11 +22,14 @@
 #ifndef SDLGUI_SELECTION_H
 #define SDLGUI_SELECTION_H
 
-#include <SDL3/SDL.h>
+#include <stdint.h>
+#include <stddef.h>
+
+struct SDL_FRect;
 
 /* 只保存手势状态。字节位置由输入框或排版后的文本提供。 */
 typedef struct {
-    Uint64 click_time;
+    uint64_t click_time;
     float x,y;
     unsigned last_left:1;
     unsigned tracking:1;
@@ -40,6 +43,6 @@ typedef enum {
 selection_action_t selection_mouse(selection_t *state,int inside);
 void selection_word(const char *text,size_t pos,size_t *start,size_t *end);
 int selection_copy(const char *text,size_t start,size_t end);
-void selection_draw(const SDL_FRect *rect,unsigned color);
+void selection_draw(const struct SDL_FRect *rect,uint32_t color);
 
 #endif

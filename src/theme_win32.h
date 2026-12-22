@@ -1,5 +1,6 @@
 /* Windows 10 不支持 DWM 自定义标题色。保留系统的窗口样式、拖动和
  * 缩放行为，标题栏按钮的绘制和命中测试共用同一套窗口坐标。 */
+#include <stdint.h>
 #include <commctrl.h>
 
 static COLORREF frame_background;
@@ -135,7 +136,7 @@ static LRESULT CALLBACK theme_frame_proc(HWND hwnd,UINT msg,WPARAM wp,LPARAM lp,
         return DefSubclassProc(hwnd,msg,wp,lp);
     }
     if(msg==WM_NCHITTEST){
-        POINT point={(short)LOWORD(lp),(short)HIWORD(lp)};
+        POINT point={(int16_t)LOWORD(lp),(int16_t)HIWORD(lp)};
         int hit=theme_frame_hit(hwnd,point);
         if(hit!=0){
             return hit;
@@ -215,7 +216,7 @@ static void theme_update_frame(void){
     if(hwnd==NULL){
         return;
     }
-    unsigned color=theme_get_color("color.0");
+    uint32_t color=theme_get_color("color.0");
     frame_background=RGB(color>>24,color>>16,color>>8);
     int brightness=299*GetRValue(frame_background)+587*GetGValue(frame_background)+114*GetBValue(frame_background);
     frame_foreground=brightness<140000?RGB(255,255,255):RGB(0,0,0);

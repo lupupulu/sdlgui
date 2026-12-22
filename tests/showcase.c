@@ -37,7 +37,7 @@ typedef struct {
     layout_label_t *subtitle;
 
     layout_label_t *button_section;
-    widget_button_t *normal_button;
+    widget_button_t *window_button;
     widget_button_t *subtitle_button;
 
     layout_label_t *checkbox_section;
@@ -113,6 +113,46 @@ static void on_button(int status,void *data){
     if(showcase_messages){
         sdlgui_message((const char *)data);
     }
+}
+
+static void on_close_window(int status,void *data){
+    (void)status;
+    (void)data;
+    sdlgui_window_close(sdlgui_window_current());
+}
+
+static void on_open_window(int status,void *data){
+    (void)status;
+    (void)data;
+    layout_window_t *previous=sdlgui_window_current();
+    layout_window_t *window=sdlgui_window_create(
+        "SDLGUI 子窗口",420,240,SDL_WINDOW_RESIZABLE|SDL_WINDOW_HIGH_PIXEL_DENSITY
+    );
+    if(!window||!sdlgui_window_set_current(window)){
+        sdlgui_window_close(window);
+        sdlgui_message_fmt("无法打开新窗口：%s",SDL_GetError());
+        return;
+    }
+
+    sdlgui_set_min_window_size(280,160);
+    layout_t *root=layout_root_get_layout();
+    root->name="showcase-window";
+    TTF_Font *font=theme_obtain_font(theme_get_font(TEXT_TITLE),theme_get_text_size(TEXT_TITLE));
+    layout_label_t *title=layout_label_create(
+        root,260,36,ALIGN_POS(ALIGN_CENTER,ALIGN_CENTER,0,-30),ALIGN_SIZE_FIXED,
+        ALIGN_POS_CENTER,font,"这是一个独立窗口",theme_get_text_color(TEXT_TITLE)
+    );
+    widget_button_t *close=widget_button_create(
+        root,150,ALIGN_POS(ALIGN_CENTER,ALIGN_CENTER,0,30),ALIGN_SIZE_FIXED,
+        "关闭窗口",on_close_window,NULL
+    );
+    sdlgui_window_set_current(previous);
+    if(!title||!close){
+        sdlgui_window_close(window);
+        sdlgui_message("无法创建子窗口控件");
+        return;
+    }
+    close->l.name="close";
 }
 
 static void on_checkbox(int on,void *data){
@@ -332,7 +372,7 @@ static void showcase_layout(void *p){
     y+=24.0f;
     float normal_w=wide?150.0f:SDL_min(150.0f,(left_w-gap)*0.45f);
     float subtitle_w=wide?190.0f:SDL_min(190.0f,left_w-gap-normal_w);
-    set_box(&view->normal_button->l,x,y,normal_w,32.0f);
+    set_box(&view->window_button->l,x,y,normal_w,32.0f);
     set_box(&view->subtitle_button->l,x+normal_w+gap,y,subtitle_w,32.0f);
     y+=32.0f+14.0f;
 
@@ -545,8 +585,8 @@ static int build_page(void){
 
     view->button_section=layout_label_create(parent,100.0f,22.0f,ALIGN_POS_FREE,ALIGN_SIZE_FIXED,
         ALIGN_POS_LEFT,subtitle_font,"按钮",theme_get_text_color(TEXT_TITLE));
-    view->normal_button=widget_button_create(parent,150.0f,ALIGN_POS_FREE,ALIGN_SIZE_FIXED,
-        "普通按钮",on_button,"按钮被点击");
+    view->window_button=widget_button_create(parent,150.0f,ALIGN_POS_FREE,ALIGN_SIZE_FIXED,
+        "打开新窗口",on_open_window,NULL);
     view->subtitle_button=widget_button_create_subtitle(parent,190.0f,ALIGN_POS_FREE,ALIGN_SIZE_FIXED,
         "副标题按钮",on_button,"副标题按钮被点击");
 
@@ -716,7 +756,7 @@ static int build_page(void){
     SHOWCASE_FAILED(view->title);
     SHOWCASE_FAILED(view->subtitle);
     SHOWCASE_FAILED(view->button_section);
-    SHOWCASE_FAILED(view->normal_button);
+    SHOWCASE_FAILED(view->window_button);
     SHOWCASE_FAILED(view->subtitle_button);
     SHOWCASE_FAILED(view->checkbox_section);
     SHOWCASE_FAILED(view->checkbox);
@@ -888,7 +928,7 @@ static int check_selection(void){
     int selected=draft_text_selection_range(link,NULL,NULL);
     sdlgui_set_mouse_button(0,0,0,0,0);
     sdlgui_render_frame();
-    SDL_Event select_all={.type=SDL_EVENT_KEY_DOWN};
+    SDL_Event select_all={.key={.type=SDL_EVENT_KEY_DOWN,.windowID=SDL_GetWindowID(sdlgui_get_window())}};
     select_all.key.key=SDLK_A;
     select_all.key.mod=SDL_KMOD_CTRL;
     sdlgui_handle_event(&select_all);
@@ -908,7 +948,7 @@ static int check_selection(void){
     if(!draft_text_selection_range(text,&start,&end)||start!=0||end<3||end%3!=0){
         return 0;
     }
-    SDL_Event key={.type=SDL_EVENT_KEY_DOWN};
+    SDL_Event key={.key={.type=SDL_EVENT_KEY_DOWN,.windowID=SDL_GetWindowID(sdlgui_get_window())}};
     key.key.key=SDLK_A;
     key.key.mod=SDL_KMOD_GUI;
     sdlgui_handle_event(&key);
@@ -951,6 +991,46 @@ static int check_progress(void){
     }
     widget_progress_set_busy(progress,0);
     return !progress->l.animating&&widget_progress_get_value(progress)==1.0f;
+}
+
+static void check_click(layout_t *button){
+    sdlgui_set_mouse_pos(button->x+button->width/2,button->y+button->height/2);
+    sdlgui_render_frame();
+    sdlgui_set_mouse_button(1,0,0,0,0);
+    sdlgui_render_frame();
+    sdlgui_set_mouse_button(0,0,0,0,0);
+    sdlgui_render_frame();
+}
+
+static int check_open_window(void){
+    const layout_t *selector=&showcase->selector->l.l;
+    if(selector->type[0]!=WIDGET_SELECTOR||!layout_is(selector,LAYOUT_LIST)||
+        !layout_is(selector,LAYOUT_DEFAULT)||layout_is(selector,LAYOUT_BUTTON)){
+        return 0;
+    }
+    sdlgui_render_frame();
+    check_click(&showcase->window_button->l);
+    int count=0;
+    SDL_Window **windows=SDL_GetWindows(&count);
+    layout_window_t *child=NULL;
+    if(windows&&count==2){
+        for(int i=0;i<count;i++){
+            if(windows[i]!=sdlgui_get_window()){
+                child=sdlgui_window_find(SDL_GetWindowID(windows[i]));
+            }
+        }
+    }
+    SDL_free(windows);
+    if(sdlgui_window_current()!=sdlgui_window_main()||!child||!sdlgui_window_set_current(child)){
+        return 0;
+    }
+    SDL_WindowID id=SDL_GetWindowID(sdlgui_get_window());
+    layout_t *button=layout_find(layout_root_get_layout(),"close");
+    if(!layout_is(button,WIDGET_BUTTON)){
+        return 0;
+    }
+    check_click(button);
+    return !sdlgui_window_find(id)&&sdlgui_window_current()==sdlgui_window_main();
 }
 
 static int check_switch(int on){
@@ -1136,7 +1216,7 @@ int main(int argc,char *argv[]){
     layout_root_update();
 
     if(check){
-        int ok=check_window_mode()&&check_input_selection()&&check_selection()&&check_progress()&&
+        int ok=check_open_window()&&check_window_mode()&&check_input_selection()&&check_selection()&&check_progress()&&
             check_switch(0)&&check_item_tab()&&check_menu();
         if(theme!=NULL&&theme[0]=='\0'){
             ok=ok&&theme_select_slice("light")&&!theme_select_slice("dark");
@@ -1149,7 +1229,7 @@ int main(int argc,char *argv[]){
         ok=ok&&rebuild_page_ui()&&showcase->switch_widget->on&&
             !showcase->switch_widget->l.animating;
         if(!ok){
-            SDL_LogError(SDL_LOG_CATEGORY_APPLICATION,"showcase: window mode, selection, progress or switch check failed");
+            SDL_LogError(SDL_LOG_CATEGORY_APPLICATION,"showcase: new window, window mode, selection, progress or switch check failed");
         }
         sdlgui_quit();
         return ok?0:1;

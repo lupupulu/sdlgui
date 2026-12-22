@@ -19,6 +19,7 @@
  * SPDX-License-Identifier: LGPL-3.0-or-later
  */
 
+#include <stdint.h>
 #include <SDL3/SDL.h>
 #include <SDL3_ttf/SDL_ttf.h>
 #include <stdio.h>
@@ -36,10 +37,6 @@
 #endif
 #include "CDS/input.h"
 
-static layout_input_t *focused_input=NULL;
-static layout_input_t *input_hover=NULL;
-static SDL_Cursor *input_text_cursor=NULL;
-static int input_last_left=0;
 
 static int input_contains_mouse(const layout_t *l){
     if(l==NULL){
@@ -50,7 +47,7 @@ static int input_contains_mouse(const layout_t *l){
     return x>=l->x&&x<=l->x+l->width&&y>=l->y&&y<=l->y+l->height;
 }
 
-static unsigned input_color_gradient(unsigned target,unsigned origin,Uint64 timer,Uint64 whole){
+static uint32_t input_color_gradient(uint32_t target,uint32_t origin,uint64_t timer,uint64_t whole){
     if(whole==0||timer>=whole){
         return target;
     }
@@ -59,13 +56,13 @@ static unsigned input_color_gradient(unsigned target,unsigned origin,Uint64 time
     }
 
     float t=(float)timer/(float)whole;
-    unsigned tr=(target>>24)&0xFF, tg=(target>>16)&0xFF, tb=(target>>8)&0xFF, ta=target&0xFF;
-    unsigned or=(origin>>24)&0xFF, og=(origin>>16)&0xFF, ob=(origin>>8)&0xFF, oa=origin&0xFF;
+    uint32_t tr=(target>>24)&0xFF, tg=(target>>16)&0xFF, tb=(target>>8)&0xFF, ta=target&0xFF;
+    uint32_t or=(origin>>24)&0xFF, og=(origin>>16)&0xFF, ob=(origin>>8)&0xFF, oa=origin&0xFF;
 
-    unsigned r=(unsigned)((float)or+((float)tr-(float)or)*t+0.5f);
-    unsigned g=(unsigned)((float)og+((float)tg-(float)og)*t+0.5f);
-    unsigned b=(unsigned)((float)ob+((float)tb-(float)ob)*t+0.5f);
-    unsigned a=(unsigned)((float)oa+((float)ta-(float)oa)*t+0.5f);
+    uint32_t r=(uint32_t)((float)or+((float)tr-(float)or)*t+0.5f);
+    uint32_t g=(uint32_t)((float)og+((float)tg-(float)og)*t+0.5f);
+    uint32_t b=(uint32_t)((float)ob+((float)tb-(float)ob)*t+0.5f);
+    uint32_t a=(uint32_t)((float)oa+((float)ta-(float)oa)*t+0.5f);
     return (r<<24)|(g<<16)|(b<<8)|a;
 }
 
@@ -112,7 +109,7 @@ static size_t input_limit_prefix(const char *text,size_t length,size_t max_bytes
         return length;
     }
     size_t limit=max_bytes;
-    while(limit>0&&((unsigned char)text[limit]&0xC0)==0x80){
+    while(limit>0&&((uint8_t)text[limit]&0xC0)==0x80){
         limit--;
     }
     return limit;
@@ -225,7 +222,7 @@ static size_t input_utf8_next(const char *text,size_t length,size_t at){
         return length;
     }
     at++;
-    while(at<length&&((unsigned char)text[at]&0xC0)==0x80){
+    while(at<length&&((uint8_t)text[at]&0xC0)==0x80){
         at++;
     }
     return at;
@@ -372,10 +369,10 @@ void layout_input_set_selection(layout_input_t *input,size_t anchor,size_t curso
     if(cursor>size){
         cursor=size;
     }
-    while(anchor>0&&((unsigned char)input_text(input)[anchor]&0xC0)==0x80){
+    while(anchor>0&&((uint8_t)input_text(input)[anchor]&0xC0)==0x80){
         anchor--;
     }
-    while(cursor>0&&((unsigned char)input_text(input)[cursor]&0xC0)==0x80){
+    while(cursor>0&&((uint8_t)input_text(input)[cursor]&0xC0)==0x80){
         cursor--;
     }
 
@@ -572,14 +569,14 @@ static void input_sync_ime_area(layout_input_t *input){
 }
 
 void layout_input_focus(layout_input_t *input){
-    if(input==NULL||focused_input==input){
+    if(input==NULL||sdlgui_current->focused_input==input){
         return;
     }
 
-    if(focused_input!=NULL){
-        focused_input->focused=0;
+    if(sdlgui_current->focused_input!=NULL){
+        sdlgui_current->focused_input->focused=0;
     }
-    focused_input=input;
+    sdlgui_current->focused_input=input;
     input->focused=1;
 
     if(sdlgui_get_window()!=NULL){
@@ -589,12 +586,12 @@ void layout_input_focus(layout_input_t *input){
 }
 
 void layout_input_blur(void){
-    if(focused_input==NULL){
+    if(sdlgui_current->focused_input==NULL){
         return;
     }
 
-    focused_input->focused=0;
-    focused_input=NULL;
+    sdlgui_current->focused_input->focused=0;
+    sdlgui_current->focused_input=NULL;
 
     if(sdlgui_get_window()!=NULL){
         SDL_SetTextInputArea(sdlgui_get_window(),NULL,0);
@@ -671,7 +668,7 @@ void layout_input_set_cursor(layout_input_t *input,size_t cursor){
     if(cursor>size){
         cursor=size;
     }
-    while(cursor>0&&((unsigned char)input_text(input)[cursor]&0xC0)==0x80){
+    while(cursor>0&&((uint8_t)input_text(input)[cursor]&0xC0)==0x80){
         cursor--;
     }
 
@@ -717,15 +714,15 @@ static void input_extend_from_key(layout_input_t *input,int shift){
 }
 
 void input_cursor_suppress(void){
-    input_hover=NULL;
+    sdlgui_current->input_hover=NULL;
 }
 
 int layout_input_event(const SDL_Event *event){
-    if(event==NULL||focused_input==NULL){
+    if(event==NULL||sdlgui_current->focused_input==NULL){
         return 0;
     }
 
-    layout_input_t *input=focused_input;
+    layout_input_t *input=sdlgui_current->focused_input;
 
     /* 组合控件可以先拦截 Up/Down/Tab/Esc 等按键 */
     if(input->key_filter!=NULL&&input->key_filter(input,event,input->key_filter_data)){
@@ -856,12 +853,12 @@ static void input_layout_clear(void *p){
     }
 
     selection_context_target_removed(input);
-    if(focused_input==input){
+    if(sdlgui_current->focused_input==input){
         layout_input_blur();
     }
-    if(input_hover==input){
-        SDL_SetCursor(SDL_GetDefaultCursor());
-        input_hover=NULL;
+    if(sdlgui_current->input_hover==input){
+        sdlgui_window_cursor(SDL_GetDefaultCursor());
+        sdlgui_current->input_hover=NULL;
     }
 
     if(input->text_draft!=NULL){
@@ -911,15 +908,15 @@ static void input_mouse(void *p){
                 }
             }
         }
-        if(input_hover!=input||(input_text_cursor!=NULL&&
-            SDL_GetCursor()!=input_text_cursor)){
-            if(input_text_cursor==NULL){
-                input_text_cursor=SDL_CreateSystemCursor(SDL_SYSTEM_CURSOR_TEXT);
+        if(sdlgui_current->input_hover!=input||(sdlgui_current->input_text_cursor!=NULL&&
+            SDL_GetCursor()!=sdlgui_current->input_text_cursor)){
+            if(sdlgui_current->input_text_cursor==NULL){
+                sdlgui_current->input_text_cursor=SDL_CreateSystemCursor(SDL_SYSTEM_CURSOR_TEXT);
             }
-            if(input_text_cursor!=NULL){
-                SDL_SetCursor(input_text_cursor);
+            if(sdlgui_current->input_text_cursor!=NULL){
+                sdlgui_window_cursor(sdlgui_current->input_text_cursor);
             }
-            input_hover=input;
+            sdlgui_current->input_hover=input;
         }
         if(left&&!input->last_left){
             layout_input_focus(input);
@@ -935,9 +932,9 @@ static void input_mouse(void *p){
                 input_sync_ime_area(input);
             }
         }
-    }else if(input_hover==input){
-        SDL_SetCursor(SDL_GetDefaultCursor());
-        input_hover=NULL;
+    }else if(sdlgui_current->input_hover==input){
+        sdlgui_window_cursor(SDL_GetDefaultCursor());
+        sdlgui_current->input_hover=NULL;
     }
 
     input->last_left=left?1:0;
@@ -961,7 +958,7 @@ static void input_update(void *p){
 
 static void input_draw(void *p){
     layout_input_t *input=p;
-    if(input==NULL||input->text_draft==NULL||renderer==NULL){
+    if(input==NULL||input->text_draft==NULL||sdlgui_current->renderer==NULL){
         return;
     }
 
@@ -979,13 +976,13 @@ static int input_layout_event(void *p,layout_event_t ev,...){
 }
 
 layout_input_t *layout_input_create(void *parent,float w,float h,align_pos_t align_pos,align_size_t align_size,
-    const char *text,TTF_Font *font,unsigned color,size_t max_bytes,
+    const char *text,TTF_Font *font,uint32_t color,size_t max_bytes,
     input_callback_func callback,void *data){
     if(w<=0.0f||h<=0.0f||font==NULL){
         return NULL;
     }
 
-    layout_input_t *input=(layout_input_t *)layout_create(
+    layout_input_t *input=(layout_input_t *)layout_create_typed(layout_input_type,
         sizeof(*input),
         parent,
         w,
@@ -1073,16 +1070,16 @@ static char *input_widget_strdup(const char *text){
     return copy;
 }
 
-static void input_widget_draw_color(unsigned color){
+static void input_widget_draw_color(uint32_t color){
     SDL_Renderer *r=sdlgui_get_renderer();
     if(r==NULL){
         return;
     }
     SDL_SetRenderDrawColor(r,
-        (Uint8)((color>>24)&0xFF),
-        (Uint8)((color>>16)&0xFF),
-        (Uint8)((color>>8)&0xFF),
-        (Uint8)(color&0xFF));
+        (uint8_t)((color>>24)&0xFF),
+        (uint8_t)((color>>16)&0xFF),
+        (uint8_t)((color>>8)&0xFF),
+        (uint8_t)(color&0xFF));
     SDL_SetRenderDrawBlendMode(r,SDL_BLENDMODE_BLEND);
 }
 
@@ -1140,7 +1137,7 @@ static void input_icon_paint(SDL_Surface *surface,int size,
                 coverage=1.0f;
             }
             SDL_WriteSurfacePixel(surface,x,y,255,255,255,
-                (Uint8)SDL_roundf(coverage*255.0f));
+                (uint8_t)SDL_roundf(coverage*255.0f));
         }
     }
 }
@@ -1259,12 +1256,12 @@ static void input_widget_draw(void *p){
     icon->x=widget->l.x+widget->padding;
     icon->y=widget->l.y+(widget->l.height-icon->height)/2.0f;
     if(widget->icon_owned){
-        unsigned color=widget->icon_color;
+        uint32_t color=widget->icon_color;
         SDL_SetTextureColorMod(icon->tex,
-            (Uint8)((color>>24)&0xFF),
-            (Uint8)((color>>16)&0xFF),
-            (Uint8)((color>>8)&0xFF));
-        SDL_SetTextureAlphaMod(icon->tex,(Uint8)(color&0xFF));
+            (uint8_t)((color>>24)&0xFF),
+            (uint8_t)((color>>16)&0xFF),
+            (uint8_t)((color>>8)&0xFF));
+        SDL_SetTextureAlphaMod(icon->tex,(uint8_t)(color&0xFF));
     }
     draft_draw_texture(icon);
 }
@@ -1313,15 +1310,15 @@ static void input_overlay_draw(void *p){
         }
 
         SDL_Texture *texture=widget->clear_icon->tex;
-        unsigned color=widget->clear_color;
-        Uint8 alpha=(Uint8)(color&0xFF);
+        uint32_t color=widget->clear_color;
+        uint8_t alpha=(uint8_t)(color&0xFF);
         if(!widget->clear_hover){
-            alpha=(Uint8)((unsigned)alpha*3u/5u);
+            alpha=(uint8_t)((uint32_t)alpha*3u/5u);
         }
         SDL_SetTextureColorMod(texture,
-            (Uint8)((color>>24)&0xFF),
-            (Uint8)((color>>16)&0xFF),
-            (Uint8)((color>>8)&0xFF));
+            (uint8_t)((color>>24)&0xFF),
+            (uint8_t)((color>>16)&0xFF),
+            (uint8_t)((color>>8)&0xFF));
         SDL_SetTextureAlphaMod(texture,alpha);
         widget->clear_icon->x=center_x-widget->clear_icon->width/2.0f;
         widget->clear_icon->y=center_y-widget->clear_icon->height/2.0f;
@@ -1360,10 +1357,10 @@ static void input_overlay_draw(void *p){
 }
 
 /* 光标与背景分别计时，输入时只重置光标的亮灭周期。 */
-static void input_caret_animation(void *p,Uint64 elapsed){
+static void input_caret_animation(void *p,uint64_t elapsed){
     layout_t *overlay=p;
     widget_input_t *widget=(widget_input_t *)overlay->parent;
-    Uint64 half=widget->caret_blink_time/2;
+    uint64_t half=widget->caret_blink_time/2;
     widget->caret_visible=half==0||elapsed<widget->caret_blink_time||(elapsed/half)%2==0;
 }
 
@@ -1372,7 +1369,7 @@ static void input_restart_caret(widget_input_t *widget){
     layout_set_animation(widget->overlay,widget->caret_visible&&widget->caret_blink_time>=2);
 }
 
-static void input_color_animation(void *p,Uint64 elapsed){
+static void input_color_animation(void *p,uint64_t elapsed){
     widget_input_t *widget=p;
     widget->shown_color=input_color_gradient(widget->anim_to_color,widget->anim_from_color,
         elapsed,widget->animation_time);
@@ -1478,8 +1475,8 @@ static void input_widget_update(void *p){
     }
 
     /* 背景/边框朝目标色渐变，避免聚焦时颜色突跳 */
-    unsigned back_color=focused?widget->focus_color:(hover?widget->hover_color:widget->color);
-    unsigned border_color=focused?widget->focus_border_color:widget->border_color;
+    uint32_t back_color=focused?widget->focus_color:(hover?widget->hover_color:widget->color);
+    uint32_t border_color=focused?widget->focus_border_color:widget->border_color;
     if(back_color!=widget->anim_to_color||border_color!=widget->anim_to_border){
         widget->anim_from_color=widget->shown_color;
         widget->anim_from_border=widget->shown_border;
@@ -1759,13 +1756,13 @@ void widget_input_set_key_filter(widget_input_t *widget,input_key_filter_func fi
     widget->input->key_filter_data=data;
 }
 
-void widget_input_set_selection_color(widget_input_t *widget,unsigned color){
+void widget_input_set_selection_color(widget_input_t *widget,uint32_t color){
     if(widget!=NULL){
         widget->selection_color=color;
     }
 }
 
-void widget_input_set_caret_blink(widget_input_t *widget,unsigned long blink_time){
+void widget_input_set_caret_blink(widget_input_t *widget,uint64_t blink_time){
     if(widget==NULL){
         return;
     }
@@ -1844,17 +1841,17 @@ static int input_widget_event(void *p,layout_event_t ev,...){
 
 widget_input_t *widget_input_create_raw(void *parent,float w,float h,float r,align_pos_t align_pos,align_size_t align_size,
     TTF_Font *font,const char *text,
-    unsigned color,unsigned hover_color,unsigned focus_color,
-    unsigned border_color,unsigned focus_border_color,
-    unsigned text_color,unsigned placeholder_color,unsigned caret_color,unsigned clear_color,
-    unsigned long animation_time,unsigned long caret_blink_time,
+    uint32_t color,uint32_t hover_color,uint32_t focus_color,
+    uint32_t border_color,uint32_t focus_border_color,
+    uint32_t text_color,uint32_t placeholder_color,uint32_t caret_color,uint32_t clear_color,
+    uint64_t animation_time,uint64_t caret_blink_time,
     input_change_func change_callback,void *change_data,
     input_callback_func submit_callback,void *submit_data){
     if(w<=0.0f||h<=0.0f||font==NULL){
         return NULL;
     }
 
-    widget_input_t *widget=(widget_input_t *)layout_create(
+    widget_input_t *widget=(widget_input_t *)layout_create_typed(widget_input_type,
         sizeof(*widget),
         parent,
         w,
@@ -1921,11 +1918,11 @@ widget_input_t *widget_input_create_raw(void *parent,float w,float h,float r,ali
 
     widget->box=draft_create_rrect(ALIGN_POS_FREE,ALIGN_SIZE_FIXED,w,h,widget->corner_radius,color,border_color);
     widget->clear_bg=draft_create_rrect(ALIGN_POS_FREE,ALIGN_SIZE_FIXED,1.0f,1.0f,1.0f,0,0);
-    widget->placeholder_box=layout_create(sizeof(layout_t),(layout_t *)widget,
+    widget->placeholder_box=layout_create_typed(input_placeholder_type,sizeof(layout_t),(layout_t *)widget,
         1.0f,1.0f,input_placeholder_event,ALIGN_POS_FREE,ALIGN_SIZE_FIXED);
     widget->input=layout_input_create(widget,1.0f,1.0f,ALIGN_POS_FREE,ALIGN_SIZE_FIXED,text,font,text_color,0,
         input_widget_submit,widget);
-    widget->overlay=layout_create(sizeof(layout_t),(layout_t *)widget,
+    widget->overlay=layout_create_typed(input_overlay_type,sizeof(layout_t),(layout_t *)widget,
         1.0f,1.0f,input_overlay_event,ALIGN_POS_FREE,ALIGN_SIZE_FIXED);
     if(widget->box==NULL||widget->clear_bg==NULL||
        widget->placeholder_box==NULL||widget->input==NULL||widget->overlay==NULL){
@@ -1956,10 +1953,10 @@ widget_input_t *widget_input_create(void *parent,float width,align_pos_t align_p
     }
 
     /* 搜索框比工具栏底色更深一点，悬停稍亮，聚焦只换强调色边框。 */
-    unsigned text_color=theme_get_text_color(TEXT_CONTEXT);
-    unsigned placeholder_color=(text_color&0xFFFFFF00u)|0xAAu;
-    unsigned field_color=theme_get_color("color.1");
-    unsigned hover_color=input_color_gradient(theme_get_color("button.normal"),
+    uint32_t text_color=theme_get_text_color(TEXT_CONTEXT);
+    uint32_t placeholder_color=(text_color&0xFFFFFF00u)|0xAAu;
+    uint32_t field_color=theme_get_color("color.1");
+    uint32_t hover_color=input_color_gradient(theme_get_color("button.normal"),
         field_color,1,4);
 
     widget_input_t *widget=widget_input_create_raw(
@@ -2018,20 +2015,20 @@ widget_input_t *widget_search_input_create(void *parent,float width,align_pos_t 
 
 void layout_input_root_mouse(void){
     int left=sdlgui_get_mouse_left();
-    if(left&&!input_last_left&&focused_input!=NULL&&
-       !input_contains_mouse(&focused_input->l)){
+    if(left&&!sdlgui_current->input_last_left&&sdlgui_current->focused_input!=NULL&&
+       !input_contains_mouse(&sdlgui_current->focused_input->l)){
         layout_input_blur();
     }
-    input_last_left=left;
+    sdlgui_current->input_last_left=left;
 }
 
 void input_quit(void){
-    if(input_text_cursor!=NULL){
-        SDL_SetCursor(SDL_GetDefaultCursor());
-        SDL_DestroyCursor(input_text_cursor);
-        input_text_cursor=NULL;
+    if(sdlgui_current->input_text_cursor!=NULL){
+        sdlgui_window_cursor(SDL_GetDefaultCursor());
+        SDL_DestroyCursor(sdlgui_current->input_text_cursor);
+        sdlgui_current->input_text_cursor=NULL;
     }
-    focused_input=NULL;
-    input_hover=NULL;
-    input_last_left=0;
+    sdlgui_current->focused_input=NULL;
+    sdlgui_current->input_hover=NULL;
+    sdlgui_current->input_last_left=0;
 }

@@ -19,6 +19,7 @@
  * SPDX-License-Identifier: LGPL-3.0-or-later
  */
 
+#include <stdint.h>
 #include <SDL3/SDL.h>
 #include <SDL3_ttf/SDL_ttf.h>
 #include <SDL3_image/SDL_image.h>
@@ -48,7 +49,7 @@ static int layout_mouse_traversable(const layout_t *l){
 }
 
 static void draft_text_init(draft_text_t *d,align_pos_t align_pos,align_size_t align_size,
-    TTF_Font *font,char *context,float wl,float hl,unsigned color);
+    TTF_Font *font,char *context,float wl,float hl,uint32_t color);
 
 static int layout_tab_event(void *p,layout_event_t ev,...);
 static int layout_list_event(void *p,layout_event_t ev,...);
@@ -56,10 +57,16 @@ static int layout_vlist_event(void *p,layout_event_t ev,...);
 
 int layout_dispatch(void *p,layout_event_t ev){
     sublayout_t *sl=p;
-    return sl&&sl->event?sl->event(p,ev):LAYOUT_EVENT_UNHANDLED;
+    if(!sl||!sl->event){
+        return LAYOUT_EVENT_UNHANDLED;
+    }
+    layout_window_t *previous=sdlgui_current;
+    int result=sl->event(p,ev);
+    sdlgui_current=previous;
+    return result;
 }
 
-static int layout_default_event(void *p,layout_event_t ev,...){
+int layout_default_event(void *p,layout_event_t ev,...){
     if(ev!=LAYOUT_EV_UPDATE){
         return LAYOUT_EVENT_UNHANDLED;
     }
@@ -67,63 +74,126 @@ static int layout_default_event(void *p,layout_event_t ev,...){
     return 0;
 }
 
-static layout_t root={.son_resizable=1,.enable=1,.active=1,.event=layout_default_event};
-/* 一次触摸拖动期间锁定的滚动目标，由 layout_scroll_begin() 设置。 */
-static layout_t *scroll_gesture_target=NULL;
+#define SDLGUI_TYPE_ARRAY(id,value,name,...) const layout_type_t name##_type[]={id,__VA_ARGS__};
+SDLGUI_LAYOUT_TYPES(SDLGUI_TYPE_ARRAY)
+#undef SDLGUI_TYPE_ARRAY
 
-static int wide_width=LAYOUT_DEFAULT_WIDE_WIDTH;
-static layout_window_mode_t window_mode=LAYOUT_WINDOW_NARROW;
+const char *layout_type_name(layout_type_t type){
+    switch(type){
+#define SDLGUI_TYPE_NAME(id,value,name,...) case id: return #name;
+    SDLGUI_LAYOUT_TYPES(SDLGUI_TYPE_NAME)
+#undef SDLGUI_TYPE_NAME
+    default:
+        return type>=TYPE_USER?"user":"?";
+    }
+}
+
+int layout_is(const void *node,layout_type_t type){
+    const sublayout_t *l=node;
+    if(!l||!l->type||type==TYPE_END){
+        return 0;
+    }
+    for(const layout_type_t *t=l->type;*t!=TYPE_END;t++){
+        if(*t==type){
+            return 1;
+        }
+    }
+    return 0;
+}
+
+sublayout_t *layout_find_parent(const void *node,layout_type_t type){
+    const sublayout_t *l=node;
+    for(sublayout_t *p=l?l->parent:NULL;p;p=p->parent){
+        if(layout_is(p,type)){
+            return p;
+        }
+    }
+    return NULL;
+}
+
 
 layout_window_mode_t layout_window_mode(void){
-    return window_mode;
+    return sdlgui_current->window_mode;
 }
 
 void layout_set_wide_width(int width){
-    wide_width=width>0?width:LAYOUT_DEFAULT_WIDE_WIDTH;
+    sdlgui_current->wide_width=width>0?width:LAYOUT_DEFAULT_WIDE_WIDTH;
 }
 
-/* 隐藏页面、被遮挡的布局和屏幕外的列表项也需要同步模式。
- * 回调只更新自身状态，增删布局留到 UPDATE 处理。 */
-static void layout_broadcast_mode(layout_t *l){
-    if(l==NULL||l->delete_pending){
-        return;
+/* 普通子节点、标签页内容和列表项分别存储，统一遍历已实例化的节点。
+ * 遍历期间回调不能增删节点。返回非空表示提前停止。 */
+typedef layout_t *(*layout_visit_func)(layout_t *,int,const char *);
+
+static layout_t *layout_walk(layout_t *l,layout_visit_func visit,int depth,const char *name){
+    if(!l||l->delete_pending){
+        return NULL;
     }
-    layout_dispatch(l,LAYOUT_EV_WINDOW_MODE_CHANGED);
-    for(size_t i=0;i<l->son_size;i++){
-        layout_broadcast_mode(l->sons[i]);
+    layout_t *hit=visit(l,depth,name);
+    for(size_t i=0;!hit&&i<l->son_size;i++){
+        hit=layout_walk(l->sons[i],visit,depth+1,name);
     }
-    if(l->event==layout_tab_event){
-        layout_broadcast_mode(&((layout_tab_t *)l)->to_draw);
-    }else if(l->event==layout_list_event){
+    if(hit){
+        return hit;
+    }
+    if(layout_is(l,LAYOUT_TAB)){
+        return layout_walk(&((layout_tab_t *)l)->to_draw,visit,depth+1,name);
+    }else if(layout_is(l,LAYOUT_LIST)){
         layout_list_t *list=(layout_list_t *)l;
-        for(size_t i=0;i<list->sons.size;i++){
-            layout_broadcast_mode(list->sons.arr[i]);
+        for(size_t i=0;!hit&&i<list->sons.size;i++){
+            hit=layout_walk(list->sons.arr[i],visit,depth+1,name);
         }
-    }else if(l->event==layout_vlist_event){
+    }else if(layout_is(l,LAYOUT_VLIST)){
         layout_vlist_t *vlist=(layout_vlist_t *)l;
-        for(size_t i=0;i<vlist->generated;i++){
-            if(vlist->slots[i].item!=NULL){
-                layout_broadcast_mode(vlist->slots[i].item);
-            }
+        for(size_t i=0;!hit&&i<vlist->generated;i++){
+            hit=layout_walk(vlist->slots[i].item,visit,depth+1,name);
         }
     }
+    return hit;
+}
+
+static layout_t *layout_match_name(layout_t *l,int depth,const char *name){
+    (void)depth;
+    return l->name&&strcmp(l->name,name)==0?l:NULL;
+}
+
+layout_t *layout_find(layout_t *root,const char *name){
+    return name?layout_walk(root,layout_match_name,0,name):NULL;
+}
+
+static layout_t *layout_dump_node(layout_t *l,int depth,const char *name){
+    (void)name;
+    SDL_Log("%*s%s %s (%.0f,%.0f %.0fx%.0f)",depth*2,"",
+        l->type?layout_type_name(l->type[0]):"?",l->name?l->name:"",l->x,l->y,l->width,l->height
+    );
+    return NULL;
+}
+
+void layout_dump(layout_t *root){
+    layout_walk(root,layout_dump_node,0,NULL);
+}
+
+static layout_t *layout_broadcast_mode(layout_t *l,int depth,const char *name){
+    (void)depth;
+    (void)name;
+    layout_dispatch(l,LAYOUT_EV_WINDOW_MODE_CHANGED);
+    return NULL;
 }
 
 void layout_root_resize(int w,int h){
     if(w<=0||h<=0){
         return;
     }
-    root.width=w;
-    root.height=h;
-    layout_window_mode_t next=w>=wide_width?LAYOUT_WINDOW_WIDE:LAYOUT_WINDOW_NARROW;
-    if(next!=window_mode){
-        window_mode=next;
-        layout_broadcast_mode(&root);
+    sdlgui_current->root.width=w;
+    sdlgui_current->root.height=h;
+    layout_window_mode_t next=w>=sdlgui_current->wide_width?LAYOUT_WINDOW_WIDE:LAYOUT_WINDOW_NARROW;
+    if(next!=sdlgui_current->window_mode){
+        sdlgui_current->window_mode=next;
+        layout_walk(&sdlgui_current->root,layout_broadcast_mode,0,NULL);
     }
 }
 
 void layout_root_update(void){
-    if(sdlgui_get_window()==NULL||renderer==NULL){
+    if(sdlgui_get_window()==NULL||sdlgui_current->renderer==NULL){
         return;
     }
 
@@ -144,31 +214,31 @@ void layout_root_update(void){
     layout_root_resize(w,h);
 
     selection_mouse_frame_begin();
-    layout_mouse(&root);
+    layout_mouse(&sdlgui_current->root);
     sdlgui_consume_wheel();   /* 滚轮增量只在本帧的鼠标遍历中生效 */
-    layout_dispatch(&root,LAYOUT_EV_UPDATE);
-    layout_update_sons((sublayout_t *)&root);
+    layout_dispatch(&sdlgui_current->root,LAYOUT_EV_UPDATE);
+    layout_update_sons((sublayout_t *)&sdlgui_current->root);
     widget_messages_update();
 }
 const layout_t *layout_root_get(void){
-    return &root;
+    return &sdlgui_current->root;
 }
 layout_t *layout_root_get_layout(void){
-    return &root;
+    return &sdlgui_current->root;
 }
 
 float layout_root_width(void){
-    return root.width;
+    return sdlgui_current->root.width;
 }
 float layout_root_height(void){
-    return root.height;
+    return sdlgui_current->root.height;
 }
 
 
 /* 把绘制限制在 [x,x+w) x [y,y+h) 内；已有裁剪区时取交集。
  * 成功返回 1，old/had_clip 用于 layout_clip_end() 恢复原来的裁剪状态。 */
 static int layout_clip_begin(float x,float y,float w,float h,SDL_Rect *old,int *had_clip){
-    if(renderer==NULL){
+    if(sdlgui_current->renderer==NULL){
         return 0;
     }
     if(w<0.0f){
@@ -189,10 +259,10 @@ static int layout_clip_begin(float x,float y,float w,float h,SDL_Rect *old,int *
         return 0;
     }
 
-    *had_clip=SDL_RenderClipEnabled(renderer)?1:0;
+    *had_clip=SDL_RenderClipEnabled(sdlgui_current->renderer)?1:0;
     *old=(SDL_Rect){0,0,0,0};
     if(*had_clip){
-        if(!SDL_GetRenderClipRect(renderer,old)){
+        if(!SDL_GetRenderClipRect(sdlgui_current->renderer,old)){
             return 0;
         }
         int left=clip.x>old->x?clip.x:old->x;
@@ -205,11 +275,11 @@ static int layout_clip_begin(float x,float y,float w,float h,SDL_Rect *old,int *
         clip=(SDL_Rect){left,top,right-left,bottom-top};
     }
 
-    return SDL_SetRenderClipRect(renderer,&clip)?1:0;
+    return SDL_SetRenderClipRect(sdlgui_current->renderer,&clip)?1:0;
 }
 
 static void layout_clip_end(const SDL_Rect *old,int had_clip){
-    SDL_SetRenderClipRect(renderer,had_clip?old:NULL);
+    SDL_SetRenderClipRect(sdlgui_current->renderer,had_clip?old:NULL);
 }
 
 static int layout_aligned_outside(const sublayout_t *l){
@@ -235,7 +305,7 @@ static void layout_sublayout_draw(sublayout_t *sl){
     }
 
     /* 延后绘制的子布局仍排在同级最后，保持原有覆盖顺序。 */
-    for(unsigned pass=0;pass<2;pass++){
+    for(uint8_t pass=0;pass<2;pass++){
         for(size_t i=0;i<l->son_size;i++){
             layout_t *child=l->sons[i];
             if(child==NULL||child->draw_last!=pass||(!l->enable&&l->overlay&&child!=l->overlay)){
@@ -262,7 +332,7 @@ static void layout_sublayout_draw(sublayout_t *sl){
 
 void layout_root_draw(void){
     selection_frame_begin();
-    layout_sublayout_draw((sublayout_t *)&root);
+    layout_sublayout_draw((sublayout_t *)&sdlgui_current->root);
     selection_frame_end();
 }
 
@@ -271,19 +341,23 @@ void layout_rect_draw(void *p){
     layout_rect_t *rect=p;
     layout_t *l=&rect->l;
     SDL_FRect box={.x=l->x,.y=l->y,.w=l->width,.h=l->height};
-    SDL_SetRenderDrawColor(renderer,
-        (Uint8)((rect->color>>24)&0xFF),
-        (Uint8)((rect->color>>16)&0xFF),
-        (Uint8)((rect->color>>8)&0xFF),
-        (Uint8)(rect->color&0xFF));
-    SDL_RenderFillRect(renderer,&box);
+    SDL_SetRenderDrawColor(sdlgui_current->renderer,
+        (uint8_t)((rect->color>>24)&0xFF),
+        (uint8_t)((rect->color>>16)&0xFF),
+        (uint8_t)((rect->color>>8)&0xFF),
+        (uint8_t)(rect->color&0xFF));
+    SDL_RenderFillRect(sdlgui_current->renderer,&box);
 }
 
 void *layout_create(size_t siz,layout_t *parent,float w,float h,layout_event_func event,align_pos_t align_pos,align_size_t align_size){
+    return layout_create_typed(layout_type,siz,parent,w,h,event,align_pos,align_size);
+}
+
+void *layout_create_typed(const layout_type_t *type,size_t siz,layout_t *parent,float w,float h,layout_event_func event,align_pos_t align_pos,align_size_t align_size){
     if(siz<sizeof(layout_t)){
         return NULL;
     }
-    if(parent!=NULL&&parent->son_resizable==FALSE){
+    if(parent&&(!parent->son_resizable||parent->window_id!=sdlgui_current->root.window_id)){
         return NULL;
     }
 
@@ -305,6 +379,8 @@ void *layout_create(size_t siz,layout_t *parent,float w,float h,layout_event_fun
         parent->son_size++;
     }
 
+    new->window_id=sdlgui_current->root.window_id;
+    new->type=type?type:layout_type;
     new->enable=1;         // 新建的布局默认启用
     new->active=1;
     new->son_resizable=1;  // sons 数组是 realloc 出来的，可以继续增删、需要 free
@@ -369,7 +445,16 @@ void layout_detach(layout_t *child){
 
 /* 挂接到 parent；如果原来有 parent，会先从旧 parent 摘下 */
 int layout_attach(layout_t *child,layout_t *parent){
-    if(child==NULL||parent==NULL||parent->son_resizable==FALSE){
+    if(!child||!parent||!parent->son_resizable||layout_is(child,LAYOUT_WINDOW)||
+        child->window_id!=parent->window_id){
+        return 0;
+    }
+    for(sublayout_t *p=(sublayout_t *)parent;p;p=p->parent){
+        if(p==(sublayout_t *)child){
+            return 0;
+        }
+    }
+    if(child->window_id!=sdlgui_current->root.window_id){
         return 0;
     }
     if(child->parent==(sublayout_t *)parent){
@@ -389,8 +474,8 @@ int layout_attach(layout_t *child,layout_t *parent){
 }
 
 void layout_delete(layout_t *l){
-    if(scroll_gesture_target==l){
-        scroll_gesture_target=NULL;
+    if(sdlgui_current->scroll_gesture_target==l){
+        sdlgui_current->scroll_gesture_target=NULL;
     }
     /* 逆序删除：后创建的子布局可能持有对先创建兄弟的回调/指针
      * （例如 tabs 会恢复外部 selector 的 callback），逆序能保证被引用的
@@ -500,7 +585,7 @@ static layout_t *layout_scroll_find(layout_t *l,float x,float y){
         return NULL;
     }
 
-    if(l->event==layout_tab_event){
+    if(layout_is(l,LAYOUT_TAB)){
         layout_tab_t *tab=(layout_tab_t *)l;
         layout_t *content=&tab->to_draw;
         for(size_t i=content->son_size;i>0;i--){
@@ -513,7 +598,7 @@ static layout_t *layout_scroll_find(layout_t *l,float x,float y){
                 return found;
             }
         }
-    }else if(l->event!=layout_list_event&&l->event!=layout_vlist_event){
+    }else if(!layout_is(l,LAYOUT_LIST)&&!layout_is(l,LAYOUT_VLIST)){
         for(size_t i=l->son_size;i>0;i--){
             layout_t *son=l->sons[i-1];
             if(son==NULL||son->delete_pending||!son->enable){
@@ -526,38 +611,38 @@ static layout_t *layout_scroll_find(layout_t *l,float x,float y){
         }
     }
 
-    if(l->event==layout_list_event&&((layout_list_t *)l)->can_be_slided){
+    if(layout_is(l,LAYOUT_LIST)&&((layout_list_t *)l)->can_be_slided){
         return l;
     }
-    if(l->event==layout_vlist_event&&((layout_vlist_t *)l)->can_be_slided){
+    if(layout_is(l,LAYOUT_VLIST)&&((layout_vlist_t *)l)->can_be_slided){
         return l;
     }
-    if(l->event==layout_tab_event&&((layout_tab_t *)l)->can_be_slided){
+    if(layout_is(l,LAYOUT_TAB)&&((layout_tab_t *)l)->can_be_slided){
         return l;
     }
     return NULL;
 }
 
 void layout_scroll_begin(float x,float y){
-    scroll_gesture_target=layout_scroll_find(&root,x,y);
+    sdlgui_current->scroll_gesture_target=layout_scroll_find(&sdlgui_current->root,x,y);
 }
 
 int layout_scroll_drag(float delta){
-    layout_t *target=scroll_gesture_target;
+    layout_t *target=sdlgui_current->scroll_gesture_target;
     if(target==NULL||delta==0.0f){
         return 0;
     }
-    if(target->event==layout_list_event){
+    if(layout_is(target,LAYOUT_LIST)){
         layout_list_t *list=(layout_list_t *)target;
         layout_list_set_slide(list,layout_list_get_slide(list)+delta);
         return 1;
     }
-    if(target->event==layout_vlist_event){
+    if(layout_is(target,LAYOUT_VLIST)){
         layout_vlist_t *vlist=(layout_vlist_t *)target;
         layout_vlist_set_slide(vlist,layout_vlist_get_slide(vlist)+delta);
         return 1;
     }
-    if(target->event==layout_tab_event){
+    if(layout_is(target,LAYOUT_TAB)){
         layout_tab_t *tab=(layout_tab_t *)target;
         layout_tab_set_slide(tab,tab->now+delta);
         return 1;
@@ -566,7 +651,7 @@ int layout_scroll_drag(float delta){
 }
 
 void layout_scroll_end(void){
-    scroll_gesture_target=NULL;
+    sdlgui_current->scroll_gesture_target=NULL;
 }
 
 int layout_scroll_at(float x,float y,float delta){
@@ -585,7 +670,7 @@ void layout_mouse(void *p){
     if(!layout_mouse_traversable(l)){
         return;
     }
-    if(l==&root){
+    if(l==&sdlgui_current->root){
         layout_input_root_mouse();
     }
 
@@ -657,10 +742,12 @@ static int layout_rect_event(void *p,layout_event_t ev,...){
     }
 }
 
-layout_rect_t *layout_rect_create(void *parent,float w,float h,align_pos_t align_pos,align_size_t align_size,unsigned color){
-    layout_t *p=parent?parent:&root;
-    layout_rect_t *r=layout_create(sizeof(layout_rect_t),p,w,h,layout_rect_event,align_pos,align_size);
-    r->color=color;
+layout_rect_t *layout_rect_create(void *parent,float w,float h,align_pos_t align_pos,align_size_t align_size,uint32_t color){
+    layout_t *p=parent?parent:&sdlgui_current->root;
+    layout_rect_t *r=layout_create_typed(layout_rect_type,sizeof(layout_rect_t),p,w,h,layout_rect_event,align_pos,align_size);
+    if(r){
+        r->color=color;
+    }
     return r;
 }
 
@@ -710,22 +797,22 @@ static void layout_label_draw_faded(layout_label_t *label){
     SDL_FRect dst={.x=left,.y=draft_snap_pixel(text->y),.w=solid/scale,.h=text->height};
     selection_text_draw(text,(SDL_FRect){left,dst.y,width/scale,dst.h});
     if(solid>0){
-        SDL_RenderTexture(renderer,text->cache,&src,&dst);
+        SDL_RenderTexture(sdlgui_current->renderer,text->cache,&src,&dst);
     }
     src.w=1.0f;
     dst.w=1.0f/scale;
     for(int i=0;i<fade;i++){
         src.x=solid+i;
         dst.x=left+src.x/scale;
-        SDL_SetTextureAlphaMod(text->cache,(Uint8)(255*(fade-i-1)/fade));
-        SDL_RenderTexture(renderer,text->cache,&src,&dst);
+        SDL_SetTextureAlphaMod(text->cache,(uint8_t)(255*(fade-i-1)/fade));
+        SDL_RenderTexture(sdlgui_current->renderer,text->cache,&src,&dst);
     }
     SDL_SetTextureAlphaMod(text->cache,255);
 }
 
 void layout_label_draw(void *p){
     layout_label_t *label=p;
-    if(label==NULL||renderer==NULL){
+    if(label==NULL||sdlgui_current->renderer==NULL){
         return;
     }
 
@@ -762,7 +849,7 @@ static int layout_label_event(void *p,layout_event_t ev,...){
 }
 
 layout_label_t *layout_label_create(void *parent,float w,float h,align_pos_t align_pos,align_size_t align_size,
-    align_pos_t text_align,TTF_Font *font,const char *context,unsigned color){
+    align_pos_t text_align,TTF_Font *font,const char *context,uint32_t color){
     if(font==NULL||w<=0.0f||h<=0.0f){
         return NULL;
     }
@@ -775,8 +862,8 @@ layout_label_t *layout_label_create(void *parent,float w,float h,align_pos_t ali
     }
     memcpy(copy,text,length+1);
 
-    layout_t *p=parent?parent:&root;
-    layout_label_t *label=layout_create(
+    layout_t *p=parent?parent:&sdlgui_current->root;
+    layout_label_t *label=layout_create_typed(layout_label_type,
         sizeof(*label),
         p,
         w,
@@ -810,22 +897,22 @@ int draft_text_rebuild_cache(draft_text_t *d);
 
 static void draft_update_layout(sublayout_t *sl){
     if(sl->parent==NULL){
-        sl->parent=(sublayout_t *)&root;
+        sl->parent=(sublayout_t *)&sdlgui_current->root;
     }
     layout_align(sl);
 }
 
-static SDL_Color draft_color(unsigned color){
+static SDL_Color draft_color(uint32_t color){
     SDL_Color c={
-        .r=(Uint8)((color>>24)&0xFF),
-        .g=(Uint8)((color>>16)&0xFF),
-        .b=(Uint8)((color>>8)&0xFF),
-        .a=(Uint8)(color&0xFF)
+        .r=(uint8_t)((color>>24)&0xFF),
+        .g=(uint8_t)((color>>16)&0xFF),
+        .b=(uint8_t)((color>>8)&0xFF),
+        .a=(uint8_t)(color&0xFF)
     };
     return c;
 }
 
-static SDL_FColor draft_fcolor(unsigned color){
+static SDL_FColor draft_fcolor(uint32_t color){
     SDL_Color c=draft_color(color);
     SDL_FColor f={
         .r=c.r/255.0f,
@@ -845,13 +932,13 @@ static float draft_snap_pixel(float value){
     return SDL_roundf(value*scale)/scale;
 }
 
-static int draft_has_border(unsigned color){
+static int draft_has_border(uint32_t color){
     return (color&0xFF)!=0;
 }
 
-static void draft_set_draw_color(unsigned color){
+static void draft_set_draw_color(uint32_t color){
     SDL_Color c=draft_color(color);
-    SDL_SetRenderDrawColor(renderer,c.r,c.g,c.b,c.a);
+    SDL_SetRenderDrawColor(sdlgui_current->renderer,c.r,c.g,c.b,c.a);
 }
 
 #define DRAFT_CIRCLE_MAX_SEGMENTS 96
@@ -896,7 +983,7 @@ static void draft_fill_circle_geometry(float cx,float cy,float radius,SDL_Color 
         indices[i*3+2]=(i+1==segments)?1:i+2;
     }
 
-    SDL_RenderGeometry(renderer,NULL,vertices,segments+1,indices,segments*3);
+    SDL_RenderGeometry(sdlgui_current->renderer,NULL,vertices,segments+1,indices,segments*3);
 }
 
 /* 实心圆 */
@@ -928,9 +1015,9 @@ static void draft_fill_pixel_rect(int x,int y,int w,int h,SDL_Color color,float 
         .w=(float)w/scale,
         .h=(float)h/scale
     };
-    SDL_SetRenderDrawColor(renderer,color.r,color.g,color.b,
-        (Uint8)SDL_roundf((float)color.a*coverage));
-    SDL_RenderFillRect(renderer,&rect);
+    SDL_SetRenderDrawColor(sdlgui_current->renderer,color.r,color.g,color.b,
+        (uint8_t)SDL_roundf((float)color.a*coverage));
+    SDL_RenderFillRect(sdlgui_current->renderer,&rect);
 }
 
 static void draft_fill_rrect(float x,float y,float w,float h,float r,SDL_Color color){
@@ -960,7 +1047,7 @@ static void draft_fill_rrect(float x,float y,float w,float h,float r,SDL_Color c
         pr=0.0f;
     }
 
-    SDL_SetRenderDrawBlendMode(renderer,SDL_BLENDMODE_BLEND);
+    SDL_SetRenderDrawBlendMode(sdlgui_current->renderer,SDL_BLENDMODE_BLEND);
 
     /* 中间没有圆角的行合并成一条矩形，避免高控件产生大量绘制调用 */
     int band_start=-1;
@@ -1092,11 +1179,12 @@ static int draft_triangle_event(void *p,layout_event_t ev,...){
     }
 }
 
-draft_default_t *draft_create_default(layout_event_func event,align_pos_t align_pos,align_size_t align_size,float w,float h,unsigned color,unsigned border_color){
+draft_default_t *draft_create_default(layout_event_func event,align_pos_t align_pos,align_size_t align_size,float w,float h,uint32_t color,uint32_t border_color){
     draft_default_t *d=calloc(1,sizeof(*d));
     if(d==NULL){
         return NULL;
     }
+    d->type=draft_default_type;
     d->event=event?event:draft_rect_event;
     d->parent=NULL;
     d->align_pos=align_pos;
@@ -1110,7 +1198,7 @@ draft_default_t *draft_create_default(layout_event_func event,align_pos_t align_
 
 void draft_draw_rect(void *p){
     draft_default_t *d=p;
-    if(d==NULL||renderer==NULL){
+    if(d==NULL||sdlgui_current->renderer==NULL){
         return;
     }
     draft_update_layout(DRAFT_SUBLAYOUT(d));
@@ -1121,24 +1209,24 @@ void draft_draw_rect(void *p){
     SDL_FRect box={.x=d->x,.y=d->y,.w=d->width,.h=d->height};
     if(draft_has_border(d->border_color)){
         draft_set_draw_color(d->border_color);
-        SDL_RenderFillRect(renderer,&box);
+        SDL_RenderFillRect(sdlgui_current->renderer,&box);
         if(d->width>2.0f&&d->height>2.0f){
             SDL_FRect inner={
                 .x=d->x+1.0f,.y=d->y+1.0f,
                 .w=d->width-2.0f,.h=d->height-2.0f
             };
             draft_set_draw_color(d->color);
-            SDL_RenderFillRect(renderer,&inner);
+            SDL_RenderFillRect(sdlgui_current->renderer,&inner);
         }
     }else{
         draft_set_draw_color(d->color);
-        SDL_RenderFillRect(renderer,&box);
+        SDL_RenderFillRect(sdlgui_current->renderer,&box);
     }
 }
 
 void draft_draw_circle_w(void *p){
     draft_default_t *d=p;
-    if(d==NULL||renderer==NULL){
+    if(d==NULL||sdlgui_current->renderer==NULL){
         return;
     }
     draft_update_layout(DRAFT_SUBLAYOUT(d));
@@ -1158,7 +1246,7 @@ void draft_draw_circle_w(void *p){
 
 void draft_draw_circle_h(void *p){
     draft_default_t *d=p;
-    if(d==NULL||renderer==NULL){
+    if(d==NULL||sdlgui_current->renderer==NULL){
         return;
     }
     draft_update_layout(DRAFT_SUBLAYOUT(d));
@@ -1176,7 +1264,7 @@ void draft_draw_circle_h(void *p){
     }
 }
 
-draft_triangle_t *draft_create_triangle(align_pos_t align_pos,align_size_t align_size,float *vertex,unsigned color,unsigned border_color){
+draft_triangle_t *draft_create_triangle(align_pos_t align_pos,align_size_t align_size,float *vertex,uint32_t color,uint32_t border_color){
     if(vertex==NULL){
         return NULL;
     }
@@ -1184,6 +1272,7 @@ draft_triangle_t *draft_create_triangle(align_pos_t align_pos,align_size_t align
     if(d==NULL){
         return NULL;
     }
+    d->type=draft_triangle_type;
     d->event=draft_triangle_event;
     d->parent=NULL;
     d->align_pos=align_pos;
@@ -1214,7 +1303,7 @@ draft_triangle_t *draft_create_triangle(align_pos_t align_pos,align_size_t align
 
 void draft_draw_triangle(void *p){
     draft_triangle_t *d=p;
-    if(d==NULL||renderer==NULL){
+    if(d==NULL||sdlgui_current->renderer==NULL){
         return;
     }
     draft_update_layout(DRAFT_SUBLAYOUT(d));
@@ -1229,7 +1318,7 @@ void draft_draw_triangle(void *p){
         v[i].color=color;
         v[i].tex_coord=(SDL_FPoint){.x=0,.y=0};
     }
-    SDL_RenderGeometry(renderer,NULL,v,3,NULL,0);
+    SDL_RenderGeometry(sdlgui_current->renderer,NULL,v,3,NULL,0);
 
     if(draft_has_border(d->border_color)){
         SDL_FPoint points[4];
@@ -1238,11 +1327,11 @@ void draft_draw_triangle(void *p){
         }
         points[3]=v[0].position;
         draft_set_draw_color(d->border_color);
-        SDL_RenderLines(renderer,points,4);
+        SDL_RenderLines(sdlgui_current->renderer,points,4);
     }
 }
 
-draft_rrect_t *draft_create_rrect(align_pos_t align_pos,align_size_t align_size,float w,float h,float r,unsigned color,unsigned border_color){
+draft_rrect_t *draft_create_rrect(align_pos_t align_pos,align_size_t align_size,float w,float h,float r,uint32_t color,uint32_t border_color){
     draft_rrect_t *d=calloc(1,sizeof(*d));
     if(d==NULL){
         return NULL;
@@ -1255,6 +1344,7 @@ draft_rrect_t *draft_create_rrect(align_pos_t align_pos,align_size_t align_size,
             r=0.0f;
         }
     }
+    d->type=draft_rrect_type;
     d->event=draft_rrect_event;
     d->parent=NULL;
     d->align_pos=align_pos;
@@ -1270,7 +1360,7 @@ draft_rrect_t *draft_create_rrect(align_pos_t align_pos,align_size_t align_size,
 
 void draft_draw_rrect(void *p){
     draft_rrect_t *d=p;
-    if(d==NULL||renderer==NULL){
+    if(d==NULL||sdlgui_current->renderer==NULL){
         return;
     }
     draft_update_layout(DRAFT_SUBLAYOUT(d));
@@ -1315,6 +1405,7 @@ draft_rrect_part_t *draft_create_rrect_part(draft_rrect_t *rrect,SDL_FRect rect)
     if(part==NULL){
         return NULL;
     }
+    part->type=draft_rrect_part_type;
     part->event=draft_rrect_part_event;
     part->parent=NULL;
     part->align_pos=ALIGN_POS_FREE;
@@ -1332,7 +1423,7 @@ draft_rrect_part_t *draft_create_rrect_part_xywh(draft_rrect_t *rrect,float x,fl
     return draft_create_rrect_part(rrect,(SDL_FRect){.x=x,.y=y,.w=w,.h=h});
 }
 
-draft_rrect_part_t *draft_create_rrect_part_color(draft_rrect_t *rrect,float x,float y,float w,float h,unsigned color){
+draft_rrect_part_t *draft_create_rrect_part_color(draft_rrect_t *rrect,float x,float y,float w,float h,uint32_t color){
     draft_rrect_part_t *part=draft_create_rrect_part(rrect,(SDL_FRect){.x=x,.y=y,.w=w,.h=h});
     if(part!=NULL){
         part->color=color;
@@ -1342,7 +1433,7 @@ draft_rrect_part_t *draft_create_rrect_part_color(draft_rrect_t *rrect,float x,f
 
 void draft_draw_rrect_part(void *p){
     draft_rrect_part_t *part=p;
-    if(part==NULL||part->rrect==NULL||renderer==NULL){
+    if(part==NULL||part->rrect==NULL||sdlgui_current->renderer==NULL){
         return;
     }
     draft_rrect_t *full=part->rrect;
@@ -1356,8 +1447,8 @@ void draft_draw_rrect_part(void *p){
     if(!layout_clip_begin(part->rect.x,part->rect.y,part->rect.w,part->rect.h,&old,&had_clip)){
         return;
     }
-    unsigned color=full->color;
-    unsigned border_color=full->border_color;
+    uint32_t color=full->color;
+    uint32_t border_color=full->border_color;
     if(part->color!=0){
         full->color=part->color;
     }
@@ -1372,7 +1463,8 @@ void draft_draw_rrect_part(void *p){
 
 /* 初始化一块已经是零值的内存；嵌入到其它 draft 时也复用这里。 */
 static void draft_text_init(draft_text_t *d,align_pos_t align_pos,align_size_t align_size,
-    TTF_Font *font,char *context,float wl,float hl,unsigned color){
+    TTF_Font *font,char *context,float wl,float hl,uint32_t color){
+    d->type=draft_text_type;
     d->event=draft_text_event;
     d->selection=NULL;
     d->selectable=d->url_highlight=d->url_jump=d->url_ctrl_jump=0;
@@ -1388,12 +1480,12 @@ static void draft_text_init(draft_text_t *d,align_pos_t align_pos,align_size_t a
     d->color=color;
 
     /* 不可变文字在 create 时直接测量并建立缓存；失败时绘制阶段会重试 */
-    if(d->font!=NULL&&d->context!=NULL&&d->context[0]!='\0'&&renderer!=NULL){
+    if(d->font!=NULL&&d->context!=NULL&&d->context[0]!='\0'&&sdlgui_current->renderer!=NULL){
         draft_text_rebuild_cache(d);
     }
 }
 
-draft_text_t *draft_create_text(align_pos_t align_pos,align_size_t align_size,TTF_Font *font,char *context,float wl,float hl,unsigned color){
+draft_text_t *draft_create_text(align_pos_t align_pos,align_size_t align_size,TTF_Font *font,char *context,float wl,float hl,uint32_t color){
     draft_text_t *d=calloc(1,sizeof(*d));
     if(d==NULL){
         return NULL;
@@ -1446,15 +1538,15 @@ static SDL_Surface *draft_text_sharpen(SDL_Surface *surface){
     }
     SDL_Palette *palette=SDL_GetSurfacePalette(surface);
 
-    Uint8 *base=(Uint8 *)surface->pixels;
+    uint8_t *base=(uint8_t *)surface->pixels;
     for(int y=0;y<surface->h;y++){
-        Uint32 *row=(Uint32 *)(base+(size_t)y*(size_t)surface->pitch);
+        uint32_t *row=(uint32_t *)(base+(size_t)y*(size_t)surface->pitch);
         for(int x=0;x<surface->w;x++){
-            Uint8 r=0,g=0,b=0,a=0;
+            uint8_t r=0,g=0,b=0,a=0;
             SDL_GetRGBA(row[x],details,palette,&r,&g,&b,&a);
             float coverage=(float)a/255.0f;
             coverage=coverage+0.35f*coverage*(1.0f-coverage);
-            a=(Uint8)SDL_roundf(coverage*255.0f);
+            a=(uint8_t)SDL_roundf(coverage*255.0f);
             row[x]=SDL_MapRGBA(details,palette,r,g,b,a);
         }
     }
@@ -1547,7 +1639,7 @@ static int draft_text_measure_size(draft_text_t *d,float *out_width,float *out_h
 
 static int draft_text_row_visible(SDL_Surface *surface,int y,int width){
     for(int x=0;x<width;x++){
-        Uint8 alpha=0;
+        uint8_t alpha=0;
         if(SDL_ReadSurfacePixel(surface,x,y,NULL,NULL,NULL,&alpha)&&alpha!=0){
             return 1;
         }
@@ -1573,7 +1665,7 @@ static int draft_text_cache_surface(draft_text_t *d,SDL_Surface *surface){
         }
     }
 
-    SDL_Texture *cache=SDL_CreateTextureFromSurface(renderer,surface);
+    SDL_Texture *cache=SDL_CreateTextureFromSurface(sdlgui_current->renderer,surface);
     if(cache==NULL){
         return 0;
     }
@@ -1733,7 +1825,7 @@ static void draft_text_draw_direct(draft_text_t *d){
                 }
             }
 
-            SDL_Texture *tex=SDL_CreateTextureFromSurface(renderer,surface);
+            SDL_Texture *tex=SDL_CreateTextureFromSurface(sdlgui_current->renderer,surface);
             if(tex!=NULL){
                 SDL_SetTextureScaleMode(tex,SDL_SCALEMODE_NEAREST);
                 SDL_SetTextureBlendMode(tex,SDL_BLENDMODE_BLEND);
@@ -1744,7 +1836,7 @@ static void draft_text_draw_direct(draft_text_t *d){
                 SDL_FRect src={.x=0,.y=0,.w=(float)surface->w,.h=src_height};
                 SDL_FRect dst={.x=draft_snap_pixel(d->x),.y=draft_snap_pixel(y),
                                .w=(float)surface->w/scale,.h=draw_height};
-                SDL_RenderTexture(renderer,tex,&src,&dst);
+                SDL_RenderTexture(sdlgui_current->renderer,tex,&src,&dst);
                 SDL_DestroyTexture(tex);
             }
             if(d->width_limit>0.0f){
@@ -1769,7 +1861,7 @@ static void draft_text_draw_direct(draft_text_t *d){
 
 void draft_draw_text(void *p){
     draft_text_t *d=p;
-    if(d==NULL||renderer==NULL){
+    if(d==NULL||sdlgui_current->renderer==NULL){
         return;
     }
     if(d->font==NULL||d->context==NULL||d->context[0]=='\0'){
@@ -1814,7 +1906,7 @@ void draft_draw_text(void *p){
     SDL_FRect src={.x=0,.y=d->cache_top,.w=d->cache_width,.h=src_height};
     SDL_FRect dst={.x=draft_snap_pixel(d->x),.y=draft_snap_pixel(d->y),.w=width,.h=height};
     selection_text_draw(d,dst);
-    SDL_RenderTexture(renderer,d->cache,&src,&dst);
+    SDL_RenderTexture(sdlgui_current->renderer,d->cache,&src,&dst);
 }
 
 void draft_texture_clear(void *p){
@@ -1864,6 +1956,7 @@ draft_texture_t *draft_create_texture(align_pos_t align_pos,align_size_t align_s
     if(d==NULL){
         return NULL;
     }
+    d->type=draft_texture_type;
     d->event=draft_texture_event;
     d->parent=NULL;
     d->align_pos=align_pos;
@@ -1884,12 +1977,12 @@ static draft_texture_t *draft_create_texture_from_surface(align_pos_t align_pos,
     if(surface==NULL){
         return NULL;
     }
-    if(renderer==NULL){
+    if(sdlgui_current->renderer==NULL){
         SDL_DestroySurface(surface);
         return NULL;
     }
 
-    SDL_Texture *tex=SDL_CreateTextureFromSurface(renderer,surface);
+    SDL_Texture *tex=SDL_CreateTextureFromSurface(sdlgui_current->renderer,surface);
     SDL_DestroySurface(surface);
     if(tex==NULL){
         return NULL;
@@ -1900,6 +1993,7 @@ static draft_texture_t *draft_create_texture_from_surface(align_pos_t align_pos,
         SDL_DestroyTexture(tex);
         return NULL;
     }
+    d->type=draft_texture_type;
     d->event=draft_texture_event;
     d->parent=NULL;
     d->align_pos=align_pos;
@@ -2038,8 +2132,8 @@ static void draft_icon_text_free_parts(icon_text_parts_t *parts){
  * - 末尾单独的 \：忽略
  * - 其他 \x：保留反斜杠，继续当普通文字处理
  * 文字段内部如果有换行符，渲染时替换为空格，保证单行。 */
-draft_texture_t *draft_create_icon_with_text(align_pos_t align_pos,align_size_t align_size,TTF_Font *font,char *context,float wl,float hl,unsigned color){
-    if(font==NULL||context==NULL||context[0]=='\0'||renderer==NULL){
+draft_texture_t *draft_create_icon_with_text(align_pos_t align_pos,align_size_t align_size,TTF_Font *font,char *context,float wl,float hl,uint32_t color){
+    if(font==NULL||context==NULL||context[0]=='\0'||sdlgui_current->renderer==NULL){
         return NULL;
     }
 
@@ -2180,7 +2274,7 @@ draft_texture_t *draft_create_icon_with_text(align_pos_t align_pos,align_size_t 
         return NULL;
     }
 
-    SDL_Texture *canvas=SDL_CreateTexture(renderer,SDL_PIXELFORMAT_RGBA32,
+    SDL_Texture *canvas=SDL_CreateTexture(sdlgui_current->renderer,SDL_PIXELFORMAT_RGBA32,
                                           SDL_TEXTUREACCESS_TARGET,target_width,target_height);
     if(canvas==NULL){
         draft_icon_text_free_parts(&parts);
@@ -2191,15 +2285,15 @@ draft_texture_t *draft_create_icon_with_text(align_pos_t align_pos,align_size_t 
     SDL_SetTextureBlendMode(canvas,SDL_BLENDMODE_BLEND_PREMULTIPLIED);
     SDL_SetTextureScaleMode(canvas,SDL_SCALEMODE_NEAREST);
 
-    SDL_Texture *previous=SDL_GetRenderTarget(renderer);
-    if(!SDL_SetRenderTarget(renderer,canvas)){
+    SDL_Texture *previous=SDL_GetRenderTarget(sdlgui_current->renderer);
+    if(!SDL_SetRenderTarget(sdlgui_current->renderer,canvas)){
         SDL_DestroyTexture(canvas);
         draft_icon_text_free_parts(&parts);
         return NULL;
     }
 
-    SDL_SetRenderDrawColor(renderer,0,0,0,0);
-    SDL_RenderClear(renderer);
+    SDL_SetRenderDrawColor(sdlgui_current->renderer,0,0,0,0);
+    SDL_RenderClear(sdlgui_current->renderer);
 
     float x=0.0f;
     for(size_t i=0;i<parts.size;i++){
@@ -2212,9 +2306,9 @@ draft_texture_t *draft_create_icon_with_text(align_pos_t align_pos,align_size_t 
                 .w=(float)part->width,
                 .h=(float)part->height
             };
-            SDL_RenderTexture(renderer,part->icon,NULL,&dst);
+            SDL_RenderTexture(sdlgui_current->renderer,part->icon,NULL,&dst);
         }else if(part->surface!=NULL){
-            SDL_Texture *tex=SDL_CreateTextureFromSurface(renderer,part->surface);
+            SDL_Texture *tex=SDL_CreateTextureFromSurface(sdlgui_current->renderer,part->surface);
             if(tex!=NULL){
                 SDL_SetTextureBlendMode(tex,SDL_BLENDMODE_BLEND);
                 /* 文字段按原始像素 1:1 画进合成纹理，不参与线性缩放 */
@@ -2225,14 +2319,14 @@ draft_texture_t *draft_create_icon_with_text(align_pos_t align_pos,align_size_t 
                     .w=(float)part->surface->w,
                     .h=(float)part->surface->h
                 };
-                SDL_RenderTexture(renderer,tex,NULL,&dst);
+                SDL_RenderTexture(sdlgui_current->renderer,tex,NULL,&dst);
                 SDL_DestroyTexture(tex);
             }
         }
         x+=(float)part->width;
     }
 
-    SDL_SetRenderTarget(renderer,previous);
+    SDL_SetRenderTarget(sdlgui_current->renderer,previous);
     draft_icon_text_free_parts(&parts);
 
     draft_texture_t *d=calloc(1,sizeof(*d));
@@ -2240,6 +2334,7 @@ draft_texture_t *draft_create_icon_with_text(align_pos_t align_pos,align_size_t 
         SDL_DestroyTexture(canvas);
         return NULL;
     }
+    d->type=draft_texture_type;
     d->event=draft_texture_event;
     d->parent=NULL;
     d->align_pos=align_pos;
@@ -2253,7 +2348,7 @@ draft_texture_t *draft_create_icon_with_text(align_pos_t align_pos,align_size_t 
 
 void draft_draw_texture(void *p){
     draft_texture_t *d=p;
-    if(d==NULL||renderer==NULL){
+    if(d==NULL||sdlgui_current->renderer==NULL){
         return;
     }
     draft_update_layout(DRAFT_SUBLAYOUT(d));
@@ -2277,7 +2372,7 @@ void draft_draw_texture(void *p){
     w=SDL_roundf(w*scale)/scale;
     h=SDL_roundf(h*scale)/scale;
     SDL_FRect dst={.x=x,.y=y,.w=w,.h=h};
-    SDL_RenderTexture(renderer,d->tex,NULL,&dst);
+    SDL_RenderTexture(sdlgui_current->renderer,d->tex,NULL,&dst);
 }
 
 
@@ -2301,7 +2396,7 @@ static void draft_icon_text_measure(draft_icon_text_t *d){
 }
 
 draft_icon_text_t *draft_create_icon_text(align_pos_t align_pos,align_size_t align_size,
-    SDL_Texture *icon,float icon_size,float gap,TTF_Font *font,const char *context,unsigned color){
+    SDL_Texture *icon,float icon_size,float gap,TTF_Font *font,const char *context,uint32_t color){
     if(icon_size<0.0f||gap<0.0f){
         return NULL;
     }
@@ -2316,6 +2411,7 @@ draft_icon_text_t *draft_create_icon_text(align_pos_t align_pos,align_size_t ali
         return NULL;
     }
 
+    d->type=draft_icon_text_type;
     d->event=draft_icon_text_event;
     d->icon=icon;
     d->icon_size=icon_size;
@@ -2331,7 +2427,7 @@ draft_icon_text_t *draft_create_icon_text(align_pos_t align_pos,align_size_t ali
 
 void draft_draw_icon_text(void *p){
     draft_icon_text_t *d=p;
-    if(d==NULL||renderer==NULL){
+    if(d==NULL||sdlgui_current->renderer==NULL){
         return;
     }
     draft_icon_text_measure(d);
@@ -2345,7 +2441,7 @@ void draft_draw_icon_text(void *p){
             .w=d->icon_size,
             .h=d->icon_size
         };
-        SDL_RenderTexture(renderer,d->icon,NULL,&dst);
+        SDL_RenderTexture(sdlgui_current->renderer,d->icon,NULL,&dst);
         if(d->show_text){
             icon_extent=d->icon_size+d->gap;
         }
@@ -2357,7 +2453,7 @@ void draft_draw_icon_text(void *p){
     d->text.x=draft_snap_pixel(d->x+icon_extent);
     d->text.y=draft_snap_pixel(d->y+(d->height-d->text.height)/2.0f);
     if(d->text.cache!=NULL){
-        SDL_SetTextureAlphaMod(d->text.cache,(Uint8)d->text_alpha);
+        SDL_SetTextureAlphaMod(d->text.cache,d->text_alpha);
         draft_draw_text(&d->text);
         SDL_SetTextureAlphaMod(d->text.cache,255);
     }else{
@@ -2471,6 +2567,7 @@ bbox_default_t *bbox_create_default(bbox_check_func check,align_pos_t align_pos,
     if(bbox==NULL){
         return NULL;
     }
+    bbox->type=bbox_default_type;
     bbox->check=check?check:bbox_check_rect;
     bbox->align_pos=align_pos;
     bbox->align_size=align_size;
@@ -2487,6 +2584,7 @@ bbox_triangle_t *bbox_create_triangle(align_pos_t align_pos,align_size_t align_s
     if(bbox==NULL){
         return NULL;
     }
+    bbox->type=bbox_triangle_type;
     bbox->check=bbox_check_triangle;
     bbox->align_pos=align_pos;
     bbox->align_size=align_size;
@@ -2524,6 +2622,7 @@ bbox_rrect_t *bbox_create_rrect(align_pos_t align_pos,align_size_t align_size,fl
             r=0.0f;
         }
     }
+    bbox->type=bbox_rrect_type;
     bbox->check=bbox_check_rrect;
     bbox->align_pos=align_pos;
     bbox->align_size=align_size;
@@ -2544,8 +2643,8 @@ static int layout_button_event(void *p,layout_event_t ev,...){
 }
 
 layout_button_t *layout_button_create(void *parent,float w,float h,align_pos_t align_pos,align_size_t align_size,button_callback_func callback,void *data,...){
-    layout_t *p=parent?parent:&root;
-    layout_button_t *l=layout_create(sizeof(layout_button_t),p,w,h,layout_button_event,align_pos,align_size);
+    layout_t *p=parent?parent:&sdlgui_current->root;
+    layout_button_t *l=layout_create_typed(layout_button_type,sizeof(layout_button_t),p,w,h,layout_button_event,align_pos,align_size);
     if(l==NULL){
         return NULL;
     }
@@ -2794,7 +2893,7 @@ static void layout_list_set_next_align(layout_list_t *l,layout_t *item){
 }
 
 int layout_list_add(layout_list_t *l,layout_t *item){
-    if(l==NULL||item==NULL){
+    if(!l||!item||layout_is(item,LAYOUT_WINDOW)||item->window_id!=l->l.window_id){
         return 0;
     }
 
@@ -2904,8 +3003,8 @@ static int layout_list_event(void *p,layout_event_t ev,...){
 }
 
 layout_list_t *layout_list_create(void *parent,float w,float h,align_pos_t align_pos,align_size_t align_size,int direction,...){
-    layout_t *parent_layout=parent?parent:&root;
-    layout_list_t *l=layout_create(
+    layout_t *parent_layout=parent?parent:&sdlgui_current->root;
+    layout_list_t *l=layout_create_typed(layout_list_type,
         sizeof(layout_list_t),parent_layout,w,h,layout_list_event,align_pos,align_size);
     if(l==NULL){
         return NULL;
@@ -3381,8 +3480,8 @@ layout_vlist_t *layout_vlist_create(void *parent,float w,float h,align_pos_t ali
         return NULL;
     }
 
-    layout_t *parent_layout=parent?parent:&root;
-    layout_vlist_t *l=layout_create(
+    layout_t *parent_layout=parent?parent:&sdlgui_current->root;
+    layout_vlist_t *l=layout_create_typed(layout_vlist_type,
         sizeof(layout_vlist_t),parent_layout,w,h,layout_vlist_event,align_pos,align_size);
     if(l==NULL){
         return NULL;
@@ -3827,8 +3926,8 @@ layout_tab_t *layout_tab_create(void *parent,float w,float h,align_pos_t align_p
         return NULL;
     }
 
-    layout_t *parent_layout=parent!=NULL?(layout_t *)parent:&root;
-    layout_tab_t *tab=(layout_tab_t *)layout_create(
+    layout_t *parent_layout=parent!=NULL?(layout_t *)parent:&sdlgui_current->root;
+    layout_tab_t *tab=(layout_tab_t *)layout_create_typed(layout_tab_type,
         sizeof(*tab),
         parent_layout,
         w,
@@ -3849,6 +3948,8 @@ layout_tab_t *layout_tab_create(void *parent,float w,float h,align_pos_t align_p
     content->need_free=0;
     content->align_pos=ALIGN_POS_FREE;
     content->align_size=ALIGN_SIZE_FIXED;
+    content->window_id=tab->l.window_id;
+    content->type=layout_type;
     content->parent=(sublayout_t *)&tab->l;
     content->x=tab->l.x;
     content->y=tab->l.y;
@@ -3878,8 +3979,8 @@ layout_tab_t *layout_tab_create(void *parent,float w,float h,align_pos_t align_p
 
 
 void layout_quit(void){
-    layout_delete(&root);
-    root.son_size=0;
-    window_mode=LAYOUT_WINDOW_NARROW;
-    wide_width=LAYOUT_DEFAULT_WIDE_WIDTH;
+    layout_delete(&sdlgui_current->root);
+    sdlgui_current->root.son_size=0;
+    sdlgui_current->window_mode=LAYOUT_WINDOW_NARROW;
+    sdlgui_current->wide_width=LAYOUT_DEFAULT_WIDE_WIDTH;
 }

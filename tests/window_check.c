@@ -1,0 +1,106 @@
+/* SPDX-License-Identifier: LGPL-3.0-or-later */
+#include <SDL3/SDL.h>
+#include "sdlgui.h"
+#include <stdio.h>
+#include <string.h>
+
+#define CHECK(expr) do{ \
+    if(!(expr)){ \
+        fprintf(stderr,"window_check:%d: %s (%s)\n",__LINE__,#expr,SDL_GetError()); \
+        return 1; \
+    } \
+}while(0)
+
+enum { PROBE_TYPE=TYPE_USER };
+static const layout_type_t probe_type[]={PROBE_TYPE,LAYOUT_DEFAULT,TYPE_END};
+static int updates,clears;
+
+static int probe_event(void *p,layout_event_t ev,...){
+    if(layout_get_window(p)!=sdlgui_window_current()){
+        return LAYOUT_EVENT_UNHANDLED;
+    }
+    if(ev==LAYOUT_EV_UPDATE){
+        updates++;
+        sdlgui_window_close(sdlgui_window_current());
+    }else if(ev==LAYOUT_EV_CLEAR){
+        clears++;
+    }
+    return 0;
+}
+
+static layout_input_t *make_input(void){
+    TTF_Font *font=theme_obtain_font(NULL,18);
+    layout_input_t *input=layout_input_create(
+        layout_root_get_layout(),120,30,ALIGN_POS_CENTER,ALIGN_SIZE_FIXED,"",font,0xffffffff,32,NULL,NULL
+    );
+    if(input){
+        input->l.name="search";
+        layout_input_focus(input);
+    }
+    return input;
+}
+
+int main(void){
+    sdlgui_init("main",900,400,NULL,"");
+    layout_window_t *main_window=sdlgui_window_main();
+    layout_t *root=layout_root_get_layout();
+    SDL_WindowID id=SDL_GetWindowID(sdlgui_get_window());
+    SDL_Texture *icon=theme_obtain_icon("missing",16);
+    CHECK(icon&&SDL_GetRendererFromTexture(icon)==sdlgui_get_renderer());
+    layout_input_t *first=make_input();
+    CHECK(first&&layout_is(first,LAYOUT_INPUT));
+    CHECK(layout_find_parent(first,LAYOUT_WINDOW)==(sublayout_t *)root);
+    CHECK(!layout_is(first,TYPE_END)&&!layout_is(NULL,LAYOUT_DEFAULT));
+    CHECK(strcmp(layout_type_name(first->l.type[0]),"layout_input")==0);
+    CHECK(layout_window_mode()==LAYOUT_WINDOW_WIDE);
+    layout_window_t *other=sdlgui_window_create("other",320,200,SDL_WINDOW_HIDDEN);
+    CHECK(other&&sdlgui_window_current()==main_window);
+    CHECK(sdlgui_window_set_current(other));
+    SDL_WindowID second_id=SDL_GetWindowID(sdlgui_get_window());
+    CHECK(sdlgui_window_find(second_id)==other);
+    CHECK(layout_root_get_layout()==sdlgui_window_root(other));
+    CHECK(layout_root_width()==320&&layout_window_mode()==LAYOUT_WINDOW_NARROW);
+    SDL_Texture *second_icon=theme_obtain_icon("missing",16);
+    CHECK(second_icon&&second_icon!=icon&&SDL_GetRendererFromTexture(second_icon)==sdlgui_get_renderer());
+    layout_input_t *second=make_input();
+    CHECK(second&&layout_find(layout_root_get_layout(),"search")==&second->l);
+    CHECK(layout_find(root,"search")==&first->l);
+    CHECK(!layout_attach(&first->l,layout_root_get_layout()));
+    CHECK(!layout_attach(layout_root_get_layout(),&second->l));
+    CHECK(layout_get_window(second)==other&&layout_get_window(first)==main_window);
+
+    SDL_Event motion={.motion={.type=SDL_EVENT_MOUSE_MOTION,.windowID=id,.x=25,.y=40}};
+    CHECK(sdlgui_handle_event(&motion)&&sdlgui_get_mouse_x()==0);
+    CHECK(sdlgui_window_set_current(main_window)&&sdlgui_get_mouse_x()==25);
+    SDL_Event text={.text={.type=SDL_EVENT_TEXT_INPUT,.windowID=second_id,.text="hello"}};
+    CHECK(sdlgui_handle_event(&text)&&sdlgui_window_current()==main_window);
+    CHECK(strcmp(layout_input_text(second),"hello")==0&&layout_input_text(first)[0]==0);
+    sdlgui_render_frame();
+    CHECK(layout_root_width()==900&&theme_obtain_icon("missing",16)==icon);
+
+    CHECK(sdlgui_window_set_current(other));
+    layout_t *probe=layout_create_typed(
+        probe_type,sizeof(*probe),layout_root_get_layout(),12,12,probe_event,ALIGN_POS_FREE,ALIGN_SIZE_FIXED
+    );
+    CHECK(probe&&layout_is(probe,LAYOUT_DEFAULT)&&layout_is(probe,PROBE_TYPE));
+    CHECK(probe->type[0]==PROBE_TYPE&&!layout_is(probe,LAYOUT_WINDOW));
+    sdlgui_render_frame();
+    CHECK(updates==1&&clears==1&&!sdlgui_window_find(second_id));
+    CHECK(sdlgui_window_current()==main_window&&layout_find(root,"search")==&first->l);
+
+    other=sdlgui_window_create("again",200,100,SDL_WINDOW_HIDDEN);
+    CHECK(other&&sdlgui_window_set_current(other));
+    second_id=SDL_GetWindowID(sdlgui_get_window());
+    CHECK(sdlgui_window_set_current(main_window));
+    SDL_Event close={.window={.type=SDL_EVENT_WINDOW_CLOSE_REQUESTED,.windowID=second_id}};
+    CHECK(sdlgui_handle_event(&close));
+    sdlgui_render_frame();
+    CHECK(!sdlgui_window_find(second_id));
+    CHECK(sdlgui_handle_event(&close));
+    text.text.windowID=second_id;
+    CHECK(sdlgui_handle_event(&text)&&layout_input_text(first)[0]==0);
+    close.window.windowID=id;
+    CHECK(!sdlgui_handle_event(&close));
+    sdlgui_quit();
+    return 0;
+}

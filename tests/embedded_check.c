@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: LGPL-3.0-or-later */
+#include <stdint.h>
 #include <SDL3/SDL.h>
 #include <SDL3_ttf/SDL_ttf.h>
 #include <stdio.h>
@@ -37,7 +38,7 @@ int main(void){
     CHECK(SDL_SetRenderDrawBlendMode(r,SDL_BLENDMODE_ADD));
     CHECK(layout_rect_create(NULL,32,32,ALIGN_POS_CENTER,ALIGN_SIZE_FIXED,0xFF0000FF));
     sdlgui_render_overlay();
-    Uint8 red,green,blue,alpha;
+    uint8_t red,green,blue,alpha;
     SDL_BlendMode blend;
     CHECK(SDL_GetRenderDrawColor(r,&red,&green,&blue,&alpha)&&red==0&&blue==255);
     CHECK(SDL_GetRenderDrawBlendMode(r,&blend)&&blend==SDL_BLENDMODE_ADD);

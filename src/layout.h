@@ -22,9 +22,10 @@
 #ifndef SDLGUI_LAYOUT_H
 #define SDLGUI_LAYOUT_H
 
+#include <stdint.h>
 #include <stddef.h>
-#include <SDL3/SDL.h>
-#include <SDL3_ttf/SDL_ttf.h>
+#include <SDL3/SDL_rect.h>
+#include "sdlgui_fwd.h"
 
 typedef struct sublayout_t sublayout_t;
 typedef struct layout_t layout_t;
@@ -108,8 +109,75 @@ typedef int(*layout_event_func)(void *l,layout_event_t ev,...);
 #define LAYOUT_EVENT_UNHANDLED 127
 int layout_dispatch(void *p,layout_event_t ev);
 
+/* type[0] 是具体类型，后续按结构体前缀列出基类，以 TYPE_END 结束。
+ * 数组和实例名均为借用，生命周期必须覆盖实例。自定义 ID 从 TYPE_USER 开始。 */
+typedef uint32_t layout_type_t;
+
+/* 统一生成枚举、共享类型数组和调试名称，避免三处定义不一致。 */
+#define SDLGUI_LAYOUT_TYPES(X) \
+    X(LAYOUT_DEFAULT,1,layout,TYPE_END) \
+    X(LAYOUT_WINDOW,2,layout_window,LAYOUT_DEFAULT,TYPE_END) \
+    X(LAYOUT_RECT,3,layout_rect,LAYOUT_DEFAULT,TYPE_END) \
+    X(LAYOUT_LABEL,4,layout_label,LAYOUT_DEFAULT,TYPE_END) \
+    X(LAYOUT_BUTTON,5,layout_button,LAYOUT_DEFAULT,TYPE_END) \
+    X(LAYOUT_LIST,6,layout_list,LAYOUT_DEFAULT,TYPE_END) \
+    X(LAYOUT_VLIST,7,layout_vlist,LAYOUT_DEFAULT,TYPE_END) \
+    X(LAYOUT_TAB,8,layout_tab,LAYOUT_DEFAULT,TYPE_END) \
+    X(LAYOUT_INPUT,9,layout_input,LAYOUT_DEFAULT,TYPE_END) \
+    X(WIDGET_BUTTON,0x1000,widget_button,LAYOUT_DEFAULT,TYPE_END) \
+    X(WIDGET_SWITCH,0x1001,widget_switch,LAYOUT_DEFAULT,TYPE_END) \
+    X(WIDGET_SELECTOR,0x1002,widget_selector,LAYOUT_LIST,LAYOUT_DEFAULT,TYPE_END) \
+    X(WIDGET_SELECTOR_LABEL,0x1003,widget_selector_label,LAYOUT_DEFAULT,TYPE_END) \
+    X(WIDGET_TABS,0x1004,widget_tabs,LAYOUT_DEFAULT,TYPE_END) \
+    X(WIDGET_SIDEBAR,0x1005,widget_sidebar,LAYOUT_DEFAULT,TYPE_END) \
+    X(WIDGET_PROGRESS,0x1006,widget_progress,LAYOUT_DEFAULT,TYPE_END) \
+    X(WIDGET_SLIDER,0x1007,widget_slider,LAYOUT_DEFAULT,TYPE_END) \
+    X(WIDGET_ITEM_ICON,0x1008,widget_item_icon,LAYOUT_DEFAULT,TYPE_END) \
+    X(WIDGET_ITEM,0x1009,widget_item,LAYOUT_DEFAULT,TYPE_END) \
+    X(WIDGET_ITEM_LIST,0x100a,widget_item_list,LAYOUT_DEFAULT,TYPE_END) \
+    X(WIDGET_MENU_ITEM,0x100b,widget_menu_item,LAYOUT_DEFAULT,TYPE_END) \
+    X(WIDGET_MENU,0x100c,widget_menu,LAYOUT_DEFAULT,TYPE_END) \
+    X(WIDGET_MESSAGE,0x100d,widget_message,LAYOUT_DEFAULT,TYPE_END) \
+    X(WIDGET_CHECKBOX,0x100e,widget_checkbox,LAYOUT_DEFAULT,TYPE_END) \
+    X(WIDGET_TAB,0x100f,widget_tab,LAYOUT_RECT,LAYOUT_DEFAULT,TYPE_END) \
+    X(WIDGET_INPUT,0x1010,widget_input,LAYOUT_DEFAULT,TYPE_END) \
+    X(INPUT_PLACEHOLDER,0x1100,input_placeholder,LAYOUT_DEFAULT,TYPE_END) \
+    X(INPUT_OVERLAY,0x1101,input_overlay,LAYOUT_DEFAULT,TYPE_END) \
+    X(DRAFT_DEFAULT,0x2000,draft_default,TYPE_END) \
+    X(DRAFT_TRIANGLE,0x2001,draft_triangle,TYPE_END) \
+    X(DRAFT_RRECT,0x2002,draft_rrect,TYPE_END) \
+    X(DRAFT_RRECT_PART,0x2003,draft_rrect_part,TYPE_END) \
+    X(DRAFT_TEXT,0x2004,draft_text,TYPE_END) \
+    X(DRAFT_TEXTURE,0x2005,draft_texture,TYPE_END) \
+    X(DRAFT_ICON_TEXT,0x2006,draft_icon_text,TYPE_END) \
+    X(BBOX_DEFAULT,0x3000,bbox_default,TYPE_END) \
+    X(BBOX_TRIANGLE,0x3001,bbox_triangle,BBOX_DEFAULT,TYPE_END) \
+    X(BBOX_RRECT,0x3002,bbox_rrect,BBOX_DEFAULT,TYPE_END)
+
+#define SDLGUI_TYPE_ID(id,value,name,...) id=value,
+enum {
+    TYPE_END=0,
+    SDLGUI_LAYOUT_TYPES(SDLGUI_TYPE_ID)
+    TYPE_USER=0x10000
+};
+#undef SDLGUI_TYPE_ID
+
+#define SDLGUI_TYPE_DECL(id,value,name,...) extern const layout_type_t name##_type[];
+SDLGUI_LAYOUT_TYPES(SDLGUI_TYPE_DECL)
+#undef SDLGUI_TYPE_DECL
+
+const char *layout_type_name(layout_type_t type);
+/* 深度优先查找第一个同名布局，虚拟列表只访问已创建的项。 */
+layout_t *layout_find(layout_t *root,const char *name);
+void layout_dump(layout_t *root);
+int layout_is(const void *node,layout_type_t type);
+sublayout_t *layout_find_parent(const void *node,layout_type_t type);
+void *layout_create_typed(const layout_type_t *type,size_t siz,layout_t *parent,float w,float h,layout_event_func event,align_pos_t align_pos,align_size_t align_size);
+
 #define SUBLAYOUT_DEF          \
     sublayout_t *parent;       \
+    const layout_type_t *type; \
+    const char *name;          \
     layout_event_func event;   \
     align_pos_t align_pos;     \
     align_size_t align_size;   \
@@ -140,12 +208,13 @@ struct layout_t{
     unsigned saved_enable:1;
     unsigned saved_disabled_children:1;
     unsigned saved_inactive_children:1;
+    uint32_t window_id; /* 摘下后仍保留资源归属，禁止跨窗口复用纹理，实际是SDL_WindowID类型。 */
     layout_t *overlay; /* 接管输入的直接子布局，父布局禁用时只遍历它 */
     layout_t **sons;  // 依赖此布局的子布局
     size_t son_size;
 
     unsigned animating:1;
-    Uint64 animation_start;
+    uint64_t animation_start;
 };
 
 /* parent==NULL 时创建不挂接的孤儿布局；使用前需要 layout_attach()。
@@ -168,21 +237,21 @@ void layout_mouse(void *l);  /* 调用子布局的 mouse，并递归遍历子布
 
 typedef struct {
     layout_t l;
-    unsigned color;
+    uint32_t color;
 }layout_rect_t; // 测试用矩形布局
 void layout_rect_draw(void *l);
-layout_rect_t *layout_rect_create(void *parent,float w,float h,align_pos_t align_pos,align_size_t align_size,unsigned color);
+layout_rect_t *layout_rect_create(void *parent,float w,float h,align_pos_t align_pos,align_size_t align_size,uint32_t color);
 
 
 
 
 typedef struct {
     SUBLAYOUT_DEF
-    unsigned color;
-    unsigned border_color;
+    uint32_t color;
+    uint32_t border_color;
 }draft_default_t;
 
-draft_default_t *draft_create_default(layout_event_func event,align_pos_t align_pos,align_size_t align_size,float w,float h,unsigned color,unsigned border_color);
+draft_default_t *draft_create_default(layout_event_func event,align_pos_t align_pos,align_size_t align_size,float w,float h,uint32_t color,uint32_t border_color);
 void draft_draw_rect(void *l);
 void draft_draw_circle_w(void *l);
 void draft_draw_circle_h(void *l);
@@ -190,22 +259,22 @@ void draft_draw_circle_h(void *l);
 typedef struct {
     SUBLAYOUT_DEF
     float points[3][2];   /* 以包围盒左上角为原点的局部坐标 */
-    unsigned color;
-    unsigned border_color;
+    uint32_t color;
+    uint32_t border_color;
 }draft_triangle_t;
 
-draft_triangle_t *draft_create_triangle(align_pos_t align_pos,align_size_t align_size,float *vertex,unsigned color,unsigned border_color);
+draft_triangle_t *draft_create_triangle(align_pos_t align_pos,align_size_t align_size,float *vertex,uint32_t color,uint32_t border_color);
 void draft_draw_triangle(void *l);
 
 typedef struct {
     SUBLAYOUT_DEF
     float r;  // 圆角半径；auto_radius 时按当前短边的一半重新计算
     unsigned auto_radius:1;
-    unsigned color;
-    unsigned border_color;
+    uint32_t color;
+    uint32_t border_color;
 }draft_rrect_t;
 
-draft_rrect_t *draft_create_rrect(align_pos_t align_pos,align_size_t align_size,float w,float h,float r,unsigned color,unsigned border_color);
+draft_rrect_t *draft_create_rrect(align_pos_t align_pos,align_size_t align_size,float w,float h,float r,uint32_t color,uint32_t border_color);
 void draft_draw_rrect(void *l);
 
 /* 从一个完整的圆角矩形中切出 rect 指定的矩形范围再绘制。
@@ -214,13 +283,13 @@ typedef struct {
     SUBLAYOUT_DEF
     draft_rrect_t *rrect;
     SDL_FRect rect;
-    unsigned color;
-    unsigned border_color;
+    uint32_t color;
+    uint32_t border_color;
 }draft_rrect_part_t;
 
 draft_rrect_part_t *draft_create_rrect_part(draft_rrect_t *rrect,SDL_FRect rect);
 draft_rrect_part_t *draft_create_rrect_part_xywh(draft_rrect_t *rrect,float x,float y,float w,float h);
-draft_rrect_part_t *draft_create_rrect_part_color(draft_rrect_t *rrect,float x,float y,float w,float h,unsigned color);
+draft_rrect_part_t *draft_create_rrect_part_color(draft_rrect_t *rrect,float x,float y,float w,float h,uint32_t color);
 void draft_draw_rrect_part(void *l);
 
 typedef struct {
@@ -242,7 +311,7 @@ typedef struct {
     float width_limit;
     float height_limit;
 
-    unsigned color;
+    uint32_t color;
 
     SDL_Texture *cache;   // can_change=0 时的整段缓存纹理
     float cache_width;
@@ -255,7 +324,7 @@ int draft_text_selection_range(const draft_text_t *text,size_t *start,size_t *en
 
 /* wl/hl 是最大宽高限制，0 表示不限制；width/height 在 create 或 draw 时
  * 更新为最终渲染尺寸。can_change=0 时 create 会预先测量并建立缓存。 */
-draft_text_t *draft_create_text(align_pos_t align_pos,align_size_t align_size,TTF_Font *font,char *context,float wl,float hl,unsigned color);
+draft_text_t *draft_create_text(align_pos_t align_pos,align_size_t align_size,TTF_Font *font,char *context,float wl,float hl,uint32_t color);
 void draft_draw_text(void *l);
 void draft_text_clear(void *l);   // 释放 can_change=0 的缓存纹理
 
@@ -268,13 +337,13 @@ typedef struct {
     SDL_Texture *icon;   /* 借用；NULL 时只绘制文字 */
     float icon_size;     /* 图标逻辑边长 */
     float gap;           /* 图标与文字的间距 */
-    unsigned text_alpha;
+    uint8_t text_alpha;
     unsigned show_text:1;
     draft_text_t text;   /* 内部文字，随本 draft 一起释放 */
 }draft_icon_text_t;
 
 draft_icon_text_t *draft_create_icon_text(align_pos_t align_pos,align_size_t align_size,
-    SDL_Texture *icon,float icon_size,float gap,TTF_Font *font,const char *text,unsigned color);
+    SDL_Texture *icon,float icon_size,float gap,TTF_Font *font,const char *text,uint32_t color);
 void draft_draw_icon_text(void *l);
 void draft_icon_text_clear(void *l);   // 只释放内部文字，图标纹理不归本 draft
 
@@ -295,7 +364,7 @@ draft_texture_t *draft_create_picture(align_pos_t align_pos,align_size_t align_s
 /* 图标 + 文字合成：context 里的 \name 替换为对应图标，\\ 输出一个反斜杠，
  * 末尾单独的 \ 被忽略。文字不换行，wl>0 时按逻辑宽度裁剪；
  * hl>0 时图标高度取 hl（逻辑坐标）、宽度等比缩放，hl<=0 时用字体行高。 */
-draft_texture_t *draft_create_icon_with_text(align_pos_t align_pos,align_size_t align_size,TTF_Font *font,char *context,float wl,float hl,unsigned color);
+draft_texture_t *draft_create_icon_with_text(align_pos_t align_pos,align_size_t align_size,TTF_Font *font,char *context,float wl,float hl,uint32_t color);
 void draft_draw_texture(void *l);
 void draft_texture_clear(void *l);   // 只释放由图片创建的贴图，用户传入的纹理不动
 
@@ -311,7 +380,7 @@ typedef struct {
  * context 会被复制；字体和颜色沿用 draft_create_text() 的语义。 */
 void layout_label_draw(void *l);
 layout_label_t *layout_label_create(void *parent,float w,float h,align_pos_t align_pos,align_size_t align_size,
-    align_pos_t text_align,TTF_Font *font,const char *context,unsigned color);
+    align_pos_t text_align,TTF_Font *font,const char *context,uint32_t color);
 
 
 

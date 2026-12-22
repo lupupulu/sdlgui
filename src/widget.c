@@ -19,6 +19,7 @@
  * SPDX-License-Identifier: LGPL-3.0-or-later
  */
 
+#include <stdint.h>
 #include <SDL3/SDL.h>
 #include <SDL3_ttf/SDL_ttf.h>
 #include "widget.h"
@@ -44,25 +45,25 @@
 
 #define WIDGET_MENU_ITEM_PADDING 8.0f
 
-static unsigned widget_color_interpolate(unsigned target,unsigned origin,float t){
-    unsigned tr=(target>>24)&0xFF, tg=(target>>16)&0xFF, tb=(target>>8)&0xFF, ta=target&0xFF;
-    unsigned or=(origin>>24)&0xFF, og=(origin>>16)&0xFF, ob=(origin>>8)&0xFF, oa=origin&0xFF;
+static uint32_t widget_color_interpolate(uint32_t target,uint32_t origin,float t){
+    uint32_t tr=(target>>24)&0xFF, tg=(target>>16)&0xFF, tb=(target>>8)&0xFF, ta=target&0xFF;
+    uint32_t or=(origin>>24)&0xFF, og=(origin>>16)&0xFF, ob=(origin>>8)&0xFF, oa=origin&0xFF;
 
-    unsigned r=(unsigned)((float)or+((float)tr-(float)or)*t+0.5f);
-    unsigned g=(unsigned)((float)og+((float)tg-(float)og)*t+0.5f);
-    unsigned b=(unsigned)((float)ob+((float)tb-(float)ob)*t+0.5f);
-    unsigned a=(unsigned)((float)oa+((float)ta-(float)oa)*t+0.5f);
+    uint32_t r=(uint32_t)((float)or+((float)tr-(float)or)*t+0.5f);
+    uint32_t g=(uint32_t)((float)og+((float)tg-(float)og)*t+0.5f);
+    uint32_t b=(uint32_t)((float)ob+((float)tb-(float)ob)*t+0.5f);
+    uint32_t a=(uint32_t)((float)oa+((float)ta-(float)oa)*t+0.5f);
     return (r<<24)|(g<<16)|(b<<8)|a;
 }
 
-static unsigned widget_color_gradient(unsigned target,unsigned origin,Uint64 timer,Uint64 whole){
+static uint32_t widget_color_gradient(uint32_t target,uint32_t origin,uint64_t timer,uint64_t whole){
     if(whole==0||timer>=whole){
         return target;
     }
     return widget_color_interpolate(target,origin,(float)timer/(float)whole);
 }
 
-static unsigned widget_button_status_color(const widget_button_t *data,int status){
+static uint32_t widget_button_status_color(const widget_button_t *data,int status){
     if(status==BUTTON_STATUS_HOVER){
         return data->hover_color;
     }
@@ -91,7 +92,7 @@ static void widget_button_clear_visuals(void *p){
     }
 }
 
-static void widget_button_animation(void *p,Uint64 elapsed){
+static void widget_button_animation(void *p,uint64_t elapsed){
     widget_button_t *button=p;
     button->background->color=widget_color_gradient(button->target_color,button->origin_color,elapsed,button->duration);
     if(elapsed<button->duration){
@@ -144,14 +145,14 @@ static int widget_button_event(void *p,layout_event_t ev,...){
 
 static widget_button_t *widget_button_create_internal(void *parent,float w,float h,float r,align_pos_t align_pos,align_size_t align_size,
     TTF_Font *font,const char *text,
-    unsigned color,unsigned hover_color,unsigned press_color,unsigned border_color,unsigned text_color,
-    unsigned long animation_time,
+    uint32_t color,uint32_t hover_color,uint32_t press_color,uint32_t border_color,uint32_t text_color,
+    uint64_t animation_time,
     button_callback_func callback,void *data){
     if(w<=0.0f||h<=0.0f||font==NULL){
         return NULL;
     }
 
-    widget_button_t *widget=layout_create(
+    widget_button_t *widget=layout_create_typed(widget_button_type,
         sizeof(*widget),
         parent,
         w,
@@ -199,8 +200,8 @@ static widget_button_t *widget_button_create_internal(void *parent,float w,float
 
 widget_button_t *widget_button_create_raw(void *parent,float w,float h,float r,align_pos_t align_pos,align_size_t align_size,
     TTF_Font *font,const char *text,
-    unsigned color,unsigned hover_color,unsigned press_color,unsigned text_color,
-    unsigned long animation_time,
+    uint32_t color,uint32_t hover_color,uint32_t press_color,uint32_t text_color,
+    uint64_t animation_time,
     button_callback_func callback,void *data){
     return widget_button_create_internal(parent,w,h,r,align_pos,align_size,font,text,
         color,hover_color,press_color,0,text_color,animation_time,callback,data);
@@ -304,7 +305,7 @@ static void widget_switch_clear(void *p){
     free(sw->knob); /* 旋钮纹理由调用方持有 */
 }
 
-static void widget_switch_animation(void *p,Uint64 elapsed){
+static void widget_switch_animation(void *p,uint64_t elapsed){
     widget_switch_t *sw=p;
     float step=sw->animation_time?(float)elapsed/(float)sw->animation_time:1.0f;
     float progress=sw->start_progress+(sw->on?step:-step);
@@ -362,8 +363,8 @@ static int widget_switch_event(void *p,layout_event_t ev,...){
 }
 
 widget_switch_t *widget_switch_create_raw(void *parent,float w,float track_h,float knob_h,
-    float r,align_pos_t align_pos,align_size_t align_size,unsigned off_color,unsigned on_color,
-    unsigned long animation_time,SDL_Texture *knob_icon,
+    float r,align_pos_t align_pos,align_size_t align_size,uint32_t off_color,uint32_t on_color,
+    uint64_t animation_time,SDL_Texture *knob_icon,
     widget_switch_callback_func callback,void *data){
     if(w<=0.0f||track_h<=0.0f||knob_h<=0.0f||knob_icon==NULL){
         return NULL;
@@ -378,7 +379,7 @@ widget_switch_t *widget_switch_create_raw(void *parent,float w,float track_h,flo
         track_w=w;
     }
 
-    widget_switch_t *sw=layout_create(
+    widget_switch_t *sw=layout_create_typed(widget_switch_type,
         sizeof(*sw),
         parent,
         w,
@@ -541,7 +542,7 @@ static widget_selector_label_t *widget_selector_label_at(widget_selector_t *sele
     size_t seen=0;
     for(size_t i=0;i<selector->l.l.son_size;i++){
         layout_t *son=selector->l.l.sons[i];
-        if(son==NULL||son->event!=widget_selector_label_event){
+        if(son==NULL||!layout_is(son,WIDGET_SELECTOR_LABEL)){
             continue;
         }
         if(seen==index){
@@ -596,7 +597,7 @@ static void widget_selector_draw(void *p){
     draft_draw_rrect(selector->thumb);
 }
 
-static void widget_selector_animation(void *p,Uint64 elapsed){
+static void widget_selector_animation(void *p,uint64_t elapsed){
     widget_selector_t *selector=p;
     float t=elapsed>=selector->animation_time?1.0f:(float)elapsed/(float)selector->animation_time;
     float position=selector->from_x+(selector->to_x-selector->from_x)*t;
@@ -727,8 +728,8 @@ static int widget_selector_label_event(void *p,layout_event_t ev,...){
 
 static widget_selector_t *widget_selector_create_internal(void *parent,align_pos_t align_pos,align_size_t align_size,float item_width,
     float height,float r,TTF_Font *font,const char *const *items,size_t count,
-    unsigned track_color,unsigned selected_color,unsigned text_color,
-    unsigned long animation_time,int vertical,
+    uint32_t track_color,uint32_t selected_color,uint32_t text_color,
+    uint64_t animation_time,int vertical,
     widget_selector_callback_func callback,void *data){
     if(item_width<=0.0f||height<=0.0f||font==NULL||count==0){
         return NULL;
@@ -740,7 +741,7 @@ static widget_selector_t *widget_selector_create_internal(void *parent,align_pos
         return NULL;
     }
 
-    widget_selector_t *selector=(widget_selector_t *)layout_create(
+    widget_selector_t *selector=(widget_selector_t *)layout_create_typed(widget_selector_type,
         sizeof(*selector),
         parent,
         width,
@@ -799,7 +800,7 @@ static widget_selector_t *widget_selector_create_internal(void *parent,align_pos
     selector->thumb->parent=(sublayout_t *)selector;
 
     for(size_t i=0;i<count;i++){
-        widget_selector_label_t *label=layout_create(
+        widget_selector_label_t *label=layout_create_typed(widget_selector_label_type,
             sizeof(*label),
             (layout_t *)selector,
             item_width,
@@ -822,8 +823,8 @@ static widget_selector_t *widget_selector_create_internal(void *parent,align_pos
 
 widget_selector_t *widget_selector_create_raw(void *parent,align_pos_t align_pos,align_size_t align_size,float item_width,
     float height,float r,TTF_Font *font,const char *const *items,size_t count,
-    unsigned track_color,unsigned selected_color,unsigned text_color,
-    unsigned long animation_time,widget_selector_callback_func callback,void *data){
+    uint32_t track_color,uint32_t selected_color,uint32_t text_color,
+    uint64_t animation_time,widget_selector_callback_func callback,void *data){
     return widget_selector_create_internal(parent,align_pos,align_size,item_width,height,r,font,items,count,
         track_color,selected_color,text_color,animation_time,0,callback,data);
 }
@@ -890,7 +891,7 @@ void widget_selector_set_item_width(widget_selector_t *selector,float width){
     size_t index=0;
     for(size_t i=0;i<selector->l.l.son_size;i++){
         layout_t *son=selector->l.l.sons[i];
-        if(son==NULL||son->event!=widget_selector_label_event){
+        if(son==NULL||!layout_is(son,WIDGET_SELECTOR_LABEL)){
             continue;
         }
         widget_selector_label_t *label=(widget_selector_label_t *)son;
@@ -1046,7 +1047,7 @@ static void widget_tabs_show_page(widget_tabs_t *tabs,size_t index){
         if(page==NULL){
             continue;
         }
-        unsigned selected=(i==index)?1u:0u;
+        uint8_t selected=(i==index)?1u:0u;
         page->enable=selected;
         page->active=selected;
     }
@@ -1094,7 +1095,7 @@ static void widget_tabs_resize_selector(widget_tabs_t *tabs){
     size_t label_index=0;
     for(size_t i=0;i<selector->l.l.son_size;i++){
         layout_t *label=selector->l.l.sons[i];
-        if(label==NULL||label->event!=widget_selector_label_event){
+        if(label==NULL||!layout_is(label,WIDGET_SELECTOR_LABEL)){
             continue;
         }
         label->width=item_width;
@@ -1188,7 +1189,7 @@ static int widget_tabs_attach_page(widget_tabs_t *tabs,layout_t *page,size_t ind
 
     page->align_pos=ALIGN_POS_FREE;
     page->align_size=ALIGN_SIZE_FIXED;
-    unsigned selected=(index==tabs->now_page)?1u:0u;
+    uint8_t selected=(index==tabs->now_page)?1u:0u;
     page->enable=selected;
     page->active=selected;
     return 1;
@@ -1335,7 +1336,7 @@ widget_tabs_t *widget_tabs_create(void *parent,align_pos_t align_pos,align_size_
         return NULL;
     }
 
-    widget_tabs_t *tabs=(widget_tabs_t *)layout_create(
+    widget_tabs_t *tabs=(widget_tabs_t *)layout_create_typed(widget_tabs_type,
         sizeof(*tabs),
         parent,
         width,
@@ -1446,9 +1447,9 @@ static float widget_sidebar_open_amount(const widget_sidebar_t *view){
     return t*t*(3.0f-2.0f*t);
 }
 
-static unsigned widget_sidebar_label_alpha(const widget_sidebar_t *view){
+static uint8_t widget_sidebar_label_alpha(const widget_sidebar_t *view){
     float alpha=SDL_clamp((widget_sidebar_open_amount(view)-0.35f)/0.35f,0.0f,1.0f);
-    return (unsigned)(alpha*255.0f+0.5f);
+    return (uint8_t)(alpha*255.0f+0.5f);
 }
 
 static void widget_sidebar_apply_width(widget_sidebar_t *view){
@@ -1472,7 +1473,7 @@ static void widget_sidebar_apply_width(widget_sidebar_t *view){
         controls->y=view->l.y+top;
         controls->width=view->sidebar_width-2.0f*WIDGET_SIDEBAR_INSET;
         controls->height=SDL_max(0.0f,view->l.height-top);
-        view->controls_alpha=(unsigned)(SDL_clamp((open-0.55f)/0.45f,0.0f,1.0f)*255.0f+0.5f);
+        view->controls_alpha=(uint8_t)(SDL_clamp((open-0.55f)/0.45f,0.0f,1.0f)*255.0f+0.5f);
         controls->enable=view->controls_alpha>0;
         if(was_compact!=view->compact){
             layout_dispatch(controls,LAYOUT_EV_PARENT_UPDATE);
@@ -1514,7 +1515,7 @@ static void widget_sidebar_overlay_leave(widget_sidebar_t *view){
     layout_set_overlay(parent,NULL);
 }
 
-static void widget_sidebar_animation(void *p,Uint64 elapsed){
+static void widget_sidebar_animation(void *p,uint64_t elapsed){
     widget_sidebar_t *view=p;
     float target=widget_sidebar_target_progress(view);
     float step=view->animation_time?(float)elapsed/(float)view->animation_time:1.0f;
@@ -1571,7 +1572,7 @@ static SDL_FRect widget_sidebar_row_box(const widget_sidebar_t *view,size_t item
     };
 }
 
-static void widget_sidebar_fill_box(float x,float y,float width,float height,unsigned color){
+static void widget_sidebar_fill_box(float x,float y,float width,float height,uint32_t color){
     float left=widget_sidebar_snap_pixel(x);
     float top=widget_sidebar_snap_pixel(y);
     float right=widget_sidebar_snap_pixel(x+width);
@@ -1580,14 +1581,14 @@ static void widget_sidebar_fill_box(float x,float y,float width,float height,uns
     layout_rect_draw(&box);
 }
 
-static void widget_fill_round(SDL_FRect box,float radius,unsigned color){
+static void widget_fill_round(SDL_FRect box,float radius,uint32_t color){
     draft_rrect_t draft={
         .x=box.x,.y=box.y,.width=box.w,.height=box.h,.r=radius,.color=color
     };
     draft_draw_rrect(&draft);
 }
 
-static void widget_sidebar_draw_text(draft_text_t *label,float x,float center_y,unsigned color,unsigned alpha){
+static void widget_sidebar_draw_text(draft_text_t *label,float x,float center_y,uint32_t color,uint8_t alpha){
     if(alpha==0){
         return;
     }
@@ -1608,19 +1609,19 @@ static void widget_sidebar_draw_text(draft_text_t *label,float x,float center_y,
     SDL_SetTextureAlphaMod(label->cache,255);
 }
 
-static void widget_sidebar_tint_icon(SDL_Texture *icon,unsigned color){
+static void widget_sidebar_tint_icon(SDL_Texture *icon,uint32_t color){
     if(icon==NULL){
         return;
     }
     SDL_SetTextureColorMod(icon,
-        (Uint8)((color>>24)&0xFF),
-        (Uint8)((color>>16)&0xFF),
-        (Uint8)((color>>8)&0xFF));
-    SDL_SetTextureAlphaMod(icon,(Uint8)(color&0xFF));
+        (uint8_t)((color>>24)&0xFF),
+        (uint8_t)((color>>16)&0xFF),
+        (uint8_t)((color>>8)&0xFF));
+    SDL_SetTextureAlphaMod(icon,(uint8_t)(color&0xFF));
 }
 
 static void widget_sidebar_draw_toggle(const widget_sidebar_t *view,SDL_Renderer *target,
-    unsigned hover_color,unsigned text_color){
+    uint32_t hover_color,uint32_t text_color){
     SDL_FRect box=widget_sidebar_toggle_box(view);
     if(view->hover==WIDGET_SIDEBAR_TOGGLE){
         widget_fill_round(box,5.0f,hover_color);
@@ -1630,8 +1631,8 @@ static void widget_sidebar_draw_toggle(const widget_sidebar_t *view,SDL_Renderer
     float x=widget_sidebar_snap_pixel(box.x+7.0f);
     float y=widget_sidebar_snap_pixel(box.y+9.0f);
     SDL_FRect panel={.x=x,.y=y,.w=widget_sidebar_snap_size(18.0f),.h=widget_sidebar_snap_size(14.0f)};
-    SDL_SetRenderDrawColor(target,(Uint8)(text_color>>24),(Uint8)(text_color>>16),
-        (Uint8)(text_color>>8),(Uint8)text_color);
+    SDL_SetRenderDrawColor(target,(uint8_t)(text_color>>24),(uint8_t)(text_color>>16),
+        (uint8_t)(text_color>>8),(uint8_t)text_color);
     SDL_RenderRect(target,&panel);
     SDL_RenderLine(target,widget_sidebar_snap_pixel(x+5.0f),widget_sidebar_snap_pixel(y+1.0f),
         widget_sidebar_snap_pixel(x+5.0f),widget_sidebar_snap_pixel(y+13.0f));
@@ -1648,13 +1649,13 @@ static void widget_sidebar_draw_toggle(const widget_sidebar_t *view,SDL_Renderer
 static void widget_sidebar_draw(void *p){
     widget_sidebar_t *view=p;
     SDL_Renderer *target=sdlgui_get_renderer();
-    unsigned divider=theme_get_color("divider");
-    unsigned hover=theme_color_or("sidebar.hover",theme_get_color("button.highlight"));
-    unsigned selected=theme_color_or("sidebar.selected",
+    uint32_t divider=theme_get_color("divider");
+    uint32_t hover=theme_color_or("sidebar.hover",theme_get_color("button.highlight"));
+    uint32_t selected=theme_color_or("sidebar.selected",
         theme_color_or("selector.selected",theme_get_color("button.confirm")));
-    unsigned text=theme_get_text_color(TEXT_CONTEXT);
+    uint32_t text=theme_get_text_color(TEXT_CONTEXT);
     float seam=widget_sidebar_snap_pixel(view->l.x+view->sidebar_width);
-    unsigned label_alpha=widget_sidebar_label_alpha(view);
+    uint8_t label_alpha=widget_sidebar_label_alpha(view);
 
     /* 宽度动画期间把文字和图标裁在侧栏内，避免收缩时画到内容区。 */
     SDL_Rect old_clip={0,0,0,0};
@@ -1691,7 +1692,7 @@ static void widget_sidebar_draw(void *p){
 
         draft_icon_text_t *entry=view->items[item].draft;
         if(entry!=NULL){
-            unsigned item_text=is_selected?
+            uint32_t item_text=is_selected?
                 theme_color_or("sidebar.selected_text",0xFCFCFCFF):text;
             entry->icon=theme_obtain_icon(view->items[item].icon,WIDGET_SIDEBAR_ICON_SIZE);
             if(is_selected){
@@ -1820,7 +1821,7 @@ static void widget_sidebar_clear(void *p){
     free(view->items);
 }
 
-static draft_text_t *widget_sidebar_create_text(TTF_Font *font,const char *text,float width,unsigned color){
+static draft_text_t *widget_sidebar_create_text(TTF_Font *font,const char *text,float width,uint32_t color){
     char *copy=SDL_strdup(text!=NULL?text:"");
     if(copy==NULL){
         return NULL;
@@ -1855,7 +1856,7 @@ widget_sidebar_t *widget_sidebar_create(layout_t *parent,align_pos_t align_pos,a
         return NULL;
     }
 
-    widget_sidebar_t *view=layout_create(sizeof(*view),parent,parent->width,parent->height,
+    widget_sidebar_t *view=layout_create_typed(widget_sidebar_type,sizeof(*view),parent,parent->width,parent->height,
         widget_sidebar_event,align_pos,align_size);
     if(view==NULL){
         return NULL;
@@ -2023,9 +2024,9 @@ static void widget_progress_draw_busy(widget_progress_t *progress,SDL_FRect box)
     float period=stripe*2.0f;
     float shift=progress->phase*period;
     float start=shift+SDL_floorf((box.x-stripe-shift)/period)*period;
-    unsigned fill=progress->fill_color;
-    unsigned contrast=(fill>>24)>200&&((fill>>16)&255)>200?0x000000FF:0xFFFFFFFF;
-    unsigned highlight=widget_color_interpolate(contrast,fill,0.35f);
+    uint32_t fill=progress->fill_color;
+    uint32_t contrast=(fill>>24)>200&&((fill>>16)&255)>200?0x000000FF:0xFFFFFFFF;
+    uint32_t highlight=widget_color_interpolate(contrast,fill,0.35f);
     SDL_FColor color={
         .r=(float)((highlight>>24)&0xFF)/255.0f,
         .g=(float)((highlight>>16)&0xFF)/255.0f,
@@ -2075,7 +2076,7 @@ static int widget_progress_event(void *p,layout_event_t ev,...){
     switch(ev){
     case LAYOUT_EV_ANIMATE:
         if(l->animating&&progress->animation_time>0){
-            Uint64 elapsed=SDL_GetTicks()-l->animation_start;
+            uint64_t elapsed=SDL_GetTicks()-l->animation_start;
             progress->phase=(float)(elapsed%progress->animation_time)/progress->animation_time;
         }
         return 0;
@@ -2118,8 +2119,8 @@ float widget_progress_get_value(const widget_progress_t *progress){
 
 widget_progress_t *widget_progress_create_raw(void *parent,float width,float height,
     align_pos_t align_pos,align_size_t align_size,float value,float radius,
-    unsigned track_color,unsigned fill_color){
-    widget_progress_t *progress=layout_create(
+    uint32_t track_color,uint32_t fill_color){
+    widget_progress_t *progress=layout_create_typed(widget_progress_type,
         sizeof(*progress),parent,width,height,widget_progress_event,align_pos,align_size
     );
     if(progress==NULL){
@@ -2195,7 +2196,7 @@ static void widget_slider_clamp_offset(widget_slider_t *slider){
     }
 }
 
-static void widget_slider_animation(void *p,Uint64 elapsed){
+static void widget_slider_animation(void *p,uint64_t elapsed){
     widget_slider_t *slider=p;
     float mouse_x=sdlgui_get_mouse_x();
     float mouse_y=sdlgui_get_mouse_y();
@@ -2206,7 +2207,7 @@ static void widget_slider_animation(void *p,Uint64 elapsed){
         elapsed=0;
     }
 
-    unsigned base=theme_get_color(slider->dragging?"slider.highlight":"slider.normal");
+    uint32_t base=theme_get_color(slider->dragging?"slider.highlight":"slider.normal");
     if(slider->lasting_time==0||elapsed<=slider->lasting_time){
         slider->slider->color=base;
     }else{
@@ -2325,7 +2326,7 @@ widget_slider_t *widget_slider_create(void *parent,align_pos_t align_pos,align_s
     float width=direction?p->width:thickness;
     float height=direction?thickness:p->height;
 
-    widget_slider_t *slider=layout_create(
+    widget_slider_t *slider=layout_create_typed(widget_slider_type,
         sizeof(widget_slider_t),
         p,
         width,
@@ -2482,7 +2483,7 @@ static int widget_item_icon_event(void *p,layout_event_t ev,...){
 }
 
 static layout_t *widget_item_icon_create(void *parent,const char *name,float size){
-    widget_item_icon_t *icon=layout_create(
+    widget_item_icon_t *icon=layout_create_typed(widget_item_icon_type,
         sizeof(*icon),parent,size,size,widget_item_icon_event,
         ALIGN_POS_FREE,ALIGN_SIZE_FIXED);
     if(icon==NULL){
@@ -2639,15 +2640,15 @@ static void widget_item_draw(void *p){
     if(item==NULL){
         return;
     }
-    if(item->background!=0&&renderer!=NULL){
-        unsigned color=item->background;
+    if(item->background!=0&&sdlgui_current->renderer!=NULL){
+        uint32_t color=item->background;
         SDL_FRect box={.x=item->l.x,.y=item->l.y,.w=item->l.width,.h=item->l.height};
-        SDL_SetRenderDrawColor(renderer,
-            (Uint8)((color>>24)&0xFF),
-            (Uint8)((color>>16)&0xFF),
-            (Uint8)((color>>8)&0xFF),
-            (Uint8)(color&0xFF));
-        SDL_RenderFillRect(renderer,&box);
+        SDL_SetRenderDrawColor(sdlgui_current->renderer,
+            (uint8_t)((color>>24)&0xFF),
+            (uint8_t)((color>>16)&0xFF),
+            (uint8_t)((color>>8)&0xFF),
+            (uint8_t)(color&0xFF));
+        SDL_RenderFillRect(sdlgui_current->renderer,&box);
     }
     if(item->text_draft!=NULL){
         draft_draw_texture(item->text_draft);
@@ -2742,7 +2743,7 @@ widget_item_t *widget_item_create_raw(void *parent,float h,
     }
     float width=widget_item_parent_width(parent);
 
-    widget_item_t *item=layout_create(
+    widget_item_t *item=layout_create_typed(widget_item_type,
         sizeof(*item),
         parent,
         width,
@@ -2976,7 +2977,7 @@ widget_item_list_t *widget_item_list_create(void *parent,float width,float heigh
         return NULL;
     }
 
-    widget_item_list_t *list=layout_create(
+    widget_item_list_t *list=layout_create_typed(widget_item_list_type,
         sizeof(*list),parent,width,height,widget_item_list_event,align_pos,align_size);
     if(list==NULL){
         return NULL;
@@ -3003,7 +3004,7 @@ widget_item_list_t *widget_item_list_create(void *parent,float width,float heigh
             layout_delete(&list->l);
             return NULL;
         }
-        unsigned fallback=(index%2)==0?theme_get_color("color.1"):theme_get_color("color.0");
+        uint32_t fallback=(index%2)==0?theme_get_color("color.1"):theme_get_color("color.0");
         item->background=theme_get_color_at("item.background",index%2,fallback);
         if(!layout_list_add(list->list,&item->l)){
             layout_delete(&item->l);
@@ -3126,7 +3127,7 @@ static widget_menu_item_t *widget_menu_item_create(widget_menu_t *menu,const cha
     if(menu==NULL||menu->font==NULL||text==NULL){
         return NULL;
     }
-    widget_menu_item_t *item=layout_create(
+    widget_menu_item_t *item=layout_create_typed(widget_menu_item_type,
         sizeof(*item),NULL,1.0f,menu->item_height,
         widget_menu_item_event,ALIGN_POS_FREE,ALIGN_SIZE_FIXED);
     if(item==NULL){
@@ -3466,7 +3467,7 @@ widget_menu_t *widget_menu_create(void){
         return NULL;
     }
 
-    widget_menu_t *menu=layout_create(
+    widget_menu_t *menu=layout_create_typed(widget_menu_type,
         sizeof(*menu),NULL,0.0f,0.0f,
         widget_menu_event,ALIGN_POS_FREE,ALIGN_SIZE_FIXED);
     if(menu==NULL){
@@ -3491,7 +3492,7 @@ widget_menu_t *widget_menu_create(void){
     if(menu->item_height<=0.0f){
         menu->item_height=20.0f;
     }
-    unsigned fallback_background=theme_get_color("color.1");
+    uint32_t fallback_background=theme_get_color("color.1");
     if(fallback_background==0){
         fallback_background=theme_get_color("color.0");
     }
@@ -3714,11 +3715,11 @@ static void widget_message_draw(void *p){
     }
 
     /* 动画透明度叠加在主题背景的透明度上。 */
-    unsigned color=theme_get_color("message.background");
-    unsigned alpha=((color&0xFFu)*view->alpha+127u)/255u;
+    uint32_t color=theme_get_color("message.background");
+    uint8_t alpha=((color&0xFFu)*view->alpha+127u)/255u;
     view->background->color=(color&0xFFFFFF00u)|alpha;
     draft_draw_rrect(view->background);
-    SDL_SetTextureAlphaMod(text->cache,(Uint8)view->alpha);
+    SDL_SetTextureAlphaMod(text->cache,view->alpha);
     draft_draw_text(text);
 }
 
@@ -3744,7 +3745,7 @@ widget_message_t *widget_message_create(const char *text){
         return NULL;
     }
 
-    widget_message_t *view=layout_create(
+    widget_message_t *view=layout_create_typed(widget_message_type,
         sizeof(*view),layout_root_get_layout(),0.0f,0.0f,
         widget_message_event,ALIGN_POS_BOTTOM,ALIGN_SIZE_FIXED
     );
@@ -3777,36 +3778,36 @@ widget_message_t *widget_message_create(const char *text){
 }
 
 /* 从首次布局开始计时，避免同步刷新软件包列表占用消息的显示时间。 */
-static int widget_message_tick(widget_message_t *view,Uint64 now){
+static int widget_message_tick(widget_message_t *view,uint64_t now){
     if(!view->started){
         view->started=1;
         view->l.animation_start=now;
     }
-    Uint64 elapsed=now-view->l.animation_start;
-    Uint64 fade=view->fade_time;
+    uint64_t elapsed=now-view->l.animation_start;
+    uint64_t fade=view->fade_time;
     if(elapsed<fade){
-        view->alpha=(unsigned)(255.0f*(float)elapsed/(float)fade);
+        view->alpha=(uint8_t)(255.0f*(float)elapsed/(float)fade);
     }else if(elapsed-fade<view->last_time){
         view->alpha=255;
     }else{
-        Uint64 out=elapsed-fade-view->last_time;
+        uint64_t out=elapsed-fade-view->last_time;
         if(out>=fade){
             return 0;
         }
-        view->alpha=255-(unsigned)(255.0f*(float)out/(float)fade);
+        view->alpha=255-(uint8_t)(255.0f*(float)out/(float)fade);
     }
     return 1;
 }
 
 void widget_messages_update(void){
     layout_t *root=layout_root_get_layout();
-    Uint64 now=SDL_GetTicks();
+    uint64_t now=SDL_GetTicks();
     float bottom=24.0f;
 
     /* 等常规更新遍历结束再摘除到期消息。逆序排列使最新消息始终靠近底边。 */
     for(size_t i=root->son_size;i>0;i--){
         layout_t *l=root->sons[i-1];
-        if(l->event!=widget_message_event){
+        if(!layout_is(l,WIDGET_MESSAGE)){
             continue;
         }
         widget_message_t *view=(widget_message_t *)l;
@@ -3846,7 +3847,7 @@ static void widget_checkbox_clear(void *p){
     free(cb->box);
 }
 
-static void widget_checkbox_animation(void *p,Uint64 elapsed){
+static void widget_checkbox_animation(void *p,uint64_t elapsed){
     widget_checkbox_t *cb=p;
     float step=cb->animation_time?(float)elapsed/(float)cb->animation_time:1.0f;
     cb->progress=SDL_clamp(cb->start_progress+(cb->on?step:-step),0.0f,1.0f);
@@ -3903,9 +3904,9 @@ int widget_checkbox_set_text(widget_checkbox_t *cb,const char *text){
     return 1;
 }
 
-static void widget_checkbox_icon(draft_texture_t *icon,unsigned color,float opacity){
+static void widget_checkbox_icon(draft_texture_t *icon,uint32_t color,float opacity){
     SDL_SetTextureColorMod(icon->tex,color>>24,(color>>16)&255,(color>>8)&255);
-    SDL_SetTextureAlphaMod(icon->tex,(Uint8)((color&255)*opacity+0.5f));
+    SDL_SetTextureAlphaMod(icon->tex,(uint8_t)((color&255)*opacity+0.5f));
     draft_draw_texture(icon);
 }
 
@@ -3913,7 +3914,7 @@ static void widget_checkbox_colors(widget_checkbox_t *cb){
     cb->off_color=theme_get_color("checkbox.off");
     cb->on_color=theme_get_color("checkbox.on");
     cb->check_color=theme_get_color("checkbox.check");
-    unsigned text=theme_get_text_color(TEXT_CONTEXT);
+    uint32_t text=theme_get_text_color(TEXT_CONTEXT);
     if(cb->text&&cb->text->color!=text){
         cb->text->color=text;
         draft_text_clear(cb->text);
@@ -3941,7 +3942,7 @@ static void widget_checkbox_draw(void *p){
     if(fill>0.0f){
         cb->box->width=cb->box->height=side;
         cb->box->align_pos.horizon_offset=left;
-        cb->box->color=(cb->on_color&0xFFFFFF00u)|(unsigned)((cb->on_color&255)*fill+0.5f);
+        cb->box->color=(cb->on_color&0xFFFFFF00u)|(uint32_t)((cb->on_color&255)*fill+0.5f);
         draft_draw_rrect(cb->box);
     }
     if(mark>0.0f){
@@ -3950,7 +3951,7 @@ static void widget_checkbox_draw(void *p){
         cb->correct->align_pos.horizon_offset=left+(side-size)*0.5f;
         /* 勾号纹理由主题共享，动画不能改变其他控件的着色。 */
         SDL_Texture *tex=cb->correct->tex;
-        Uint8 r,g,b,a;
+        uint8_t r,g,b,a;
         SDL_GetTextureColorMod(tex,&r,&g,&b);
         SDL_GetTextureAlphaMod(tex,&a);
         widget_checkbox_icon(cb->correct,cb->check_color,mark);
@@ -3978,7 +3979,7 @@ static int widget_checkbox_event(void *p,layout_event_t ev,...){
 widget_checkbox_t *widget_checkbox_create(void *parent,align_pos_t align_pos,align_size_t align_size,
     widget_switch_callback_func callback,void *data){
     float size=theme_get_size("checkbox.size");
-    widget_checkbox_t *cb=layout_create(
+    widget_checkbox_t *cb=layout_create_typed(widget_checkbox_type,
         sizeof(*cb),parent,size,size,widget_checkbox_event,align_pos,align_size
     );
     if(cb==NULL){
@@ -4030,7 +4031,7 @@ fail:
 
 /* ---- 单页滑入与返回 ---- */
 
-static void widget_tab_animation(void *p,Uint64 elapsed){
+static void widget_tab_animation(void *p,uint64_t elapsed){
     widget_tab_t *tab=p;
     layout_t *l=&tab->l.l;
     layout_t *parent=(layout_t *)l->parent;
@@ -4072,7 +4073,7 @@ static int widget_tab_event(void *p,layout_event_t ev,...){
 
 widget_tab_t *widget_tab_create(void *parent){
     layout_t *host=parent?parent:layout_root_get_layout();
-    widget_tab_t *tab=layout_create(
+    widget_tab_t *tab=layout_create_typed(widget_tab_type,
         sizeof(*tab),host,host->width,host->height,widget_tab_event,
         ALIGN_POS(ALIGN_FREE,ALIGN_START,0,0),ALIGN_SIZE_FILL
     );
@@ -4124,7 +4125,7 @@ static widget_tab_t *widget_tab_find_overlay(layout_t *l){
     if(l==NULL){
         return NULL;
     }
-    if(l->overlay!=NULL&&l->overlay->event==widget_tab_event){
+    if(l->overlay!=NULL&&layout_is(l->overlay,WIDGET_TAB)){
         return (widget_tab_t *)l->overlay;
     }
     for(size_t i=0;i<l->son_size;i++){

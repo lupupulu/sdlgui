@@ -22,6 +22,7 @@
 #ifndef SDLGUI_WIDGET_H
 #define SDLGUI_WIDGET_H
 
+#include <stdint.h>
 #include "layout.h"
 #include "theme.h"
 
@@ -32,12 +33,12 @@ typedef struct {
 
     draft_rrect_t *background;
     draft_texture_t *label;
-    unsigned origin_color;
-    unsigned target_color;
-    unsigned base_color;
-    unsigned hover_color;
-    unsigned press_color;
-    unsigned long duration;
+    uint32_t origin_color;
+    uint32_t target_color;
+    uint32_t base_color;
+    uint32_t hover_color;
+    uint32_t press_color;
+    uint64_t duration;
     int trigger_hold;
     int pending_status;
 
@@ -45,7 +46,7 @@ typedef struct {
     TTF_Font *font;
     float text_width;
     float text_height;
-    unsigned text_color;
+    uint32_t text_color;
 }widget_button_t;
 
 /* 按钮的尺寸、圆角、字体、常态/悬停/按下颜色、文字颜色和动画时长
@@ -53,8 +54,8 @@ typedef struct {
  * 需要主题样式时用 widget_button_create()。 */
 widget_button_t *widget_button_create_raw(void *parent,float w,float h,float r,align_pos_t align_pos,align_size_t align_size,
     TTF_Font *font,const char *text,
-    unsigned color,unsigned hover_color,unsigned press_color,unsigned text_color,
-    unsigned long animation_time,
+    uint32_t color,uint32_t hover_color,uint32_t press_color,uint32_t text_color,
+    uint64_t animation_time,
     button_callback_func callback,void *data);
 /* 读取主题高度/圆角/字体/配色和动画时长，然后调用 widget_button_create_raw()。 */
 widget_button_t *widget_button_create(void *parent,float width,align_pos_t align_pos,align_size_t align_size,const char *text,
@@ -76,10 +77,10 @@ typedef struct {
     float start_progress;
     unsigned on:1;
     unsigned controllable:1;   /* 0 时忽略鼠标点击，widget_switch_set() 仍可设置 */
-    unsigned off_color;
-    unsigned on_color;
+    uint32_t off_color;
+    uint32_t on_color;
     float corner_radius;
-    unsigned long animation_time;
+    uint64_t animation_time;
     widget_switch_callback_func callback;
     void *data;
 }widget_switch_t;
@@ -88,8 +89,8 @@ typedef struct {
  * 动画时长、旋钮纹理全部由调用方传入。r<0 表示取轨道高度的一半。
  * 旋钮纹理不由开关释放。 */
 widget_switch_t *widget_switch_create_raw(void *parent,float w,float track_h,float knob_h,
-    float r,align_pos_t align_pos,align_size_t align_size,unsigned off_color,unsigned on_color,
-    unsigned long animation_time,SDL_Texture *knob_icon,
+    float r,align_pos_t align_pos,align_size_t align_size,uint32_t off_color,uint32_t on_color,
+    uint64_t animation_time,SDL_Texture *knob_icon,
     widget_switch_callback_func callback,void *data);
 
 /* 开关总长取 switch.width，高度取 button.height，旋钮高度取
@@ -110,12 +111,12 @@ typedef struct {
     float start_progress;
     unsigned on:1;
     unsigned controllable:1;   /* 0 时忽略鼠标点击，widget_checkbox_set() 仍可设置 */
-    unsigned off_color;
-    unsigned on_color;
-    unsigned check_color;
+    uint32_t off_color;
+    uint32_t on_color;
+    uint32_t check_color;
     float size;
     float corner_radius;
-    unsigned long animation_time;
+    uint64_t animation_time;
     widget_switch_callback_func callback;
     void *data;
 }widget_checkbox_t;
@@ -147,10 +148,10 @@ typedef struct {
 
     TTF_Font *font;
     float item_height;
-    unsigned text_color;
-    unsigned track_color;
-    unsigned selected_color;
-    unsigned long animation_time;
+    uint32_t text_color;
+    uint32_t track_color;
+    uint32_t selected_color;
+    uint64_t animation_time;
     char **items;
 }widget_selector_t;
 
@@ -159,8 +160,8 @@ typedef struct {
  * items 可以为 NULL，表示 count 个空项目；数组中的 NULL 项同样按空文字处理。 */
 widget_selector_t *widget_selector_create_raw(void *parent,align_pos_t align_pos,align_size_t align_size,float item_width,
     float height,float r,TTF_Font *font,const char *const *items,size_t count,
-    unsigned track_color,unsigned selected_color,unsigned text_color,
-    unsigned long animation_time,
+    uint32_t track_color,uint32_t selected_color,uint32_t text_color,
+    uint64_t animation_time,
     widget_selector_callback_func callback,void *data);
 
 /* 可变参数部分是若干项目文字，以 NULL 结尾；每项宽度不超过 item_width。
@@ -235,7 +236,7 @@ typedef struct {
 typedef struct widget_sidebar_t {
     layout_t l;
     widget_tabs_t *tabs;  /* 侧栏拥有的页面容器 */
-    unsigned controls_alpha;  /* 控件区不透明度，范围 0 到 255 */
+    uint8_t controls_alpha;  /* 控件区不透明度，范围 0 到 255 */
     layout_t *controls;  /* 可选的导航下方控件区，挂接到侧栏并由侧栏管理几何 */
     /* 内部绘制与交互状态 */
     draft_text_t *brand;
@@ -246,7 +247,7 @@ typedef struct widget_sidebar_t {
     float sidebar_width;
     float expand_progress;  /* 0 为紧凑栏，1 为展开栏，动画中保留中间值 */
     float expand_from_progress;
-    unsigned long animation_time;
+    uint64_t animation_time;
     size_t hover;
     size_t pressed;
     unsigned collapsed:1;
@@ -275,9 +276,9 @@ typedef struct {
     layout_t l;
     float value;
     float radius;
-    unsigned track_color;
-    unsigned fill_color;
-    unsigned long animation_time;
+    uint32_t track_color;
+    uint32_t fill_color;
+    uint64_t animation_time;
     float phase;
     unsigned busy:1;
 }widget_progress_t;
@@ -286,7 +287,7 @@ widget_progress_t *widget_progress_create(void *parent,float width,align_pos_t a
     align_size_t align_size,float value);
 widget_progress_t *widget_progress_create_raw(void *parent,float width,float height,
     align_pos_t align_pos,align_size_t align_size,float value,float radius,
-    unsigned track_color,unsigned fill_color);
+    uint32_t track_color,uint32_t fill_color);
 void widget_progress_set_value(widget_progress_t *progress,float value);
 /* 可在安装开始时开启，仅进度达到 100% 后循环高亮，任务结束时关闭。 */
 void widget_progress_set_busy(widget_progress_t *progress,int busy);
@@ -298,8 +299,8 @@ typedef struct {
     layout_t l;
     draft_rrect_t *slider;
 
-    unsigned long lasting_time; // 多少 ms 后开始逐渐消失，0 为始终保持绘制
-    unsigned long slider_animation_time;
+    uint64_t lasting_time; // 多少 ms 后开始逐渐消失，0 为始终保持绘制
+    uint64_t slider_animation_time;
 
     float all_height;    // 内容总长度（竖向为高度，横向为宽度）
     float least_height;  // 滑块最小长度
@@ -339,7 +340,7 @@ typedef struct {
     void *widget;            /* 右侧控件，作为 item 的子布局 */
     float widget_width;      /* 右侧控件宽度 */
     float widget_height;     /* 右侧控件高度 */
-    unsigned background;     /* 行背景色，0 表示不绘制 */
+    uint32_t background;     /* 行背景色，0 表示不绘制 */
     layout_button_t *button; /* TAB 覆盖整块区域的按钮，允许调用方修改 */
 
     /* 内部绘制状态 */
@@ -395,9 +396,9 @@ typedef struct {
     layout_t l;
     draft_rrect_t *background;
     draft_text_t *message;
-    unsigned alpha;
-    Uint64 fade_time;
-    Uint64 last_time;
+    uint8_t alpha;
+    uint64_t fade_time;
+    uint64_t last_time;
     unsigned started:1;
 }widget_message_t;
 
@@ -437,10 +438,10 @@ typedef struct widget_menu_t {
     TTF_Font *font;
     float item_height;
     float padding;
-    unsigned background_color;
-    unsigned text_color;
-    unsigned highlight_color;
-    unsigned border_color;
+    uint32_t background_color;
+    uint32_t text_color;
+    uint32_t highlight_color;
+    uint32_t border_color;
     unsigned enabled:1;
     unsigned horizontal:1;
     unsigned horizontal_scroll:1;
@@ -515,7 +516,7 @@ typedef struct {
     layout_rect_t l;
     float progress;
     float from;
-    Uint64 duration;
+    uint64_t duration;
     unsigned opening:1;
     unsigned delete_on_close:1;
 }widget_tab_t;

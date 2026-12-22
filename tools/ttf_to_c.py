@@ -14,7 +14,7 @@ Example:
 A separate header is optional (--header); by default only the .c is written.
 Declare the symbols where you use them:
 
-    extern const unsigned char pacman_pixel_ttf[];
+    extern const uint8_t pacman_pixel_ttf[];
     extern const size_t pacman_pixel_ttf_len;
 
     SDL_IOStream *io = SDL_IOFromConstMem(pacman_pixel_ttf,
@@ -87,12 +87,13 @@ def make_header(symbol: str) -> str:
 #define {guard}
 
 #include <stddef.h>
+#include <stdint.h>
 
 #ifdef __cplusplus
 extern "C" {{
 #endif
 
-extern const unsigned char {symbol}[];
+extern const uint8_t {symbol}[];
 extern const size_t {length};
 
 #ifdef __cplusplus
@@ -122,8 +123,9 @@ def make_source(
  * {len(data)} bytes.  Do not edit; rerun the generator instead.
  */
 #include <stddef.h>
+#include <stdint.h>
 
-{include}const unsigned char {symbol}[] = {{
+{include}const uint8_t {symbol}[] = {{
 {format_array(data, 12)}
 }};
 

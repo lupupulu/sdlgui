@@ -19,6 +19,7 @@
  * SPDX-License-Identifier: LGPL-3.0-or-later
  */
 
+#include <stdint.h>
 #include "theme_data.h"
 
 /* 首项是当前配置版本，后续版本只用于兼容读取。 */
@@ -26,8 +27,8 @@ const char *const theme_versions[]={"0.0.4",NULL};
 
 /* 内置主题参考 Windows 95，使用银灰表面、深蓝选中项和直角控件。 */
 const char theme_builtin_slice_name[]="light";
-const unsigned builtin_text_colors[]={0x000000FF,0x404040FF,0x000000FF,0x404040FF};
-const unsigned builtin_text_size[]={18,14,13,11};
+const uint32_t builtin_text_colors[]={0x000000FF,0x404040FF,0x000000FF,0x404040FF};
+const uint16_t builtin_text_size[]={18,14,13,11};
 const char *const builtin_font_names[]={"sans-serif","sans-serif","sans-serif","sans-serif"};
 
 const theme_color_rule_t theme_color_rules[]={

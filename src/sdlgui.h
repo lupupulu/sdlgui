@@ -23,21 +23,12 @@
 #define SDLGUI_H
 
 #include <stddef.h>
+#include <SDL3/SDL_video.h>
+#include "sdlgui_fwd.h"
 #include "theme.h"
 #include "layout.h"
 #include "widget.h"
 #include "input.h"
-
-#ifndef SDL_render_h_
-typedef struct SDL_Renderer SDL_Renderer;
-typedef struct SDL_Texture SDL_Texture;
-#endif
-#ifndef SDL_video_h_
-typedef struct SDL_Window SDL_Window;
-#endif
-#ifndef SDL_events_h_
-typedef union SDL_Event SDL_Event;
-#endif
 
 /* 主题搜索路径的兜底值，统一先用户目录、后全局目录。运行时还会自动加入可执行
  * 文件/应用包里的 assets 目录；设置 SDLGUI_THEME_PATH 环境变量会完全覆盖。 */
@@ -77,6 +68,19 @@ int sdlgui_init_embedded(SDL_Window *w,SDL_Renderer *r,const char *theme);
 /* 分步初始化，成功返回 1。自建窗口先初始化视频；已有窗口直接绑定。
  * 两条路径都接着初始化字体和主题。中途失败用 sdlgui_quit() 清理。 */
 int sdlgui_init_video(void);
+/* 初始化后可创建附加窗口。创建不切换上下文，关闭请求在帧末回收。
+ * 在主线程构建布局前选中所属窗口，事件与绘制结束时自动恢复原上下文。 */
+typedef struct layout_window_t layout_window_t;
+layout_window_t *sdlgui_window_create(const char *title,int width,int height,SDL_WindowFlags flags);
+layout_window_t *sdlgui_window_main(void);
+layout_window_t *sdlgui_window_current(void);
+layout_window_t *sdlgui_window_find(SDL_WindowID id);
+int sdlgui_window_set_current(layout_window_t *w);
+layout_t *sdlgui_window_root(layout_window_t *w);
+layout_window_t *layout_get_window(const void *node);
+/* 仅关闭附加窗口，主窗口退出仍由应用调用 sdlgui_quit()。 */
+void sdlgui_window_close(layout_window_t *w);
+
 int sdlgui_create_window(const char *title,int width,int height);
 int sdlgui_attach_renderer(SDL_Window *w,SDL_Renderer *r);
 int sdlgui_init_fonts(void);
@@ -136,7 +140,7 @@ int sdlgui_get_mouse_x2(void);
 int sdlgui_handle_event(const SDL_Event *event);
 /* 在宿主绘制场景后更新并叠加 UI，不清屏、不提交帧。 */
 void sdlgui_render_overlay(void);
-/* 清屏、更新布局、绘制并 present 一帧；主循环和 live resize 共用。 */
+/* 依次更新并呈现所有独立窗口，帧末回收已请求关闭的附加窗口。 */
 void sdlgui_render_frame(void);
 /* macOS 拖动窗口边缘时的 live resize 事件 watch。 */
 void sdlgui_enable_live_resize(void);

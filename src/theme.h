@@ -22,15 +22,10 @@
 #ifndef SDLGUI_THEME_H
 #define SDLGUI_THEME_H
 
+#include <stdint.h>
 #include <stddef.h>
 
-#ifndef SDL_TTF_H_
-typedef struct TTF_Font TTF_Font;
-#endif
-
-#ifndef SDL_render_h_
-typedef struct SDL_Texture SDL_Texture;
-#endif
+#include "sdlgui_fwd.h"
 
 /* 文本级别：用于 fonts、text_size 和当前切片的 text 数组。 */
 typedef enum {
@@ -56,13 +51,13 @@ int theme_select_system(void);
 
 /* 按点分键名查询。颜色来自当前切片，尺寸（px）和时长（ms）来自主配置。
  * 受支持的旧版主题按兼容规则补全控件颜色和尺寸，当前版本缺失的键返回 0。 */
-unsigned theme_get_color(const char *key);
+uint32_t theme_get_color(const char *key);
 /* 读取切片中颜色数组的第 index 项，数组不足时沿用最后一项；
  * 找不到或格式错误时返回 fallback。 */
-unsigned theme_get_color_at(const char *key,size_t index,unsigned fallback);
+uint32_t theme_get_color_at(const char *key,size_t index,uint32_t fallback);
 float theme_get_size(const char *key);
-unsigned long theme_get_time(const char *key);
-unsigned theme_get_text_color(theme_text_t index);
+uint64_t theme_get_time(const char *key);
+uint32_t theme_get_text_color(theme_text_t index);
 /* 取得字体族名，名称在更换主题或退出前有效。 */
 const char *theme_get_font(theme_text_t index);
 float theme_get_text_size(theme_text_t index);

@@ -35,7 +35,7 @@ CFLAGS += -std=c99 -Wall -Wextra -Wshadow -MMD -MP $(PICFLAGS)
 LDLIBS += -lSDL3_ttf -lSDL3_image -lSDL3 $(PLATFORM_LDLIBS) -lm
 OBJS := $(patsubst src/%.c,build/%.o,$(wildcard src/*.c)) build/cds.o build/pacman_pixel_font.o build/lost_icon.o
 # 只安装公开 API 头文件；内部头文件不随库分发。
-HEADERS := sdlgui.h sdlgui_i18n.h theme.h layout.h widget.h input.h selection.h
+HEADERS := sdlgui.h sdlgui_fwd.h sdlgui_i18n.h theme.h layout.h widget.h input.h selection.h
 # 默认主题：theme.toml 映射、切片配置和图标。
 THEME_FILES := $(patsubst assets/%,%,$(wildcard assets/theme.toml assets/default/*.toml assets/default/icon/*))
 
@@ -144,8 +144,12 @@ build/embedded-check: tests/embedded_check.c build/libsdlgui.a
 build/vlist-check: tests/vlist_check.c build/libsdlgui.a
 	$(CC) $(LDFLAGS) $(CPPFLAGS) $(CFLAGS) $< build/libsdlgui.a -o $@ $(LDLIBS)
 
-check: build/showcase build/showcase-shared build/locale-check build/theme-check build/embedded-check build/vlist-check
+build/window-check: tests/window_check.c build/libsdlgui.a
+	$(CC) $(LDFLAGS) $(CPPFLAGS) $(CFLAGS) $< build/libsdlgui.a -o $@ $(LDLIBS)
+
+check: build/window-check build/showcase build/showcase-shared build/locale-check build/theme-check build/embedded-check build/vlist-check
 	SDL_VIDEODRIVER=dummy SDL_RENDER_DRIVER=software ./build/embedded-check
+	SDL_VIDEODRIVER=dummy SDL_RENDER_DRIVER=software ./build/window-check
 	./build/theme-check
 	sh tests/locale_check.sh
 	./build/vlist-check
@@ -159,4 +163,4 @@ test: build/showcase
 clean:
 	rm -rf build
 
--include $(OBJS:.o=.d) build/showcase.d build/showcase-shared.d build/locale-check.d build/theme-check.d build/embedded-check.d build/vlist-check.d
+-include $(OBJS:.o=.d) build/showcase.d build/showcase-shared.d build/locale-check.d build/theme-check.d build/embedded-check.d build/vlist-check.d build/window-check.d

@@ -19,6 +19,7 @@
  * SPDX-License-Identifier: LGPL-3.0-or-later
  */
 
+#include <stdint.h>
 #include <SDL3/SDL.h>
 #include <SDL3_ttf/SDL_ttf.h>
 #include <SDL3_image/SDL_image.h>
@@ -30,7 +31,7 @@
 #endif
 #include <string.h>
 #include <float.h>
-#include <limits.h>
+#include <inttypes.h>
 #include <math.h>
 #include "sdlgui.h"
 #include "sdlgui_internal.h"
@@ -62,7 +63,7 @@ typedef struct {
     theme_slice_t *default_slice;
     int fixed_slice;
     int system_cover;
-    unsigned system_colors[4];
+    uint32_t system_colors[4];
     size_t slice_size;
 
     char **fonts;
@@ -76,17 +77,16 @@ static theme_t theme;
 static theme_slice_t builtin_slice={.name=theme_builtin_slice_name};
 
 /* 内嵌字体由 tools/ttf_to_c.py 生成到 build/pacman_pixel_font.c。 */
-extern const unsigned char pacman_pixel_ttf[];
+extern const uint8_t pacman_pixel_ttf[];
 extern const size_t pacman_pixel_ttf_len;
 
 /* 内置 lost 图标：由 tools/gen_lost_icon.py 生成到 build/lost_icon.c。
  * 64x64 RGBA，白色问号 + 透明背景，绘制时按主题文字色着色。 */
-extern const unsigned char pacman_lost_icon[];
+extern const uint8_t pacman_lost_icon[];
 extern const size_t pacman_lost_icon_len;
 extern const int pacman_lost_icon_w;
 extern const int pacman_lost_icon_h;
 
-static SDL_Texture *builtin_lost_texture=NULL;
 
 static void theme_free(theme_t *th);
 static void theme_release_font_cache(void);
@@ -254,7 +254,7 @@ static int theme_read_number(confc_type_t *node,double *out){
     return 0;
 }
 
-static int theme_read_color(confc_type_t *node,unsigned *out){
+static int theme_read_color(confc_type_t *node,uint32_t *out){
     if(node==NULL||*node!=CONFC_INTEGER){
         return 0;
     }
@@ -262,7 +262,7 @@ static int theme_read_color(confc_type_t *node,unsigned *out){
     if(value<0||value>UINT32_MAX){
         return 0;
     }
-    *out=(unsigned)value;
+    *out=(uint32_t)value;
     return 1;
 }
 
@@ -272,7 +272,7 @@ static int theme_check_colors(theme_slice_t *slice,const char *key){
         confc_array_t *array=(confc_array_t *)node;
         if(array->size>0){
             for(size_t i=0;i<array->size;i++){
-                unsigned color;
+                uint32_t color;
                 if(!theme_read_color(array->items[i],&color)){
                     SDL_LogError(SDL_LOG_CATEGORY_APPLICATION,
                                  _("theme_set: %s.%s[%zu] must be an RGBA integer"),slice->name,key,i);
@@ -289,7 +289,7 @@ static int theme_check_colors(theme_slice_t *slice,const char *key){
 
 static int theme_check_color(theme_slice_t *slice,const char *key){
     confc_type_t *node=theme_find(&slice->config,key);
-    unsigned color;
+    uint32_t color;
     if(node==NULL||theme_read_color(node,&color)){
         return 1;
     }
@@ -308,7 +308,7 @@ static int theme_check_sizes(theme_t *th){
         }
         double value;
         if(!theme_read_number(node,&value)||
-            (rule->kind==THEME_TIME&&value!=0.0&&(value<1.0||value>=(double)ULONG_MAX))||
+            (rule->kind==THEME_TIME&&value!=0.0&&(value<1.0||value>=(double)UINT64_MAX))||
             (rule->kind!=THEME_TIME&&(value<-(double)FLT_MAX||value>(double)FLT_MAX))||
             (rule->kind==THEME_SIZE&&(float)value<=0.0f)||
             (rule->kind==THEME_NONNEGATIVE_SIZE&&value<0.0)){
@@ -353,7 +353,7 @@ static float theme_text_size(const theme_t *th,size_t index){
         const confc_array_t *sizes=th->text_sizes;
         double value=0.0;
         theme_read_number(sizes->items[theme_index(index,sizes->size)],&value);
-        return (float)(unsigned)(value+0.5);
+        return (float)(uint32_t)(value+0.5);
     }
     return (float)builtin_text_size[theme_index(index,sizeof(builtin_text_size)/sizeof(builtin_text_size[0]))];
 }
@@ -537,7 +537,12 @@ void theme_set(const char *path,const char *file){
     }
 
     free(dir);
-    theme_release_icon_cache();
+    layout_window_t *previous=sdlgui_current;
+    for(layout_window_t *w=sdlgui_window_main();w;w=w->next){
+        sdlgui_current=w;
+        theme_release_icon_cache();
+    }
+    sdlgui_current=previous;
     theme_free(&theme);
     theme=tmp;
     theme_select_system();
@@ -555,7 +560,7 @@ fail:
 }
 
 static void theme_system_colors(void){
-    unsigned *colors=theme.system_colors;
+    uint32_t *colors=theme.system_colors;
     memset(colors,0,sizeof(theme.system_colors));
     if(!theme.system_cover){
         return;
@@ -568,7 +573,7 @@ static void theme_system_colors(void){
     int first=SDL_GetSystemTheme()==SDL_SYSTEM_THEME_DARK&&!(contrast.dwFlags&HCF_HIGHCONTRASTON)?2:0;
     for(int i=first;i<4;i++){
         DWORD c=GetSysColor(keys[i]);
-        colors[i]=((unsigned)GetRValue(c)<<24)|(GetGValue(c)<<16)|(GetBValue(c)<<8)|255u;
+        colors[i]=((uint32_t)GetRValue(c)<<24)|(GetGValue(c)<<16)|(GetBValue(c)<<8)|255u;
     }
     DWORD accent;
     BOOL opaque;
@@ -593,9 +598,9 @@ static void theme_system_colors(void){
             SDL_strlcpy(group,line,sizeof(group));
             continue;
         }
-        unsigned r,g,b;
+        uint32_t r,g,b;
         char key[64];
-        if(sscanf(line,"%63[^=]=%u,%u,%u",key,&r,&g,&b)!=4||r>255||g>255||b>255){
+        if(sscanf(line,"%63[^=]=%" SCNu32 ",%" SCNu32 ",%" SCNu32,key,&r,&g,&b)!=4||r>255||g>255||b>255){
             continue;
         }
         for(int i=0;i<4;i++){
@@ -660,7 +665,7 @@ static theme_slice_t *theme_current_slice(void){
     return theme.now_slice!=NULL?theme.now_slice:&builtin_slice;
 }
 
-static int theme_read_array_color(theme_slice_t *slice,const char *key,size_t index,unsigned *out){
+static int theme_read_array_color(theme_slice_t *slice,const char *key,size_t index,uint32_t *out){
     confc_type_t *node=theme_find(&slice->config,key);
     if(node==NULL){
         return 0;
@@ -669,13 +674,13 @@ static int theme_read_array_color(theme_slice_t *slice,const char *key,size_t in
     return theme_read_color(array->items[theme_index(index,array->size)],out);
 }
 
-unsigned theme_color_or(const char *key,unsigned fallback){
+uint32_t theme_color_or(const char *key,uint32_t fallback){
     if(key==NULL){
         return fallback;
     }
 
     theme_slice_t *slice=theme_current_slice();
-    unsigned color;
+    uint32_t color;
     int base=strncmp(key,"color.",6)==0&&key[6]>='0'&&key[6]<='3'&&key[7]=='\0';
     if(!base&&theme_read_color(theme_find(&slice->config,key),&color)){
         return color;
@@ -701,24 +706,24 @@ unsigned theme_color_or(const char *key,unsigned fallback){
     return fallback;
 }
 
-unsigned theme_get_color(const char *key){
+uint32_t theme_get_color(const char *key){
     return theme_color_or(key,0);
 }
 
-unsigned theme_get_color_at(const char *key,size_t index,unsigned fallback){
+uint32_t theme_get_color_at(const char *key,size_t index,uint32_t fallback){
     if(key==NULL){
         return fallback;
     }
-    unsigned color;
+    uint32_t color;
     if(theme_read_array_color(theme_current_slice(),key,index,&color)){
         return color;
     }
     return fallback;
 }
 
-unsigned theme_get_text_color(theme_text_t index){
+uint32_t theme_get_text_color(theme_text_t index){
     theme_slice_t *slice=theme_current_slice();
-    unsigned color;
+    uint32_t color;
     if(theme_read_array_color(slice,"text",(size_t)index,&color)){
         return color;
     }
@@ -769,9 +774,9 @@ float theme_get_size(const char *key){
     return value>=-(double)FLT_MAX&&value<=(double)FLT_MAX?(float)value:0.0f;
 }
 
-unsigned long theme_get_time(const char *key){
+uint64_t theme_get_time(const char *key){
     double value=theme_get_number(key);
-    return value>=1.0&&value<(double)ULONG_MAX?(unsigned long)value:0;
+    return value>=1.0&&value<(double)UINT64_MAX?(uint64_t)value:0;
 }
 
 const char *theme_get_font(theme_text_t index){
@@ -791,21 +796,25 @@ static void theme_tint_icon(SDL_Texture *texture){
     if(texture==NULL){
         return;
     }
-    unsigned color=theme_get_text_color(TEXT_CONTEXT);
+    uint32_t color=theme_get_text_color(TEXT_CONTEXT);
     SDL_SetTextureColorMod(texture,
-                           (Uint8)((color>>24)&0xFF),
-                           (Uint8)((color>>16)&0xFF),
-                           (Uint8)((color>>8)&0xFF));
-    SDL_SetTextureAlphaMod(texture,(Uint8)(color&0xFF));
+                           (uint8_t)((color>>24)&0xFF),
+                           (uint8_t)((color>>16)&0xFF),
+                           (uint8_t)((color>>8)&0xFF));
+    SDL_SetTextureAlphaMod(texture,(uint8_t)(color&0xFF));
+}
+
+void theme_window_clear(void){
+    theme_release_icon_cache();
+    if(sdlgui_current->builtin_lost_texture!=NULL){
+        SDL_DestroyTexture(sdlgui_current->builtin_lost_texture);
+        sdlgui_current->builtin_lost_texture=NULL;
+    }
 }
 
 void theme_quit(void){
-    theme_release_icon_cache();
+    theme_window_clear();
     theme_free(&theme);
-    if(builtin_lost_texture!=NULL){
-        SDL_DestroyTexture(builtin_lost_texture);
-        builtin_lost_texture=NULL;
-    }
     theme_release_font_cache();
 }
 
@@ -824,7 +833,7 @@ static TTF_Font *theme_open_font_file(const char *name,const char *path,int inde
     TTF_Font *font=NULL;
     if(SDL_SetStringProperty(props,TTF_PROP_FONT_CREATE_FILENAME_STRING,path)&&
        SDL_SetFloatProperty(props,TTF_PROP_FONT_CREATE_SIZE_FLOAT,ptsize)&&
-       SDL_SetNumberProperty(props,TTF_PROP_FONT_CREATE_FACE_NUMBER,(Sint64)index)){
+       SDL_SetNumberProperty(props,TTF_PROP_FONT_CREATE_FACE_NUMBER,(int64_t)index)){
         font=TTF_OpenFontWithProperties(props);
     }else{
         SDL_LogError(SDL_LOG_CATEGORY_APPLICATION,_("theme_create_font: failed to set font properties: %s"),SDL_GetError());
@@ -885,7 +894,7 @@ static TTF_Font *theme_create_font(const char *name,float ptsize,char **path_out
 
 typedef struct {
     char *name;    /* NULL 表示内嵌字体 */
-    float ptsize;  /* 逻辑字号，缓存键 */
+    float ptsize;  /* 物理字号，允许不同缩放窗口共享同一栅格大小 */
 
     char *path;    /* 平台字体后端解析出的字体文件；内嵌/回退字体为 NULL */
     int index;     /* .ttc/.otc 的 face index */
@@ -985,13 +994,11 @@ TTF_Font *theme_obtain_font(const char *name,float ptsize){
         return NULL;
     }
 
-    font_pair *hit=theme_font_cache_find(name,ptsize);
+    float pixel_size=ptsize*sdlgui_get_scale();
+    font_pair *hit=theme_font_cache_find(name,pixel_size);
     if(hit!=NULL){
         return hit->font;
     }
-
-    /* 缓存键用逻辑字号；实际栅格化按 Retina 缩放放大 */
-    float pixel_size=ptsize*sdlgui_get_scale();
 
     TTF_Font *font=NULL;
     char *path=NULL;
@@ -1042,7 +1049,7 @@ TTF_Font *theme_obtain_font(const char *name,float ptsize){
 
     font_pair entry={
         .name=name_copy,
-        .ptsize=ptsize,
+        .ptsize=pixel_size,
         .path=path,
         .index=index,
         .font=font
@@ -1103,20 +1110,20 @@ static SDL_Texture *theme_texture_from_surface(SDL_Surface *surface){
 }
 
 static int theme_create_builtin_lost(void){
-    if(builtin_lost_texture!=NULL){
+    if(sdlgui_current->builtin_lost_texture!=NULL){
         return 1;
     }
-    builtin_lost_texture=theme_texture_from_surface(theme_builtin_lost_surface());
-    if(builtin_lost_texture==NULL){
+    sdlgui_current->builtin_lost_texture=theme_texture_from_surface(theme_builtin_lost_surface());
+    if(sdlgui_current->builtin_lost_texture==NULL){
         SDL_LogError(SDL_LOG_CATEGORY_APPLICATION,
                      _("theme_init: failed to create the built-in lost icon"));
         return 0;
     }
-    SDL_SetTextureScaleMode(builtin_lost_texture,SDL_SCALEMODE_NEAREST);
+    SDL_SetTextureScaleMode(sdlgui_current->builtin_lost_texture,SDL_SCALEMODE_NEAREST);
     return 1;
 }
 
-typedef struct {
+typedef struct icon_pair {
     char *file;
     float size;          /* 逻辑边长，缓存键 */
     char *path;          /* 实际加载的 SVG/PNG；回退到 lost 时为 NULL */
@@ -1124,7 +1131,6 @@ typedef struct {
     unsigned owns_texture:1;
 }icon_pair_t;
 
-static darray_t(icon_pair_t) icon_cache;
 
 static int theme_icon_pair_cmp(const icon_pair_t *a,const icon_pair_t *b){
     int file_cmp=strcmp(a->file,b->file);
@@ -1143,10 +1149,10 @@ static int theme_icon_pair_cmp(const icon_pair_t *a,const icon_pair_t *b){
 /* 缓存按 (file, size) 升序排列，返回第一个不小于 key 的位置 */
 static size_t theme_icon_cache_lower_bound(const icon_pair_t *key){
     size_t lo=0;
-    size_t hi=icon_cache.size;
+    size_t hi=sdlgui_current->icon_cache.size;
     while(lo<hi){
         size_t mid=lo+(hi-lo)/2;
-        if(theme_icon_pair_cmp(&icon_cache.arr[mid],key)<0){
+        if(theme_icon_pair_cmp(&sdlgui_current->icon_cache.arr[mid],key)<0){
             lo=mid+1;
         }else{
             hi=mid;
@@ -1158,27 +1164,27 @@ static size_t theme_icon_cache_lower_bound(const icon_pair_t *key){
 static icon_pair_t *theme_icon_cache_find(const char *file,float size){
     icon_pair_t key={.file=(char *)file,.size=size};
     size_t pos=theme_icon_cache_lower_bound(&key);
-    if(pos<icon_cache.size&&theme_icon_pair_cmp(&icon_cache.arr[pos],&key)==0){
-        return &icon_cache.arr[pos];
+    if(pos<sdlgui_current->icon_cache.size&&theme_icon_pair_cmp(&sdlgui_current->icon_cache.arr[pos],&key)==0){
+        return &sdlgui_current->icon_cache.arr[pos];
     }
     return NULL;
 }
 
 static int theme_icon_cache_insert(icon_pair_t *entry){
     icon_pair_t key={.file=entry->file,.size=entry->size};
-    return da_add_loc(sizeof(*entry),&icon_cache,entry,theme_icon_cache_lower_bound(&key));
+    return da_add_loc(sizeof(*entry),&sdlgui_current->icon_cache,entry,theme_icon_cache_lower_bound(&key));
 }
 
 static void theme_release_icon_cache(void){
-    for(size_t i=0;i<icon_cache.size;i++){
-        icon_pair_t *entry=&icon_cache.arr[i];
+    for(size_t i=0;i<sdlgui_current->icon_cache.size;i++){
+        icon_pair_t *entry=&sdlgui_current->icon_cache.arr[i];
         if(entry->owns_texture&&entry->texture!=NULL){
             SDL_DestroyTexture(entry->texture);
         }
         free(entry->file);
         free(entry->path);
     }
-    da_clear(&icon_cache);
+    da_clear(&sdlgui_current->icon_cache);
 }
 
 static int theme_ends_with(const char *name,const char *extension){
@@ -1317,13 +1323,13 @@ SDL_Texture *theme_obtain_icon(const char *file,float size){
 
     char *path=NULL;
     SDL_Texture *texture=theme_load_icon(file,(int)pixel_size,&path);
-    unsigned owns_texture=texture!=NULL;
+    uint8_t owns_texture=texture!=NULL;
     if(texture==NULL){
         if(!theme_create_builtin_lost()){
             free(path);
             return NULL;
         }
-        texture=builtin_lost_texture;
+        texture=sdlgui_current->builtin_lost_texture;
         if(!theme_icon_file_is_knob(file)){
             SDL_LogWarn(SDL_LOG_CATEGORY_APPLICATION,
                         _("theme_obtain_icon: icon %s not found; using the embedded lost icon"),file);

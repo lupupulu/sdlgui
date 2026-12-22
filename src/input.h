@@ -22,8 +22,8 @@
 #ifndef SDLGUI_INPUT_H
 #define SDLGUI_INPUT_H
 
+#include <stdint.h>
 #include <stddef.h>
-#include <SDL3/SDL.h>
 #include "layout.h"
 #include "selection.h"
 
@@ -54,7 +54,7 @@ struct layout_input_t{
     unsigned selecting:1;
 
     TTF_Font *font;
-    unsigned text_color;
+    uint32_t text_color;
     draft_text_t *text_draft; // 输入文字 draft
     float text_width;         // 当前文字的逻辑宽度
     float text_scroll;        // 文字横向滚动偏移
@@ -72,7 +72,7 @@ struct layout_input_t{
 /* 创建输入框布局；text 可为 NULL，font 必须非 NULL；
  * max_bytes=0 表示不限制文本字节数。 */
 layout_input_t *layout_input_create(void *parent,float w,float h,align_pos_t align_pos,align_size_t align_size,
-    const char *text,TTF_Font *font,unsigned color,size_t max_bytes,
+    const char *text,TTF_Font *font,uint32_t color,size_t max_bytes,
     input_callback_func callback,void *data);
 
 /* 把 SDL 输入事件交给当前焦点输入框；处理了返回 1，未处理返回 0。
@@ -157,17 +157,17 @@ typedef struct {
     draft_texture_t *clear_icon; /* 程序化生成的 × */
     char *placeholder_text;      /* 占位文字副本，draft 借用它 */
 
-    unsigned color;              /* 背景：常态 */
-    unsigned hover_color;
-    unsigned focus_color;
-    unsigned border_color;       /* 0 表示不画边框 */
-    unsigned focus_border_color;
-    unsigned text_color;
-    unsigned placeholder_color;
-    unsigned caret_color;
-    unsigned clear_color;
-    unsigned selection_color;    /* 选区高亮（含 alpha） */
-    unsigned icon_color;         /* 只对控件自己生成的图标生效 */
+    uint32_t color;              /* 背景：常态 */
+    uint32_t hover_color;
+    uint32_t focus_color;
+    uint32_t border_color;       /* 0 表示不画边框 */
+    uint32_t focus_border_color;
+    uint32_t text_color;
+    uint32_t placeholder_color;
+    uint32_t caret_color;
+    uint32_t clear_color;
+    uint32_t selection_color;    /* 选区高亮（含 alpha） */
+    uint32_t icon_color;         /* 只对控件自己生成的图标生效 */
 
     float padding;
     float corner_radius;
@@ -178,15 +178,15 @@ typedef struct {
     float caret_width;
     float caret_inset;           /* 光标在字体行高之外增加的高度 */
     float line_height;           /* 字体行高（逻辑像素），光标高度用 */
-    unsigned long animation_time;   /* 背景/边框渐变时长，0=立即切换 */
-    unsigned long caret_blink_time; /* 光标一个亮灭周期的时长，0=常亮 */
+    uint64_t animation_time;   /* 背景/边框渐变时长，0=立即切换 */
+    uint64_t caret_blink_time; /* 光标一个亮灭周期的时长，0=常亮 */
 
-    unsigned shown_color;        /* 当前显示色（渐变中间值） */
-    unsigned shown_border;
-    unsigned anim_from_color;
-    unsigned anim_from_border;
-    unsigned anim_to_color;
-    unsigned anim_to_border;
+    uint32_t shown_color;        /* 当前显示色（渐变中间值） */
+    uint32_t shown_border;
+    uint32_t anim_from_color;
+    uint32_t anim_from_border;
+    uint32_t anim_to_color;
+    uint32_t anim_to_border;
     selection_t selection;
 
     size_t last_length;          /* 上一帧的文本状态，用于检测变化 */
@@ -214,10 +214,10 @@ typedef struct {
  * 左侧图标和清除按钮用 widget_input_set_icon()/widget_input_set_clear() 配置。 */
 widget_input_t *widget_input_create_raw(void *parent,float w,float h,float r,align_pos_t align_pos,align_size_t align_size,
     TTF_Font *font,const char *text,
-    unsigned color,unsigned hover_color,unsigned focus_color,
-    unsigned border_color,unsigned focus_border_color,
-    unsigned text_color,unsigned placeholder_color,unsigned caret_color,unsigned clear_color,
-    unsigned long animation_time,unsigned long caret_blink_time,
+    uint32_t color,uint32_t hover_color,uint32_t focus_color,
+    uint32_t border_color,uint32_t focus_border_color,
+    uint32_t text_color,uint32_t placeholder_color,uint32_t caret_color,uint32_t clear_color,
+    uint64_t animation_time,uint64_t caret_blink_time,
     input_change_func change_callback,void *change_data,
     input_callback_func submit_callback,void *submit_data);
 
@@ -248,8 +248,8 @@ void widget_input_set_clear(widget_input_t *input,int enable);
 void widget_input_focus(widget_input_t *input);
 void widget_input_blur(widget_input_t *input);
 int widget_input_is_focused(const widget_input_t *input);
-void widget_input_set_caret_blink(widget_input_t *input,unsigned long blink_time);
-void widget_input_set_selection_color(widget_input_t *input,unsigned color);
+void widget_input_set_caret_blink(widget_input_t *input,uint64_t blink_time);
+void widget_input_set_selection_color(widget_input_t *input,uint32_t color);
 /* 设置输入框的按键过滤器；filter 为 NULL 时移除。 */
 void widget_input_set_key_filter(widget_input_t *input,input_key_filter_func filter,void *data);
 

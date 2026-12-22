@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: LGPL-3.0-or-later */
 #define _GNU_SOURCE
+#include <stdint.h>
 #include <SDL3/SDL.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -38,7 +39,7 @@ static float create_extent(size_t index,void *data){
 
 static layout_t *create_row(size_t index,void *data){
     (void)data;
-    unsigned color=(index%2)==0?0xC0C0C0FFu:0xFFFFFFFFu;
+    uint32_t color=(index%2)==0?0xC0C0C0FFu:0xFFFFFFFFu;
     layout_rect_t *row=layout_rect_create(
         NULL,400.0f,ROW_HEIGHT,ALIGN_POS_FREE,ALIGN_SIZE_FIXED,color);
     if(row==NULL){

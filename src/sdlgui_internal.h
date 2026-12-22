@@ -22,8 +22,9 @@
 #ifndef SDLGUI_INTERNAL_H
 #define SDLGUI_INTERNAL_H
 
-#include <SDL3/SDL.h>
-#include "layout.h"
+#include <stdint.h>
+#include "sdlgui.h"
+#include "CDS/darray.h"
 
 void selection_frame_begin(void);
 void selection_frame_end(void);
@@ -46,7 +47,44 @@ int selection_menu_contains_point(float x,float y);
 void selection_context_target_removed(const void *target);
 
 /* 核心与 layout/input 模块共享的内部状态，不属于公开 API。 */
-extern SDL_Renderer *renderer;
+struct layout_window_t {
+    layout_t root;
+    layout_window_t *next;
+    SDL_Window *window;
+    SDL_Renderer *renderer;
+    SDL_Window *owned_window;
+    SDL_Renderer *owned_renderer;
+    int embedded,rendering,closing;
+    float ui_scale;
+    int ui_scale_locked,logical_width,logical_height;
+    int wide_width;
+    layout_window_mode_t window_mode;
+    layout_t *scroll_gesture_target;
+    float mouse_pos[2],mouse_wheel[2];
+    int mouse_buttons[5];
+    int touch_active,touch_moved;
+    float touch_start_x,touch_start_y,touch_last_y;
+
+    layout_input_t *focused_input,*input_hover;
+    struct SDL_Cursor *input_text_cursor;
+    int input_last_left;
+    struct draft_selection *focus;
+    struct SDL_Cursor *hand,*ibeam,*hover;
+    int visible,previous_down;
+    int right_previous,right_click,right_consumed;
+    widget_menu_t *context_menu;
+    draft_text_t *context_text;
+    layout_input_t *context_input;
+    size_t context_start,context_end;
+
+    SDL_Texture *builtin_lost_texture;
+    darray_t(struct icon_pair) icon_cache;
+};
+
+extern layout_window_t *sdlgui_current;
+int layout_default_event(void *p,layout_event_t ev,...);
+void theme_window_clear(void);
+void sdlgui_window_cursor(struct SDL_Cursor *cursor);
 int sdlgui_is_embedded(void);
 void sdlgui_sync_render_geometry(void);
 void sdlgui_consume_wheel(void);
@@ -55,6 +93,6 @@ void widget_messages_update(void);
 void theme_apply_preferences(const char *name,int cover);
 
 /* 读取可选的切片颜色，缺少键时使用控件原先的颜色。 */
-unsigned theme_color_or(const char *key,unsigned fallback);
+uint32_t theme_color_or(const char *key,uint32_t fallback);
 
 #endif

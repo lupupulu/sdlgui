@@ -19,6 +19,7 @@
  * SPDX-License-Identifier: LGPL-3.0-or-later
  */
 
+#include <stdint.h>
 #include "fontlookup.h"
 
 #include <stdio.h>
@@ -29,13 +30,12 @@
  * 系统字体只是一个 .ttc 文件时，需要告诉 SDL3_ttf 打开第几个 face，
  * 所以这里自己读 name 表。CoreText 和 Android 后端共用。 */
 #if defined(SDLGUI_FONT_BACKEND_CORETEXT)||defined(SDLGUI_FONT_BACKEND_ANDROID)
-#include <stdint.h>
 
-static uint16_t font_read_be16(const unsigned char *p){
+static uint16_t font_read_be16(const uint8_t *p){
     return (uint16_t)(((uint16_t)p[0]<<8)|p[1]);
 }
 
-static uint32_t font_read_be32(const unsigned char *p){
+static uint32_t font_read_be32(const uint8_t *p){
     return ((uint32_t)p[0]<<24)|((uint32_t)p[1]<<16)|((uint32_t)p[2]<<8)|p[3];
 }
 
@@ -44,11 +44,11 @@ static int font_read_at(FILE *fp,long offset,void *buffer,size_t size){
 }
 
 /* 把 name 表里的字符串转成 C 字符串；只接受 ASCII 的 PostScript 名 */
-static int font_copy_name(const unsigned char *raw,unsigned length,int wide,char *out,size_t out_size){
+static int font_copy_name(const uint8_t *raw,uint16_t length,int wide,char *out,size_t out_size){
     size_t n=0;
     if(wide){
-        for(unsigned i=0;i+1<length;i+=2){
-            unsigned ch=((unsigned)raw[i]<<8)|raw[i+1];
+        for(uint32_t i=0;i+1<length;i+=2){
+            uint16_t ch=font_read_be16(raw+i);
             if(ch==0){
                 continue;
             }
@@ -58,7 +58,7 @@ static int font_copy_name(const unsigned char *raw,unsigned length,int wide,char
             out[n++]=(char)ch;
         }
     }else{
-        for(unsigned i=0;i<length;i++){
+        for(uint32_t i=0;i<length;i++){
             if(raw[i]>0x7F||n+1>=out_size){
                 return 0;
             }
@@ -70,19 +70,19 @@ static int font_copy_name(const unsigned char *raw,unsigned length,int wide,char
 }
 
 static int font_sfnt_ps_name(FILE *fp,long base,char *out,size_t out_size){
-    unsigned char header[12];
+    uint8_t header[12];
     if(!font_read_at(fp,base,header,sizeof(header))){
         return 0;
     }
 
-    unsigned tables=font_read_be16(header+4);
+    uint16_t tables=font_read_be16(header+4);
     if(tables==0||tables>512){
         return 0;
     }
 
     long name_offset=-1;
-    for(unsigned i=0;i<tables;i++){
-        unsigned char record[16];
+    for(uint32_t i=0;i<tables;i++){
+        uint8_t record[16];
         if(!font_read_at(fp,base+12+(long)i*16,record,sizeof(record))){
             return 0;
         }
@@ -95,35 +95,35 @@ static int font_sfnt_ps_name(FILE *fp,long base,char *out,size_t out_size){
         return 0;
     }
 
-    unsigned char table[6];
+    uint8_t table[6];
     if(!font_read_at(fp,name_offset,table,sizeof(table))){
         return 0;
     }
-    unsigned count=font_read_be16(table+2);
-    unsigned storage=font_read_be16(table+4);
+    uint16_t count=font_read_be16(table+2);
+    uint16_t storage=font_read_be16(table+4);
     if(count==0||count>1024){
         return 0;
     }
 
-    unsigned best_rank=0;
+    uint8_t best_rank=0;
     long best_offset=0;
-    unsigned best_length=0;
+    uint16_t best_length=0;
 
-    for(unsigned i=0;i<count;i++){
-        unsigned char record[12];
+    for(uint32_t i=0;i<count;i++){
+        uint8_t record[12];
         if(!font_read_at(fp,name_offset+6+(long)i*12,record,sizeof(record))){
             return 0;
         }
-        unsigned platform=font_read_be16(record);
-        unsigned name_id=font_read_be16(record+6);
-        unsigned length=font_read_be16(record+8);
-        unsigned offset=font_read_be16(record+10);
+        uint16_t platform=font_read_be16(record);
+        uint16_t name_id=font_read_be16(record+6);
+        uint16_t length=font_read_be16(record+8);
+        uint16_t offset=font_read_be16(record+10);
         if(name_id!=6||length==0||length>512){
             continue;
         }
 
         /* Windows/Unicode 的 UTF-16BE 优先，Mac Roman 次之 */
-        unsigned rank=(platform==3||platform==0)?2:(platform==1?1:0);
+        uint8_t rank=(platform==3||platform==0)?2:(platform==1?1:0);
         if(rank>best_rank){
             best_rank=rank;
             best_offset=name_offset+(long)storage+offset;
@@ -134,7 +134,7 @@ static int font_sfnt_ps_name(FILE *fp,long base,char *out,size_t out_size){
         return 0;
     }
 
-    unsigned char raw[512];
+    uint8_t raw[512];
     if(!font_read_at(fp,best_offset,raw,best_length)){
         return 0;
     }
@@ -154,14 +154,14 @@ static int font_face_index(const char *path,const char *ps_name){
     }
 
     int index=0;
-    unsigned char header[12];
+    uint8_t header[12];
     if(font_read_at(fp,0,header,sizeof(header))&&memcmp(header,"ttcf",4)==0){
         uint32_t count=font_read_be32(header+8);
         if(count>256){
             count=256;
         }
         for(uint32_t i=0;i<count;i++){
-            unsigned char offset[4];
+            uint8_t offset[4];
             if(!font_read_at(fp,12+(long)i*4,offset,sizeof(offset))){
                 break;
             }
@@ -210,7 +210,6 @@ char *sdlgui_font_lookup(const char *name,int *index){
 
 #include <CoreFoundation/CoreFoundation.h>
 #include <CoreText/CoreText.h>
-#include <stdint.h>
 #include <strings.h>
 
 /* ---- CoreText 解析 ---- */
@@ -520,14 +519,14 @@ static int android_face_contains(const char *path,const char *needle){
         return -1;
     }
     int index=-1;
-    unsigned char header[12];
+    uint8_t header[12];
     if(font_read_at(fp,0,header,sizeof(header))&&memcmp(header,"ttcf",4)==0){
         uint32_t count=font_read_be32(header+8);
         if(count>256){
             count=256;
         }
         for(uint32_t i=0;i<count;i++){
-            unsigned char offset[4];
+            uint8_t offset[4];
             if(!font_read_at(fp,12+(long)i*4,offset,sizeof(offset))){
                 break;
             }
