@@ -29,7 +29,18 @@ PLATFORM_LDLIBS := -lfontconfig
 CDS_CFLAGS := -fvisibility=hidden
 endif
 CPPFLAGS += -Isrc $(PLATFORM_CPPFLAGS)
-CFLAGS ?= -O2 -g
+BUILD ?= RELEASE
+ifneq ($(filter DEBUG debug,$(BUILD)),)
+MODE := DEBUG
+CFLAGS += -g
+else ifneq ($(filter RELEASE release,$(BUILD)),)
+MODE := RELEASE
+CFLAGS += -O2 -flto
+LDFLAGS += -s -O2 -flto
+else
+$(error BUILD must be DEBUG or RELEASE)
+endif
+CPPFLAGS += -D$(MODE)
 PICFLAGS ?= -fPIC
 CFLAGS += -std=c99 -Wall -Wextra -Wshadow -MMD -MP $(PICFLAGS)
 LDLIBS += -lSDL3_ttf -lSDL3_image -lSDL3 $(PLATFORM_LDLIBS) -lm
@@ -67,6 +78,13 @@ src/CDS/%.h: | prepare-cds
 build:
 	mkdir -p $@
 
+# 切换模式时更新标记，同一模式下保留增量构建。
+.PHONY: FORCE
+build/.mode: FORCE | build
+	@printf '%s\n' '$(MODE)' > $@.tmp
+	@if cmp -s $@.tmp $@; then $(RM) $@.tmp; else mv $@.tmp $@; fi
+
+$(OBJS): build/.mode
 $(OBJS): | build prepare-cds
 build/%.o: src/%.c
 	$(CC) $(CPPFLAGS) $(CFLAGS) -c $< -o $@
@@ -130,7 +148,7 @@ uninstall:
 	-rmdir $(DESTDIR)$(THEMEDIR)/default/icon $(DESTDIR)$(THEMEDIR)/default $(DESTDIR)$(THEMEDIR) 2>/dev/null
 
 # 用独立翻译域和测试目录，不读写系统中已安装的应用翻译。
-build/locale-check: tests/locale_check.c src/sdlgui_i18n.c
+build/locale-check: tests/locale_check.c src/sdlgui_i18n.c build/.mode
 	$(CC) $(LDFLAGS) $(CPPFLAGS) $(CFLAGS) -USDLGUI_GETTEXT_PATH \
 		-DSDLGUI_GETTEXT_PATH='"global:locale:../locale:../Resources/locale"' \
 		$< src/sdlgui_i18n.c -o $@ $(LDLIBS)
@@ -147,6 +165,8 @@ build/vlist-check: tests/vlist_check.c build/libsdlgui.a
 build/window-check: tests/window_check.c build/libsdlgui.a
 	$(CC) $(LDFLAGS) $(CPPFLAGS) $(CFLAGS) $< build/libsdlgui.a -o $@ $(LDLIBS)
 
+# 自动检查使用固定样例，交互展示页遵循构建模式。
+check: export SDLGUI_THEME_PATH := $(CURDIR)/assets
 check: build/window-check build/showcase build/showcase-shared build/locale-check build/theme-check build/embedded-check build/vlist-check
 	SDL_VIDEODRIVER=dummy SDL_RENDER_DRIVER=software ./build/embedded-check
 	SDL_VIDEODRIVER=dummy SDL_RENDER_DRIVER=software ./build/window-check

@@ -319,11 +319,10 @@ static char *sdlgui_find_theme_config(const char *theme_path,const char *name){
     return found;
 }
 
-/* 运行时主题目录：可执行文件/应用包里的 assets、当前平台的用户/系统目录。
- * SDLGUI_THEME_PATH 环境变量会完全覆盖这份列表（见 load_theme_by_name）。 */
+/* 仅调试构建自动搜索构建目录及源码树中的主题。 */
 static char *sdlgui_build_theme_search_path(void){
     char *list=NULL;
-
+#ifdef DEBUG
     const char *base=SDL_GetBasePath();
     if(base!=NULL){
         static const char *subdirs[]={"assets","../assets","themes"};
@@ -336,6 +335,7 @@ static char *sdlgui_build_theme_search_path(void){
         }
     }
 
+#endif
     sdlgui_path_list_add(&list,SDLGUI_THEME_PATH);
     return list;
 }
@@ -394,8 +394,7 @@ void sdlgui_theme_init(const char *theme){
     free(owned);
 }
 
-/* 找资源文件：先按当前目录/绝对路径找，再找可执行文件旁边和上一级。
- * 应用包里的 assets 在 Contents/Resources/assets，开发时在仓库 assets。 */
+/* 保留调用方明确指定的资源路径，调试时额外查找源码树。 */
 static char *sdlgui_resolve_asset_path(const char *path){
     if(path==NULL||path[0]=='\0'){
         return NULL;
@@ -420,6 +419,7 @@ static char *sdlgui_resolve_asset_path(const char *path){
     }
     free(candidate);
 
+#ifdef DEBUG
     if(result==NULL){
         char *parent=sdlgui_join_path(base,"..");
         if(parent!=NULL){
@@ -432,7 +432,7 @@ static char *sdlgui_resolve_asset_path(const char *path){
             free(parent);
         }
     }
-
+#endif
     return result;
 }
 

@@ -30,8 +30,8 @@
 #include "widget.h"
 #include "input.h"
 
-/* 主题搜索路径的兜底值，统一先用户目录、后全局目录。运行时还会自动加入可执行
- * 文件/应用包里的 assets 目录；设置 SDLGUI_THEME_PATH 环境变量会完全覆盖。 */
+/* 主题搜索路径的兜底值，统一先用户目录、后全局目录。仅 DEBUG 自动加入
+ * 可执行文件相对的 assets、../assets 和 themes；设置 SDLGUI_THEME_PATH 环境变量会完全覆盖。 */
 #ifndef SDLGUI_THEME_PATH
 #if defined(_WIN32)
 #define SDLGUI_THEME_PATH "~/AppData/Local/sdlgui;C:/ProgramData/sdlgui"
@@ -45,12 +45,20 @@
 /* gettext 搜索目录，始终用 ':' 分隔多个路径；相对路径以可执行文件所在目录为
  * 基准，并支持 ~ 和 $VAR / ${VAR} 展开。由 sdlgui_i18n_init() 使用，可覆盖。 */
 #ifndef SDLGUI_GETTEXT_PATH
-#if defined(_WIN32)
-#define SDLGUI_GETTEXT_PATH "~/AppData/Local/sdlgui/locale:$PROGRAMDATA/sdlgui/locale:locale:../locale:../Resources/locale"
-#elif defined(__APPLE__)
-#define SDLGUI_GETTEXT_PATH "~/Library/Application Support/sdlgui/locale:/Library/Application Support/sdlgui/locale:/opt/homebrew/share/locale:/usr/local/share/locale:/usr/share/locale:locale:../locale:../Resources/locale"
+#ifdef DEBUG
+#define SDLGUI_LOCAL_LOCALE_PATH ":locale:../locale:../Resources/locale"
+#elif defined(_WIN32)||defined(__APPLE__)
+/* Windows 安装目录和 macOS 应用包中的翻译。 */
+#define SDLGUI_LOCAL_LOCALE_PATH ":locale"
 #else
-#define SDLGUI_GETTEXT_PATH "~/.local/share/locale:/usr/local/share/locale:/usr/share/locale:locale:../locale:../Resources/locale"
+#define SDLGUI_LOCAL_LOCALE_PATH ""
+#endif
+#if defined(_WIN32)
+#define SDLGUI_GETTEXT_PATH "~/AppData/Local/sdlgui/locale:$PROGRAMDATA/sdlgui/locale" SDLGUI_LOCAL_LOCALE_PATH
+#elif defined(__APPLE__)
+#define SDLGUI_GETTEXT_PATH "~/Library/Application Support/sdlgui/locale:/Library/Application Support/sdlgui/locale:/opt/homebrew/share/locale:/usr/local/share/locale:/usr/share/locale" SDLGUI_LOCAL_LOCALE_PATH
+#else
+#define SDLGUI_GETTEXT_PATH "~/.local/share/locale:/usr/local/share/locale:/usr/share/locale" SDLGUI_LOCAL_LOCALE_PATH
 #endif
 #endif
 

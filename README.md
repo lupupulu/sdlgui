@@ -48,7 +48,9 @@ git clone --branch v0.5.1 https://github.com/lupupulu/CDS.git ../CDS
 需要 C99 编译器、make、Git、Python 3、SDL3、SDL3_ttf、SDL3_image。Linux 还需要 fontconfig，macOS 使用 CoreText。构建不调用 pkg-config，依赖默认放在系统头文件/库目录；安装在自定义前缀时通过 `CPPFLAGS`、`LDFLAGS` 和 `LDLIBS` 追加路径和库。
 
 ```sh
-make            # 静态库 build/libsdlgui.a
+make            # 默认 RELEASE，生成静态库 build/libsdlgui.a
+make BUILD=DEBUG test   # 带调试信息，优先使用开发目录的主题
+make BUILD=RELEASE test # 使用用户和系统主题，与 make test 相同
 make shared     # 动态库 build/libsdlgui.so（macOS 为 .dylib，Windows 为 .dll + .dll.a）
 make check      # 无窗口测试静态和动态链接，验证控件、选区、主题切换和窗口模式
 make test       # 编译并运行控件展示页 build/showcase
@@ -57,6 +59,9 @@ make install     # 安装动态库、公开头文件和默认主题
 make uninstall   # 卸载动态库、公开头文件和默认主题
 make package     # 用当前源码树制作 Arch Linux 包到 build/archlinux/
 ```
+
+`BUILD=DEBUG` 定义 `DEBUG` 并使用 `-g`。`BUILD=RELEASE` 定义 `RELEASE`，使用 `-O2 -flto`，链接时加 `-s`。切换模式自动重建，输出文件名保持不变。
+调试构建在常规主题目录前依次搜索可执行文件相对的 `assets`、`../assets` 和 `themes`。发布构建跳过这三个目录。两种模式均可通过 `SDLGUI_THEME_PATH` 指定搜索路径。`make check` 使用仓库样例，交互式 `make test` 遵循所选模式。
 
 `make install` 安装动态库（`libsdlgui.so`/`.dylib`/`.dll`）、公开头文件
 （`sdlgui.h`、`sdlgui_fwd.h`、`sdlgui_i18n.h`、`theme.h`、`layout.h`、`widget.h`、`input.h`、`selection.h`）和默认主题
@@ -249,7 +254,7 @@ sdlgui_i18n_quit();
 
 域名不带扩展名，传入 `NULL` 或空串时使用 `SDLGUI_TEXT_DOMAIN`（默认 `pacman-gui`）。`sdlgui_i18n_init()` 按环境 locale 设置进程 locale 和 textdomain，并查找 `<语言>/LC_MESSAGES/pacman-gui.mo`。独立应用和嵌入宿主可以自行决定调用时机；未调用时界面和日志保持原文。`sdlgui_init(title,width,height,iconpath,theme)` 不再接收翻译域名。
 
-翻译目录链定义在 `sdlgui.h` 的 `SDLGUI_GETTEXT_PATH` 中，多个目录始终用 `:` 分隔，可用编译宏覆盖。默认先用户目录、再全局目录，最后是可执行文件相对的 `locale`、`../locale`、`../Resources/locale`。目录项支持 `~` 和 `$VAR`/`${VAR}` 展开，相对路径以可执行文件所在目录为基准。初始化时依次绑定目录，直到找到当前应用和语言的翻译；选中翻译文件后不再合并其他目录中的词条，未翻译的文本显示原文。所有目录都没有翻译时绑定到列表首项。
+翻译目录链定义在 `sdlgui.h` 的 `SDLGUI_GETTEXT_PATH` 中，多个目录始终用 `:` 分隔，可用编译宏覆盖。默认先用户目录、再全局目录。调试构建还查找可执行文件相对的 `locale`、`../locale`、`../Resources/locale`。Windows 和 macOS 发布构建保留安装包中的 `locale`。目录项支持 `~` 和 `$VAR`/`${VAR}` 展开，相对路径以可执行文件所在目录为基准。初始化时依次绑定目录，直到找到当前应用和语言的翻译；选中翻译文件后不再合并其他目录中的词条，未翻译的文本显示原文。所有目录都没有翻译时绑定到列表首项。
 
 ## Android
 
