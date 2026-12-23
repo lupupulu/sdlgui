@@ -173,6 +173,8 @@ static const layout_type_t package_card_type[]={PACKAGE_CARD,LAYOUT_DEFAULT,TYPE
 
 实例名是借用字符串，可省略，也可以在不同窗口重复。使用 `layout_find(root,"preview")` 查找首个匹配项，`layout_dump(root)` 输出布局树。两者都只遍历已创建的虚拟列表项。
 
+窗口的首成员就是根布局，`layout_base(window)` 和 `sdlgui_window_root(window)` 返回同一地址。按钮、开关、复选框和菜单项都直接以 `layout_button_t` 开头，共用按钮的命中框和鼠标状态。用 `layout_base(button)->width` 读取宽度，用 `layout_base(button)->enable` 控制启用状态。原先的 `menu_item->button` 对应现在的 `&menu_item->l`。内部按钮回调用于驱动控件状态，应用回调仍通过控件构造函数传入。
+
 公共布局结构已扩展，升级时需要重新编译依赖 sdlgui 的程序和自定义控件。
 
 ## 展示页启动参数

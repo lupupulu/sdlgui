@@ -183,12 +183,12 @@ void layout_root_resize(int w,int h){
     if(w<=0||h<=0){
         return;
     }
-    sdlgui_current->root.width=w;
-    sdlgui_current->root.height=h;
+    sdlgui_current->l.width=w;
+    sdlgui_current->l.height=h;
     layout_window_mode_t next=w>=sdlgui_current->wide_width?LAYOUT_WINDOW_WIDE:LAYOUT_WINDOW_NARROW;
     if(next!=sdlgui_current->window_mode){
         sdlgui_current->window_mode=next;
-        layout_walk(&sdlgui_current->root,layout_broadcast_mode,0,NULL);
+        layout_walk(&sdlgui_current->l,layout_broadcast_mode,0,NULL);
     }
 }
 
@@ -214,24 +214,24 @@ void layout_root_update(void){
     layout_root_resize(w,h);
 
     selection_mouse_frame_begin();
-    layout_mouse(&sdlgui_current->root);
+    layout_mouse(&sdlgui_current->l);
     sdlgui_consume_wheel();   /* 滚轮增量只在本帧的鼠标遍历中生效 */
-    layout_dispatch(&sdlgui_current->root,LAYOUT_EV_UPDATE);
-    layout_update_sons((sublayout_t *)&sdlgui_current->root);
+    layout_dispatch(&sdlgui_current->l,LAYOUT_EV_UPDATE);
+    layout_update_sons((sublayout_t *)&sdlgui_current->l);
     widget_messages_update();
 }
 const layout_t *layout_root_get(void){
-    return &sdlgui_current->root;
+    return &sdlgui_current->l;
 }
 layout_t *layout_root_get_layout(void){
-    return &sdlgui_current->root;
+    return &sdlgui_current->l;
 }
 
 float layout_root_width(void){
-    return sdlgui_current->root.width;
+    return sdlgui_current->l.width;
 }
 float layout_root_height(void){
-    return sdlgui_current->root.height;
+    return sdlgui_current->l.height;
 }
 
 
@@ -332,7 +332,7 @@ static void layout_sublayout_draw(sublayout_t *sl){
 
 void layout_root_draw(void){
     selection_frame_begin();
-    layout_sublayout_draw((sublayout_t *)&sdlgui_current->root);
+    layout_sublayout_draw((sublayout_t *)&sdlgui_current->l);
     selection_frame_end();
 }
 
@@ -357,7 +357,7 @@ void *layout_create_typed(const layout_type_t *type,size_t siz,layout_t *parent,
     if(siz<sizeof(layout_t)){
         return NULL;
     }
-    if(parent&&(!parent->son_resizable||parent->window_id!=sdlgui_current->root.window_id)){
+    if(parent&&(!parent->son_resizable||parent->window_id!=sdlgui_current->l.window_id)){
         return NULL;
     }
 
@@ -379,7 +379,7 @@ void *layout_create_typed(const layout_type_t *type,size_t siz,layout_t *parent,
         parent->son_size++;
     }
 
-    new->window_id=sdlgui_current->root.window_id;
+    new->window_id=sdlgui_current->l.window_id;
     new->type=type?type:layout_type;
     new->enable=1;         // 新建的布局默认启用
     new->active=1;
@@ -454,7 +454,7 @@ int layout_attach(layout_t *child,layout_t *parent){
             return 0;
         }
     }
-    if(child->window_id!=sdlgui_current->root.window_id){
+    if(child->window_id!=sdlgui_current->l.window_id){
         return 0;
     }
     if(child->parent==(sublayout_t *)parent){
@@ -624,7 +624,7 @@ static layout_t *layout_scroll_find(layout_t *l,float x,float y){
 }
 
 void layout_scroll_begin(float x,float y){
-    sdlgui_current->scroll_gesture_target=layout_scroll_find(&sdlgui_current->root,x,y);
+    sdlgui_current->scroll_gesture_target=layout_scroll_find(&sdlgui_current->l,x,y);
 }
 
 int layout_scroll_drag(float delta){
@@ -670,7 +670,7 @@ void layout_mouse(void *p){
     if(!layout_mouse_traversable(l)){
         return;
     }
-    if(l==&sdlgui_current->root){
+    if(l==&sdlgui_current->l){
         layout_input_root_mouse();
     }
 
@@ -743,7 +743,7 @@ static int layout_rect_event(void *p,layout_event_t ev,...){
 }
 
 layout_rect_t *layout_rect_create(void *parent,float w,float h,align_pos_t align_pos,align_size_t align_size,uint32_t color){
-    layout_t *p=parent?parent:&sdlgui_current->root;
+    layout_t *p=parent?parent:&sdlgui_current->l;
     layout_rect_t *r=layout_create_typed(layout_rect_type,sizeof(layout_rect_t),p,w,h,layout_rect_event,align_pos,align_size);
     if(r){
         r->color=color;
@@ -862,7 +862,7 @@ layout_label_t *layout_label_create(void *parent,float w,float h,align_pos_t ali
     }
     memcpy(copy,text,length+1);
 
-    layout_t *p=parent?parent:&sdlgui_current->root;
+    layout_t *p=parent?parent:&sdlgui_current->l;
     layout_label_t *label=layout_create_typed(layout_label_type,
         sizeof(*label),
         p,
@@ -897,7 +897,7 @@ int draft_text_rebuild_cache(draft_text_t *d);
 
 static void draft_update_layout(sublayout_t *sl){
     if(sl->parent==NULL){
-        sl->parent=(sublayout_t *)&sdlgui_current->root;
+        sl->parent=(sublayout_t *)&sdlgui_current->l;
     }
     layout_align(sl);
 }
@@ -2633,7 +2633,7 @@ bbox_rrect_t *bbox_create_rrect(align_pos_t align_pos,align_size_t align_size,fl
     return bbox;
 }
 
-static int layout_button_event(void *p,layout_event_t ev,...){
+int layout_button_event(void *p,layout_event_t ev,...){
     switch(ev){
     case LAYOUT_EV_UPDATE: layout_update(p);return 0;
     case LAYOUT_EV_CLEAR: layout_button_clear(p);return 0;
@@ -2642,42 +2642,56 @@ static int layout_button_event(void *p,layout_event_t ev,...){
     }
 }
 
+/* 基础布局由 layout_create_typed 初始化。单个判定框和可变参数共用同一套状态。 */
+static void layout_button_bind(layout_button_t *l,button_callback_func callback,void *data,bbox_t **boxes,size_t count){
+    l->need_bounce=1;
+    l->status=BUTTON_STATUS_OUT;
+    l->callback=callback;
+    l->data=data;
+    l->sublayout_resizable=1;
+    l->bboxes=boxes;
+    l->bboxes_size=count;
+    for(size_t i=0;i<count;i++){
+        boxes[i]->parent=(sublayout_t *)l;
+    }
+}
+
+int layout_button_init(layout_button_t *button,button_callback_func callback,void *data,bbox_t *bbox){
+    if(!bbox){
+        return 0;
+    }
+    bbox_t **boxes=malloc(sizeof(*boxes));
+    if(!boxes){
+        return 0;
+    }
+    boxes[0]=bbox;
+    layout_button_bind(button,callback,data,boxes,1);
+    return 1;
+}
+
 layout_button_t *layout_button_create(void *parent,float w,float h,align_pos_t align_pos,align_size_t align_size,button_callback_func callback,void *data,...){
-    layout_t *p=parent?parent:&sdlgui_current->root;
+    layout_t *p=parent?parent:&sdlgui_current->l;
     layout_button_t *l=layout_create_typed(layout_button_type,sizeof(layout_button_t),p,w,h,layout_button_event,align_pos,align_size);
     if(l==NULL){
         return NULL;
     }
 
-    l->need_bounce=1;
-    l->left_last_state=0;
-    l->hover_last=0;
-    l->pressed_inside=0;
-    l->status=BUTTON_STATUS_OUT;
-    l->callback=callback;
-    l->data=data;
-    l->sublayout_resizable=1;
-    l->bboxes=NULL;
-    l->bboxes_size=0;
-
     va_list arg;
     va_start(arg,data);
-
     darray_t(bbox_t*) bboxes;
     da_init(&bboxes);
-
     bbox_t *bbox=NULL;
     while((bbox=va_arg(arg,bbox_t*))!=NULL){
-        bbox->parent=(sublayout_t *)&l->l;
         if(da_add(sizeof(bbox),&bboxes,&bbox)!=0){
-            break;
+            va_end(arg);
+            da_clear(&bboxes);
+            layout_detach(&l->l);
+            layout_delete(&l->l);
+            return NULL;
         }
     }
-
-    l->bboxes=bboxes.arr;
-    l->bboxes_size=bboxes.size;
-
     va_end(arg);
+    layout_button_bind(l,callback,data,bboxes.arr,bboxes.size);
     return l;
 }
 
@@ -3003,7 +3017,7 @@ static int layout_list_event(void *p,layout_event_t ev,...){
 }
 
 layout_list_t *layout_list_create(void *parent,float w,float h,align_pos_t align_pos,align_size_t align_size,int direction,...){
-    layout_t *parent_layout=parent?parent:&sdlgui_current->root;
+    layout_t *parent_layout=parent?parent:&sdlgui_current->l;
     layout_list_t *l=layout_create_typed(layout_list_type,
         sizeof(layout_list_t),parent_layout,w,h,layout_list_event,align_pos,align_size);
     if(l==NULL){
@@ -3480,7 +3494,7 @@ layout_vlist_t *layout_vlist_create(void *parent,float w,float h,align_pos_t ali
         return NULL;
     }
 
-    layout_t *parent_layout=parent?parent:&sdlgui_current->root;
+    layout_t *parent_layout=parent?parent:&sdlgui_current->l;
     layout_vlist_t *l=layout_create_typed(layout_vlist_type,
         sizeof(layout_vlist_t),parent_layout,w,h,layout_vlist_event,align_pos,align_size);
     if(l==NULL){
@@ -3926,7 +3940,7 @@ layout_tab_t *layout_tab_create(void *parent,float w,float h,align_pos_t align_p
         return NULL;
     }
 
-    layout_t *parent_layout=parent!=NULL?(layout_t *)parent:&sdlgui_current->root;
+    layout_t *parent_layout=parent!=NULL?(layout_t *)parent:&sdlgui_current->l;
     layout_tab_t *tab=(layout_tab_t *)layout_create_typed(layout_tab_type,
         sizeof(*tab),
         parent_layout,
@@ -3979,8 +3993,8 @@ layout_tab_t *layout_tab_create(void *parent,float w,float h,align_pos_t align_p
 
 
 void layout_quit(void){
-    layout_delete(&sdlgui_current->root);
-    sdlgui_current->root.son_size=0;
+    layout_delete(&sdlgui_current->l);
+    sdlgui_current->l.son_size=0;
     sdlgui_current->window_mode=LAYOUT_WINDOW_NARROW;
     sdlgui_current->wide_width=LAYOUT_DEFAULT_WIDE_WIDTH;
 }

@@ -458,7 +458,7 @@ int sdlgui_init_video(void){
 }
 
 static int sdlgui_init_layout(void){
-    sdlgui_current->root.window_id=SDL_GetWindowID(sdlgui_current->window);
+    sdlgui_current->l.window_id=SDL_GetWindowID(sdlgui_current->window);
     sdlgui_sync_render_geometry();
     if(sdlgui_current->logical_width<=0||sdlgui_current->logical_height<=0){
         return SDL_SetError(_("Invalid SDLGUI render size"));
@@ -585,7 +585,7 @@ void sdlgui_init(const char *title,int width,int height,const char *iconpath,con
 
 /* 主窗口静态存储，兼容初始化前的布局操作。附加窗口按创建顺序的逆序回收。 */
 #define WINDOW_INITIALIZER { \
-    .root={.type=layout_window_type,.son_resizable=1,.enable=1,.active=1,.event=layout_default_event}, \
+    .l={.type=layout_window_type,.son_resizable=1,.enable=1,.active=1,.event=layout_default_event}, \
     .ui_scale=1.0f,.wide_width=LAYOUT_DEFAULT_WIDE_WIDTH \
 }
 static layout_window_t main_window=WINDOW_INITIALIZER;
@@ -602,7 +602,7 @@ layout_window_t *sdlgui_window_current(void){
 
 layout_window_t *sdlgui_window_find(SDL_WindowID id){
     for(layout_window_t *w=&main_window;w;w=w->next){
-        if(id&&w->root.window_id==id){
+        if(id&&w->l.window_id==id){
             return w;
         }
     }
@@ -620,7 +620,7 @@ int sdlgui_window_set_current(layout_window_t *w){
 }
 
 layout_t *sdlgui_window_root(layout_window_t *w){
-    return w?&w->root:NULL;
+    return layout_base(w);
 }
 
 layout_window_t *layout_get_window(const void *node){
@@ -788,7 +788,7 @@ void sdlgui_message_fmt(const char *format,...){
 
 void sdlgui_set_window(SDL_Window *w){
     sdlgui_current->window=w;
-    sdlgui_current->root.window_id=w?SDL_GetWindowID(w):0;
+    sdlgui_current->l.window_id=w?SDL_GetWindowID(w):0;
 }
 SDL_Window *sdlgui_get_window(void){
     return sdlgui_current->window;

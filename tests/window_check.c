@@ -44,6 +44,7 @@ int main(void){
     sdlgui_init("main",900,400,NULL,"");
     layout_window_t *main_window=sdlgui_window_main();
     layout_t *root=layout_root_get_layout();
+    CHECK(layout_base(main_window)==root&&layout_is(root,LAYOUT_WINDOW));
     SDL_WindowID id=SDL_GetWindowID(sdlgui_get_window());
     SDL_Texture *icon=theme_obtain_icon("missing",16);
     CHECK(icon&&SDL_GetRendererFromTexture(icon)==sdlgui_get_renderer());

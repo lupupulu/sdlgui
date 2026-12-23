@@ -27,7 +27,7 @@
 #include "theme.h"
 
 typedef struct {
-    layout_t l;
+    layout_button_t l;
     button_callback_func callback;
     void *data;                      /* 用户回调数据，由调用方持有 */
 
@@ -70,7 +70,7 @@ int widget_button_set_text(widget_button_t *button,const char *text);
 typedef void (*widget_switch_callback_func)(int on,void *data);
 
 typedef struct {
-    layout_t l;
+    layout_button_t l;
     draft_rrect_t *track;
     draft_texture_t *knob;
     float progress;
@@ -102,7 +102,7 @@ void widget_switch_set(widget_switch_t *sw,int on);
 
 
 typedef struct {
-    layout_t l;
+    layout_button_t l;
     draft_rrect_t *box;
     draft_texture_t *outline;
     draft_texture_t *correct;
@@ -410,12 +410,11 @@ typedef struct widget_menu_t widget_menu_t;
 typedef button_callback_func widget_menu_callback_func;
 
 typedef struct {
-    layout_t l;
+    layout_button_t l;
     widget_menu_t *menu;
     char *text;
     draft_texture_t *label;
     draft_rrect_part_t *highlight;
-    layout_button_t *button;
     button_callback_func callback;
     void (*simple_callback)(void *data);
     void *data;

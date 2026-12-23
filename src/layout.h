@@ -124,8 +124,8 @@ typedef uint32_t layout_type_t;
     X(LAYOUT_VLIST,7,layout_vlist,LAYOUT_DEFAULT,TYPE_END) \
     X(LAYOUT_TAB,8,layout_tab,LAYOUT_DEFAULT,TYPE_END) \
     X(LAYOUT_INPUT,9,layout_input,LAYOUT_DEFAULT,TYPE_END) \
-    X(WIDGET_BUTTON,0x1000,widget_button,LAYOUT_DEFAULT,TYPE_END) \
-    X(WIDGET_SWITCH,0x1001,widget_switch,LAYOUT_DEFAULT,TYPE_END) \
+    X(WIDGET_BUTTON,0x1000,widget_button,LAYOUT_BUTTON,LAYOUT_DEFAULT,TYPE_END) \
+    X(WIDGET_SWITCH,0x1001,widget_switch,LAYOUT_BUTTON,LAYOUT_DEFAULT,TYPE_END) \
     X(WIDGET_SELECTOR,0x1002,widget_selector,LAYOUT_LIST,LAYOUT_DEFAULT,TYPE_END) \
     X(WIDGET_SELECTOR_LABEL,0x1003,widget_selector_label,LAYOUT_DEFAULT,TYPE_END) \
     X(WIDGET_TABS,0x1004,widget_tabs,LAYOUT_DEFAULT,TYPE_END) \
@@ -135,10 +135,10 @@ typedef uint32_t layout_type_t;
     X(WIDGET_ITEM_ICON,0x1008,widget_item_icon,LAYOUT_DEFAULT,TYPE_END) \
     X(WIDGET_ITEM,0x1009,widget_item,LAYOUT_DEFAULT,TYPE_END) \
     X(WIDGET_ITEM_LIST,0x100a,widget_item_list,LAYOUT_DEFAULT,TYPE_END) \
-    X(WIDGET_MENU_ITEM,0x100b,widget_menu_item,LAYOUT_DEFAULT,TYPE_END) \
+    X(WIDGET_MENU_ITEM,0x100b,widget_menu_item,LAYOUT_BUTTON,LAYOUT_DEFAULT,TYPE_END) \
     X(WIDGET_MENU,0x100c,widget_menu,LAYOUT_DEFAULT,TYPE_END) \
     X(WIDGET_MESSAGE,0x100d,widget_message,LAYOUT_DEFAULT,TYPE_END) \
-    X(WIDGET_CHECKBOX,0x100e,widget_checkbox,LAYOUT_DEFAULT,TYPE_END) \
+    X(WIDGET_CHECKBOX,0x100e,widget_checkbox,LAYOUT_BUTTON,LAYOUT_DEFAULT,TYPE_END) \
     X(WIDGET_TAB,0x100f,widget_tab,LAYOUT_RECT,LAYOUT_DEFAULT,TYPE_END) \
     X(WIDGET_INPUT,0x1010,widget_input,LAYOUT_DEFAULT,TYPE_END) \
     X(INPUT_PLACEHOLDER,0x1100,input_placeholder,LAYOUT_DEFAULT,TYPE_END) \
@@ -216,6 +216,11 @@ struct layout_t{
     unsigned animating:1;
     uint64_t animation_start;
 };
+
+/* 仅适用于以 layout_t 或其派生布局开头的对象，不能用于 draft 和 bbox。 */
+static inline layout_t *layout_base(void *p){
+    return (layout_t *)p;
+}
 
 /* parent==NULL 时创建不挂接的孤儿布局；使用前需要 layout_attach()。
  * update/mouse 只处理该布局自身；子布局的遍历由 layout_update_sons()/layout_mouse()

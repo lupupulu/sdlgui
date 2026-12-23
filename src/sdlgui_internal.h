@@ -48,7 +48,7 @@ void selection_context_target_removed(const void *target);
 
 /* 核心与 layout/input 模块共享的内部状态，不属于公开 API。 */
 struct layout_window_t {
-    layout_t root;
+    layout_t l;
     layout_window_t *next;
     SDL_Window *window;
     SDL_Renderer *renderer;
@@ -82,6 +82,9 @@ struct layout_window_t {
 };
 
 extern layout_window_t *sdlgui_current;
+/* 在已清零的派生布局上初始化按钮，成功后接管判定框。 */
+int layout_button_init(layout_button_t *button,button_callback_func callback,void *data,bbox_t *bbox);
+int layout_button_event(void *p,layout_event_t ev,...);
 int layout_default_event(void *p,layout_event_t ev,...);
 void theme_window_clear(void);
 void sdlgui_window_cursor(struct SDL_Cursor *cursor);

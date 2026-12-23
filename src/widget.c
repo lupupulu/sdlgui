@@ -98,13 +98,13 @@ static void widget_button_animation(void *p,uint64_t elapsed){
     if(elapsed<button->duration){
         return;
     }
-    layout_set_animation(&button->l,0);
+    layout_set_animation(layout_base(button),0);
     if(button->trigger_hold){
         button->trigger_hold=0;
         if(button->pending_status!=BUTTON_STATUS_TRIGGER){
             button->origin_color=button->background->color;
             button->target_color=widget_button_status_color(button,button->pending_status);
-            layout_set_animation(&button->l,1);
+            layout_set_animation(layout_base(button),1);
         }
     }
 }
@@ -124,7 +124,7 @@ static void widget_button_callback(int status,void *data){
         widget->pending_status=BUTTON_STATUS_TRIGGER;
     }
 
-    layout_set_animation(&widget->l,1);
+    layout_set_animation(layout_base(widget),1);
 
     if(status==BUTTON_STATUS_TRIGGER&&widget->callback!=NULL){
         widget->callback(status,widget->data);
@@ -134,13 +134,13 @@ static void widget_button_callback(int status,void *data){
 static int widget_button_event(void *p,layout_event_t ev,...){
     switch(ev){
     case LAYOUT_EV_DRAW: widget_button_draw(p);return 0;
-    case LAYOUT_EV_UPDATE: layout_update(p);return 0;
-    case LAYOUT_EV_CLEAR: widget_button_clear_visuals(p);return 0;
+    case LAYOUT_EV_CLEAR: widget_button_clear_visuals(p);break;
     case LAYOUT_EV_ANIMATE:
         widget_button_animation(p,SDL_GetTicks()-((layout_t *)p)->animation_start);
         return 0;
-    default: return LAYOUT_EVENT_UNHANDLED;
+    default: break;
     }
+    return layout_button_event(p,ev);
 }
 
 static widget_button_t *widget_button_create_internal(void *parent,float w,float h,float r,align_pos_t align_pos,align_size_t align_size,
@@ -175,8 +175,8 @@ static widget_button_t *widget_button_create_internal(void *parent,float w,float
     const char *context=text!=NULL?text:"";
     widget->background=draft_create_rrect(ALIGN_POS_CENTER,ALIGN_SIZE_FILL,w,h,r,color,border_color);
     if(widget->background==NULL||!widget_button_set_text(widget,context)){
-        layout_detach(&widget->l);
-        layout_delete(&widget->l);
+        layout_detach(layout_base(widget));
+        layout_delete(layout_base(widget));
         return NULL;
     }
     widget->background->parent=(sublayout_t *)widget;
@@ -189,10 +189,10 @@ static widget_button_t *widget_button_create_internal(void *parent,float w,float
     widget->pending_status=BUTTON_STATUS_OUT;
 
     bbox_rrect_t *bbox=bbox_create_rrect(ALIGN_POS_CENTER,ALIGN_SIZE_FILL,w,h,r);
-    if(bbox==NULL||layout_button_create(widget,w,h,ALIGN_POS_CENTER,ALIGN_SIZE_FILL,widget_button_callback,widget,bbox,NULL)==NULL){
+    if(!layout_button_init(&widget->l,widget_button_callback,widget,(bbox_t *)bbox)){
         free(bbox);
-        layout_detach(&widget->l);
-        layout_delete(&widget->l);
+        layout_detach(layout_base(widget));
+        layout_delete(layout_base(widget));
         return NULL;
     }
     return widget;
@@ -311,13 +311,14 @@ static void widget_switch_animation(void *p,uint64_t elapsed){
     float progress=sw->start_progress+(sw->on?step:-step);
     sw->progress=SDL_clamp(progress,0.0f,1.0f);
     if(sw->progress==(sw->on?1.0f:0.0f)){
-        layout_set_animation(&sw->l,0);
+        layout_set_animation(layout_base(sw),0);
     }
 }
 
 static void widget_switch_update(void *p){
+    layout_t *l=layout_base(p);
     widget_switch_t *sw=p;
-    layout_update(&sw->l);
+    layout_update(l);
     draft_rrect_t *track=sw->track;
     float track_w=track->width;
     float track_h=track->height;
@@ -325,9 +326,9 @@ static void widget_switch_update(void *p){
         return;
     }
 
-    float track_x=sw->l.x+(sw->l.width-track_w)/2.0f;
+    float track_x=l->x+(l->width-track_w)/2.0f;
     track->x=track_x;
-    track->y=sw->l.y+(sw->l.height-track_h)/2.0f;
+    track->y=l->y+(l->height-track_h)/2.0f;
     /* 固定轨道轮廓，颜色和旋钮共用进度，反向切换时也保持连续。 */
     track->color=widget_color_interpolate(sw->on_color,sw->off_color,sw->progress);
     track->r=sw->corner_radius;
@@ -354,12 +355,13 @@ static int widget_switch_event(void *p,layout_event_t ev,...){
     switch(ev){
     case LAYOUT_EV_DRAW: widget_switch_draw(p);return 0;
     case LAYOUT_EV_UPDATE: widget_switch_update(p);return 0;
-    case LAYOUT_EV_CLEAR: widget_switch_clear(p);return 0;
+    case LAYOUT_EV_CLEAR: widget_switch_clear(p);break;
     case LAYOUT_EV_ANIMATE:
         widget_switch_animation(p,SDL_GetTicks()-((layout_t *)p)->animation_start);
         return 0;
-    default: return LAYOUT_EVENT_UNHANDLED;
+    default: break;
     }
+    return layout_button_event(p,ev);
 }
 
 widget_switch_t *widget_switch_create_raw(void *parent,float w,float track_h,float knob_h,
@@ -401,24 +403,18 @@ widget_switch_t *widget_switch_create_raw(void *parent,float w,float track_h,flo
     sw->data=data;
 
     bbox_rrect_t *bbox=bbox_create_rrect(ALIGN_POS_CENTER,ALIGN_SIZE_FILL,w,height,corner_radius);
-    if(bbox==NULL){
-        layout_detach(&sw->l);
-        layout_delete(&sw->l);
-        return NULL;
-    }
-    layout_button_t *button=layout_button_create(sw,w,track_h,ALIGN_POS_CENTER,ALIGN_SIZE_FILL,widget_switch_button_callback,sw,bbox,NULL);
-    if(button==NULL){
+    if(!layout_button_init(&sw->l,widget_switch_button_callback,sw,(bbox_t *)bbox)){
         free(bbox);
-        layout_detach(&sw->l);
-        layout_delete(&sw->l);
+        layout_detach(layout_base(sw));
+        layout_delete(layout_base(sw));
         return NULL;
     }
 
     sw->track=draft_create_rrect(ALIGN_POS_CENTER,ALIGN_SIZE_FIXED,track_w,track_h,corner_radius,off_color,0);
     sw->knob=draft_create_texture(ALIGN_POS_CENTER_Y,ALIGN_SIZE_FIXED,knob_icon,0.0f,knob_h);
     if(sw->track==NULL||sw->knob==NULL){
-        layout_detach(&sw->l);
-        layout_delete(&sw->l);
+        layout_detach(layout_base(sw));
+        layout_delete(layout_base(sw));
         return NULL;
     }
     sw->track->parent=(sublayout_t *)sw;
@@ -468,7 +464,7 @@ void widget_switch_set(widget_switch_t *sw,int on){
 
     sw->start_progress=sw->progress;
     sw->on=state;
-    layout_set_animation(&sw->l,1);
+    layout_set_animation(layout_base(sw),1);
     widget_switch_update(sw);
 }
 
@@ -2820,8 +2816,8 @@ widget_item_t *widget_item_switch_create(void *parent,const char *text,const cha
         return NULL;
     }
 
-    sw->l.align_pos=ALIGN_POS_FREE;
-    sw->l.align_size=ALIGN_SIZE_FIXED;
+    layout_base(sw)->align_pos=ALIGN_POS_FREE;
+    layout_base(sw)->align_size=ALIGN_SIZE_FIXED;
     item->widget=sw;
 
     widget_item_update(item);
@@ -2846,8 +2842,8 @@ widget_item_t *widget_item_with_button_create(void *parent,const char *text,cons
         return NULL;
     }
 
-    btn->l.align_pos=ALIGN_POS_FREE;
-    btn->l.align_size=ALIGN_SIZE_FIXED;
+    layout_base(btn)->align_pos=ALIGN_POS_FREE;
+    layout_base(btn)->align_size=ALIGN_SIZE_FIXED;
     item->widget=btn;
 
     widget_item_update(item);
@@ -3037,13 +3033,13 @@ static void widget_menu_item_clear_data(widget_menu_item_t *item){
     item->highlight=NULL;
     free(item->text);
     item->text=NULL;
-    item->button=NULL;
     item->callback=NULL;
     item->simple_callback=NULL;
     item->hover=0;
 }
 
 static void widget_menu_item_draw(void *p){
+    layout_t *l=layout_base(p);
     widget_menu_item_t *item=p;
     if(item==NULL){
         return;
@@ -3051,10 +3047,10 @@ static void widget_menu_item_draw(void *p){
     if(item->hover&&item->highlight!=NULL&&item->menu!=NULL&&item->menu->background!=NULL){
         item->highlight->rrect=item->menu->background;
         item->highlight->rect=(SDL_FRect){
-            .x=item->l.x,
-            .y=item->l.y,
-            .w=item->l.width,
-            .h=item->l.height
+            .x=l->x,
+            .y=l->y,
+            .w=l->width,
+            .h=l->height
         };
         item->highlight->color=item->menu->highlight_color;
         item->highlight->border_color=item->menu->highlight_color;
@@ -3066,28 +3062,26 @@ static void widget_menu_item_draw(void *p){
 }
 
 static void widget_menu_item_update(void *p){
+    layout_t *l=layout_base(p);
     widget_menu_item_t *item=p;
     if(item==NULL){
         return;
     }
-    layout_update(&item->l);
+    layout_update(l);
     if(item->label!=NULL){
-        item->label->x=item->l.x+WIDGET_MENU_ITEM_PADDING;
-        item->label->y=item->l.y+(item->l.height-item->label->height)/2.0f;
+        item->label->x=l->x+WIDGET_MENU_ITEM_PADDING;
+        item->label->y=l->y+(l->height-item->label->height)/2.0f;
     }
-}
-
-static void widget_menu_item_event_clear(void *p){
-    widget_menu_item_clear_data(p);
 }
 
 static int widget_menu_item_event(void *p,layout_event_t ev,...){
     switch(ev){
     case LAYOUT_EV_DRAW: widget_menu_item_draw(p);return 0;
     case LAYOUT_EV_UPDATE: widget_menu_item_update(p);return 0;
-    case LAYOUT_EV_CLEAR: widget_menu_item_event_clear(p);return 0;
-    default: return LAYOUT_EVENT_UNHANDLED;
+    case LAYOUT_EV_CLEAR: widget_menu_item_clear_data(p);break;
+    default: break;
     }
+    return layout_button_event(p,ev);
 }
 
 static void widget_menu_item_button_callback(int status,void *data){
@@ -3138,7 +3132,7 @@ static widget_menu_item_t *widget_menu_item_create(widget_menu_t *menu,const cha
     item->data=data;
     item->text=SDL_strdup(text);
     if(item->text==NULL){
-        layout_delete(&item->l);
+        layout_delete(layout_base(item));
         return NULL;
     }
 
@@ -3146,29 +3140,29 @@ static widget_menu_item_t *widget_menu_item_create(widget_menu_t *menu,const cha
         ALIGN_POS_FREE,ALIGN_SIZE_FIXED,
         menu->font,item->text,0.0f,0.0f,menu->text_color);
     if(item->label==NULL){
-        layout_delete(&item->l);
+        layout_delete(layout_base(item));
         return NULL;
     }
-    item->label->parent=(sublayout_t *)&item->l;
+    item->label->parent=(sublayout_t *)item;
     item->content_width=item->label->width;
     item->label->height=SDL_min(item->label->height,menu->item_height);
 
     item->highlight=draft_create_rrect_part(menu->background,(SDL_FRect){0,0,0,0});
     if(item->highlight==NULL){
-        layout_delete(&item->l);
+        layout_delete(layout_base(item));
         return NULL;
     }
-    item->highlight->parent=(sublayout_t *)&item->l;
+    item->highlight->parent=(sublayout_t *)item;
 
-    item->button=layout_button_create_rect(
-        (layout_t *)item,1.0f,menu->item_height,
-        ALIGN_POS_CENTER,ALIGN_SIZE_FILL,
-        widget_menu_item_button_callback,item);
-    if(item->button==NULL){
-        layout_delete(&item->l);
+    bbox_t *bbox=bbox_create_default(
+        bbox_check_rect,ALIGN_POS_CENTER,ALIGN_SIZE_FILL,1.0f,menu->item_height
+    );
+    if(!layout_button_init(&item->l,widget_menu_item_button_callback,item,bbox)){
+        free(bbox);
+        layout_delete(layout_base(item));
         return NULL;
     }
-    item->l.width=item->content_width+WIDGET_MENU_ITEM_PADDING*2.0f;
+    layout_base(item)->width=item->content_width+WIDGET_MENU_ITEM_PADDING*2.0f;
     return item;
 }
 
@@ -3347,10 +3341,10 @@ static void widget_menu_sync(widget_menu_t *menu){
         if(item==NULL){
             continue;
         }
-        item->l.width=horizontal?
+        layout_base(item)->width=horizontal?
             item->content_width+WIDGET_MENU_ITEM_PADDING*2.0f:
             menu->list->l.width;
-        item->l.height=menu->item_height;
+        layout_base(item)->height=menu->item_height;
     }
     layout_list_update(menu->list);
 }
@@ -3577,8 +3571,8 @@ static widget_menu_item_t *widget_menu_add_item_any(widget_menu_t *menu,const ch
         return NULL;
     }
     item->simple_callback=simple_callback;
-    if(!layout_list_add(menu->list,&item->l)){
-        layout_delete(&item->l);
+    if(!layout_list_add(menu->list,layout_base(item))){
+        layout_delete(layout_base(item));
         return NULL;
     }
     widget_menu_sync(menu);
@@ -3852,7 +3846,7 @@ static void widget_checkbox_animation(void *p,uint64_t elapsed){
     float step=cb->animation_time?(float)elapsed/(float)cb->animation_time:1.0f;
     cb->progress=SDL_clamp(cb->start_progress+(cb->on?step:-step),0.0f,1.0f);
     if(cb->progress==(float)cb->on){
-        layout_set_animation(&cb->l,0);
+        layout_set_animation(layout_base(cb),0);
     }
 }
 
@@ -3862,8 +3856,8 @@ void widget_checkbox_set(widget_checkbox_t *cb,int on){
     }
     cb->on=on!=0;
     cb->start_progress=cb->progress;
-    layout_set_animation(&cb->l,1);
-    layout_update(&cb->l);
+    layout_set_animation(layout_base(cb),1);
+    layout_update(layout_base(cb));
 }
 
 static void widget_checkbox_click(int status,void *data){
@@ -3922,8 +3916,9 @@ static void widget_checkbox_colors(widget_checkbox_t *cb){
 }
 
 static void widget_checkbox_draw(void *p){
+    layout_t *l=layout_base(p);
     widget_checkbox_t *cb=p;
-    float side=SDL_min(cb->size,SDL_min(cb->l.height,cb->l.width));
+    float side=SDL_min(cb->size,SDL_min(l->height,l->width));
     if(side<=0.0f){
         return;
     }
@@ -3933,7 +3928,7 @@ static void widget_checkbox_draw(void *p){
     fill=fill*fill*(3.0f-2.0f*fill);
     float mark=SDL_max(0.0f,(cb->progress-0.3f)/0.7f);
     mark=mark*mark*(3.0f-2.0f*mark);
-    float left=cb->text?0.0f:(cb->l.width-side)*0.5f;
+    float left=cb->text?0.0f:(l->width-side)*0.5f;
     cb->outline->width=cb->outline->height=side;
     cb->outline->align_pos.horizon_offset=left;
     if(fill<1.0f){
@@ -3958,7 +3953,7 @@ static void widget_checkbox_draw(void *p){
         SDL_SetTextureColorMod(tex,r,g,b);
         SDL_SetTextureAlphaMod(tex,a);
     }
-    if(cb->text&&cb->l.width>side+8.0f){
+    if(cb->text&&l->width>side+8.0f){
         cb->text->align_pos.horizon_offset=side+8.0f;
         draft_draw_text(cb->text);
     }
@@ -3967,13 +3962,13 @@ static void widget_checkbox_draw(void *p){
 static int widget_checkbox_event(void *p,layout_event_t ev,...){
     switch(ev){
     case LAYOUT_EV_DRAW: widget_checkbox_draw(p);return 0;
-    case LAYOUT_EV_UPDATE: layout_update(p);return 0;
-    case LAYOUT_EV_CLEAR: widget_checkbox_clear(p);return 0;
+    case LAYOUT_EV_CLEAR: widget_checkbox_clear(p);break;
     case LAYOUT_EV_ANIMATE:
         widget_checkbox_animation(p,SDL_GetTicks()-((layout_t *)p)->animation_start);
         return 0;
-    default: return LAYOUT_EVENT_UNHANDLED;
+    default: break;
     }
+    return layout_button_event(p,ev);
 }
 
 widget_checkbox_t *widget_checkbox_create(void *parent,align_pos_t align_pos,align_size_t align_size,
@@ -4012,20 +4007,16 @@ widget_checkbox_t *widget_checkbox_create(void *parent,align_pos_t align_pos,ali
     cb->correct->parent=(sublayout_t *)cb;
     cb->box->parent=(sublayout_t *)cb;
     bbox_rrect_t *bbox=bbox_create_rrect(ALIGN_POS_CENTER,ALIGN_SIZE_FILL,size,size,0);
-    if(!bbox){
-        goto fail;
-    }
-    layout_button_t *button=layout_button_create(cb,size,size,ALIGN_POS_CENTER,ALIGN_SIZE_FILL,widget_checkbox_click,cb,bbox,NULL);
-    if(!button){
+    if(!layout_button_init(&cb->l,widget_checkbox_click,cb,(bbox_t *)bbox)){
         free(bbox);
         goto fail;
     }
-    button->need_bounce=2;
+    cb->l.need_bounce=2;
     return cb;
 
 fail:
-    layout_detach(&cb->l);
-    layout_delete(&cb->l);
+    layout_detach(layout_base(cb));
+    layout_delete(layout_base(cb));
     return NULL;
 }
 
