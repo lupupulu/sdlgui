@@ -887,25 +887,18 @@ static void input_mouse(void *p){
 
     if(inside){
         if(selection_right_click_pending()){
-            size_t start=0,end=0;
-            if(layout_input_selection_range(input,&start,&end)){
-                float x1=layout_input_offset_x(input,start);
-                float x2=layout_input_offset_x(input,end);
-                float left_edge=input->l.x;
-                float right_edge=input->l.x+input->l.width;
-                if(x1<left_edge){
-                    x1=left_edge;
+            float x=sdlgui_get_mouse_x();
+            float y=sdlgui_get_mouse_y();
+            if(!selection_menu_contains_point(x,y)){
+                selection_right_click_consume();
+                layout_input_focus(input);
+                size_t start,end;
+                /* 在选区外右击时，粘贴应插入点击处，不能替换之前选中的文字。 */
+                if(!layout_input_selection_range(input,&start,&end)||
+                    x<layout_input_offset_x(input,start)||x>layout_input_offset_x(input,end)){
+                    layout_input_set_cursor_at(input,x);
                 }
-                if(x2>right_edge){
-                    x2=right_edge;
-                }
-                float mouse_x=sdlgui_get_mouse_x();
-                if(x2>x1&&mouse_x>=x1&&mouse_x<=x2&&
-                    !selection_menu_contains_point(mouse_x,sdlgui_get_mouse_y())){
-                    selection_right_click_consume();
-                    layout_input_focus(input);
-                    selection_menu_open_input(input,mouse_x,sdlgui_get_mouse_y());
-                }
+                selection_menu_open_input(input,x,y);
             }
         }
         if(sdlgui_current->input_hover!=input||(sdlgui_current->input_text_cursor!=NULL&&

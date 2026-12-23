@@ -48,7 +48,7 @@ text = 0x202326FF
 background = 0x343D46FF
 highlight = 0x2D4655FF
 text = 0xFCFCFCFF
-border = 0x33383DFF
+border = 0x8497A8FF
 
 [item]
 background = [0x2E3439FF, 0x3A4148FF]

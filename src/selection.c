@@ -145,8 +145,6 @@ static void selection_menu_cut(int status,void *data){
         layout_input_focus(sdlgui_current->context_input);
         layout_input_set_selection(sdlgui_current->context_input,sdlgui_current->context_start,sdlgui_current->context_end);
         layout_input_cut_selection(sdlgui_current->context_input);
-    }else if(sdlgui_current->context_text!=NULL){
-        selection_copy(sdlgui_current->context_text->context,sdlgui_current->context_start,sdlgui_current->context_end);
     }
 }
 
@@ -179,21 +177,27 @@ static void selection_menu_paste(int status,void *data){
     SDL_free(clipboard);
 }
 
-static int selection_menu_ensure(void){
-    if(sdlgui_current->context_menu!=NULL){
-        return 1;
-    }
-    widget_menu_t *menu=widget_menu_create();
+static int selection_menu_ensure(selection_menu_t kind){
+    widget_menu_t *menu=sdlgui_current->selection_menus[kind];
     if(menu==NULL){
-        return 0;
+        menu=widget_menu_create();
+        if(menu==NULL){
+            return 0;
+        }
+        /* 只创建当前目标可执行的操作，避免隐藏项仍占用菜单宽度或响应点击。 */
+        if((kind==SELECTION_MENU_INPUT&&!widget_menu_add_item(menu,"\\cut cut",selection_menu_cut,NULL))||
+            (kind!=SELECTION_MENU_PASTE&&!widget_menu_add_item(menu,"\\copy copy",selection_menu_copy,NULL))||
+            (kind!=SELECTION_MENU_TEXT&&!widget_menu_add_item(menu,"\\paste paste",selection_menu_paste,NULL))){
+            widget_menu_destroy(menu);
+            return 0;
+        }
+        menu->l.name="selection-menu";
+        sdlgui_current->selection_menus[kind]=menu;
     }
-    if(widget_menu_add_item(menu,"\\cut cut",selection_menu_cut,NULL)==NULL||
-       widget_menu_add_item(menu,"\\copy copy",selection_menu_copy,NULL)==NULL||
-       widget_menu_add_item(menu,"\\paste paste",selection_menu_paste,NULL)==NULL){
-        widget_menu_destroy(menu);
-        return 0;
+    if(sdlgui_current->context_menu!=menu){
+        widget_menu_disable(sdlgui_current->context_menu);
+        sdlgui_current->context_menu=menu;
     }
-    sdlgui_current->context_menu=menu;
     return 1;
 }
 
@@ -202,7 +206,7 @@ void selection_menu_open_text(draft_text_t *text,float x,float y){
         return;
     }
     size_t start=0,end=0;
-    if(!draft_text_selection_range(text,&start,&end)||!selection_menu_ensure()){
+    if(!draft_text_selection_range(text,&start,&end)||!selection_menu_ensure(SELECTION_MENU_TEXT)){
         return;
     }
     sdlgui_current->context_text=text;
@@ -217,7 +221,11 @@ void selection_menu_open_input(layout_input_t *input,float x,float y){
         return;
     }
     size_t start=0,end=0;
-    if(!layout_input_selection_range(input,&start,&end)||!selection_menu_ensure()){
+    int selected=layout_input_selection_range(input,&start,&end);
+    if(!selected){
+        start=end=layout_input_cursor(input);
+    }
+    if(!selection_menu_ensure(selected?SELECTION_MENU_INPUT:SELECTION_MENU_PASTE)){
         return;
     }
     sdlgui_current->context_input=input;
@@ -279,9 +287,10 @@ void selection_cursor_suppress(void){
 }
 
 void selection_quit(void){
-    if(sdlgui_current->context_menu!=NULL){
-        widget_menu_destroy(sdlgui_current->context_menu);
-        sdlgui_current->context_menu=NULL;
+    sdlgui_current->context_menu=NULL;
+    for(int i=0;i<SELECTION_MENU_COUNT;i++){
+        widget_menu_destroy(sdlgui_current->selection_menus[i]);
+        sdlgui_current->selection_menus[i]=NULL;
     }
     sdlgui_current->context_text=NULL;
     sdlgui_current->context_input=NULL;
@@ -435,6 +444,113 @@ static draft_selection_t *prepare_text(draft_text_t *d,float scale){
     }
     find_links(s);
     return s;
+}
+
+/* 排版、鼠标命中与选区共用一个 TTF_Text，换行不会改变原文的字节偏移。 */
+int selection_view_measure(draft_text_t *d){
+    float scale=sdlgui_get_scale();
+    int wrap=SDL_max(1,(int)SDL_roundf(d->width_limit*scale));
+    draft_selection_t *s=d->selection;
+    if(!s){
+        s=prepare_text(d,scale);
+        if(!s){
+            return 0;
+        }
+    }
+    if(s->wrap!=wrap){
+        if(!TTF_SetTextWrapWidth(s->metrics,wrap)){
+            return 0;
+        }
+        s->wrap=wrap;
+    }
+    int height=0;
+    if(!TTF_GetTextSize(s->metrics,NULL,&height)){
+        return 0;
+    }
+    d->height=(float)height/scale;
+    return 1;
+}
+
+/* 沿用选区的实际换行位置，逐行复制字形覆盖度，避免细笔画在混合时丢失。 */
+static int selection_render_lines(draft_text_t *d,int top,SDL_Surface *surface){
+    draft_selection_t *s=d->selection;
+    TTF_SubString line;
+    if(!TTF_GetTextSubStringForPoint(s->metrics,0,top,&line)){
+        return 0;
+    }
+    SDL_Color white={255,255,255,255};
+    for(int i=SDL_max(0,line.line_index-1);i<s->metrics->num_lines;i++){
+        if(!TTF_GetTextSubStringForLine(s->metrics,i,&line)){
+            return 0;
+        }
+        if(line.rect.y>=top+surface->h){
+            break;
+        }
+        const char *text=s->source+line.offset;
+        int n=line.length;
+        while(n>0&&(text[n-1]=='\n'||text[n-1]=='\r')){
+            n--;
+        }
+        if(!n){
+            continue;
+        }
+        SDL_Surface *row=TTF_RenderText_Blended(d->font,text,n,white);
+        if(!row){
+            return 0;
+        }
+        SDL_Rect dst={.x=line.rect.x,.y=line.rect.y-top};
+        draft_text_sharpen(row);
+        SDL_SetSurfaceBlendMode(row,SDL_BLENDMODE_NONE);
+        int ok=SDL_BlitSurface(row,NULL,surface,&dst);
+        SDL_DestroySurface(row);
+        if(!ok){
+            return 0;
+        }
+    }
+    return 1;
+}
+
+/* 只缓存当前视口，避免长文生成超出渲染器尺寸上限的整页纹理。 */
+void selection_view_draw(draft_text_t *d,float offset){
+    float scale=sdlgui_get_scale();
+    int top=(int)SDL_roundf(offset*scale);
+    int w=(int)SDL_roundf(d->width_limit*scale);
+    int h=(int)SDL_roundf(d->height_limit*scale);
+    if(!d->selection||w<=0||h<=0){
+        return;
+    }
+    if(!d->cache||d->cache_top!=top||d->cache_width!=w||d->cache_height!=h){
+        SDL_Surface *surface=SDL_CreateSurface(w,h,SDL_PIXELFORMAT_RGBA32);
+        if(!surface){
+            return;
+        }
+        /* 白色字形覆盖度保存在 alpha 通道，绘制时再应用主题文字色。 */
+        SDL_FillSurfaceRect(surface,NULL,SDL_MapSurfaceRGBA(surface,255,255,255,0));
+        SDL_Texture *texture=NULL;
+        if(selection_render_lines(d,top,surface)){
+            texture=SDL_CreateTextureFromSurface(sdlgui_current->renderer,surface);
+        }
+        SDL_DestroySurface(surface);
+        if(!texture){
+            return;
+        }
+        SDL_SetTextureBlendMode(texture,SDL_BLENDMODE_BLEND);
+        SDL_SetTextureScaleMode(texture,SDL_SCALEMODE_NEAREST);
+        if(d->cache){
+            SDL_DestroyTexture(d->cache);
+        }
+        d->cache=texture;
+        d->cache_top=top;
+        d->cache_width=w;
+        d->cache_height=h;
+    }
+    SDL_FRect dst={.x=d->x,.y=d->y,.w=w/scale,.h=h/scale};
+    SDL_FRect visible=dst;
+    visible.h=SDL_min(visible.h,d->height-offset);
+    selection_text_draw(d,visible);
+    SDL_SetTextureColorMod(d->cache,d->color>>24,d->color>>16,d->color>>8);
+    SDL_SetTextureAlphaMod(d->cache,d->color);
+    SDL_RenderTexture(sdlgui_current->renderer,d->cache,NULL,&dst);
 }
 
 /* SDL_ttf 返回物理像素下每行的矩形，裁掉超出文本可见高度的部分。 */

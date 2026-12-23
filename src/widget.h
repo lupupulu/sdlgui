@@ -324,7 +324,18 @@ widget_slider_t *widget_slider_create(void *parent,align_pos_t align_pos,align_s
 void widget_slider_set(widget_slider_t *slider,float offset);
 float widget_slider_get(const widget_slider_t *slider);
 
+/* 只读多行文本框。复制传入的 UTF-8 字符串，选区偏移按原文的字节计。 */
+typedef struct {
+    layout_t l;
+    draft_text_t text;
+    draft_rrect_t *background;
+    widget_slider_t *slider; /* 子布局，随父布局释放 */
+}widget_textbox_t;
 
+widget_textbox_t *widget_textbox_create(void *parent,float w,float h,align_pos_t align_pos,align_size_t align_size,const char *text);
+int widget_textbox_set_text(widget_textbox_t *box,const char *text);
+const char *widget_textbox_text(const widget_textbox_t *box);
+int widget_textbox_selection_range(const widget_textbox_t *box,size_t *start,size_t *end);
 
 
 typedef struct {

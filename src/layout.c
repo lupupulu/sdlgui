@@ -611,6 +611,12 @@ static layout_t *layout_scroll_find(layout_t *l,float x,float y){
         }
     }
 
+    if(layout_is(l,WIDGET_TEXTBOX)){
+        widget_slider_t *slider=((widget_textbox_t *)l)->slider;
+        if(slider->all_height>slider->l.height){
+            return l;
+        }
+    }
     if(layout_is(l,LAYOUT_LIST)&&((layout_list_t *)l)->can_be_slided){
         return l;
     }
@@ -631,6 +637,11 @@ int layout_scroll_drag(float delta){
     layout_t *target=sdlgui_current->scroll_gesture_target;
     if(target==NULL||delta==0.0f){
         return 0;
+    }
+    if(layout_is(target,WIDGET_TEXTBOX)){
+        widget_slider_t *slider=((widget_textbox_t *)target)->slider;
+        widget_slider_set(slider,slider->offset+delta);
+        return 1;
     }
     if(layout_is(target,LAYOUT_LIST)){
         layout_list_t *list=(layout_list_t *)target;
@@ -1358,12 +1369,7 @@ draft_rrect_t *draft_create_rrect(align_pos_t align_pos,align_size_t align_size,
     return d;
 }
 
-void draft_draw_rrect(void *p){
-    draft_rrect_t *d=p;
-    if(d==NULL||sdlgui_current->renderer==NULL){
-        return;
-    }
-    draft_update_layout(DRAFT_SUBLAYOUT(d));
+static void draft_paint_rrect(const draft_rrect_t *d,uint32_t color,uint32_t border,int fill_only){
     if(d->width<=0.0f||d->height<=0.0f){
         return;
     }
@@ -1377,16 +1383,27 @@ void draft_draw_rrect(void *p){
         r=max_r;
     }
 
-    /* 边框与填充同色时只绘制一次填充。 */
-    if(draft_has_border(d->border_color)&&d->border_color!=d->color){
-        draft_fill_rrect(d->x,d->y,d->width,d->height,r,draft_color(d->border_color));
+    /* 局部高亮复用背景的内沿，避免重复叠加半透明边框和圆角。 */
+    if(draft_has_border(border)&&(fill_only||border!=color)){
+        if(!fill_only){
+            draft_fill_rrect(d->x,d->y,d->width,d->height,r,draft_color(border));
+        }
         if(d->width>2.0f&&d->height>2.0f){
             float inner_r=(r>1.0f)?r-1.0f:0.0f;
-            draft_fill_rrect(d->x+1.0f,d->y+1.0f,d->width-2.0f,d->height-2.0f,inner_r,draft_color(d->color));
+            draft_fill_rrect(d->x+1.0f,d->y+1.0f,d->width-2.0f,d->height-2.0f,inner_r,draft_color(color));
         }
     }else{
-        draft_fill_rrect(d->x,d->y,d->width,d->height,r,draft_color(d->color));
+        draft_fill_rrect(d->x,d->y,d->width,d->height,r,draft_color(color));
     }
+}
+
+void draft_draw_rrect(void *p){
+    draft_rrect_t *d=p;
+    if(d==NULL||sdlgui_current->renderer==NULL){
+        return;
+    }
+    draft_update_layout(DRAFT_SUBLAYOUT(d));
+    draft_paint_rrect(d,d->color,d->border_color,0);
 }
 
 static int draft_rrect_part_event(void *p,layout_event_t ev,...){
@@ -1431,8 +1448,7 @@ draft_rrect_part_t *draft_create_rrect_part_color(draft_rrect_t *rrect,float x,f
     return part;
 }
 
-void draft_draw_rrect_part(void *p){
-    draft_rrect_part_t *part=p;
+static void draft_paint_rrect_part(draft_rrect_part_t *part,int fill_only){
     if(part==NULL||part->rrect==NULL||sdlgui_current->renderer==NULL){
         return;
     }
@@ -1447,18 +1463,18 @@ void draft_draw_rrect_part(void *p){
     if(!layout_clip_begin(part->rect.x,part->rect.y,part->rect.w,part->rect.h,&old,&had_clip)){
         return;
     }
-    uint32_t color=full->color;
-    uint32_t border_color=full->border_color;
-    if(part->color!=0){
-        full->color=part->color;
-    }
-    if(part->border_color!=0){
-        full->border_color=part->border_color;
-    }
-    draft_draw_rrect(full);
-    full->color=color;
-    full->border_color=border_color;
+    uint32_t color=part->color?part->color:full->color;
+    uint32_t border=part->border_color?part->border_color:full->border_color;
+    draft_paint_rrect(full,color,border,fill_only);
     layout_clip_end(&old,had_clip);
+}
+
+void draft_draw_rrect_part(void *p){
+    draft_paint_rrect_part(p,0);
+}
+
+void draft_draw_rrect_part_fill(draft_rrect_part_t *part){
+    draft_paint_rrect_part(part,1);
 }
 
 /* 初始化一块已经是零值的内存；嵌入到其它 draft 时也复用这里。 */
@@ -1528,7 +1544,7 @@ static char *draft_text_single_line(const char *context){
 /* 抬高字形边缘覆盖率的对比度：小字号在 1x 屏幕上会有一圈很淡的灰边，
  * 把 0~1 之间的覆盖率再加一点，笔画更实，视觉上更锐利。
  * 全透明和全不透明的像素保持不变。 */
-static SDL_Surface *draft_text_sharpen(SDL_Surface *surface){
+SDL_Surface *draft_text_sharpen(SDL_Surface *surface){
     if(surface==NULL){
         return NULL;
     }

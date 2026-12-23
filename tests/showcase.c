@@ -14,6 +14,7 @@
 #include <SDL3_ttf/SDL_ttf.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 #include "sdlgui.h"
 
 #ifdef SDL_PLATFORM_ANDROID
@@ -126,7 +127,7 @@ static void on_open_window(int status,void *data){
     (void)data;
     layout_window_t *previous=sdlgui_window_current();
     layout_window_t *window=sdlgui_window_create(
-        "SDLGUI 子窗口",420,240,SDL_WINDOW_RESIZABLE|SDL_WINDOW_HIGH_PIXEL_DENSITY
+        "SDLGUI 文本阅读",500,320,SDL_WINDOW_RESIZABLE|SDL_WINDOW_HIGH_PIXEL_DENSITY
     );
     if(!window||!sdlgui_window_set_current(window)){
         sdlgui_window_close(window);
@@ -134,24 +135,38 @@ static void on_open_window(int status,void *data){
         return;
     }
 
-    sdlgui_set_min_window_size(280,160);
+    sdlgui_set_min_window_size(300,210);
     layout_t *root=layout_root_get_layout();
     root->name="showcase-window";
     TTF_Font *font=theme_obtain_font(theme_get_font(TEXT_TITLE),theme_get_text_size(TEXT_TITLE));
     layout_label_t *title=layout_label_create(
-        root,260,36,ALIGN_POS(ALIGN_CENTER,ALIGN_CENTER,0,-30),ALIGN_SIZE_FIXED,
-        ALIGN_POS_CENTER,font,"这是一个独立窗口",theme_get_text_color(TEXT_TITLE)
+        root,260,32,ALIGN_POS(ALIGN_CENTER,ALIGN_START,0,8),ALIGN_SIZE_FIXED,
+        ALIGN_POS_CENTER,font,"只读文本框",theme_get_text_color(TEXT_TITLE)
+    );
+    widget_textbox_t *box=widget_textbox_create(
+        root,460,210,ALIGN_POS(ALIGN_START,ALIGN_START,18,48),ALIGN_SIZE_OFFSET(-36,-112),
+        "在这里试试拖选文字，然后右键复制。文本可以选择，但不能编辑。\n\n"
+        "一、阅读长文\n"
+        "使用鼠标滚轮或拖动右侧滑块，查看下方的段落。调整窗口宽度，观察同一段文字如何重新换行。\n\n"
+        "二、复制选区\n"
+        "从第一行拖到下一行，选择一段文字。双击可以选择一个词。按 Ctrl 或 Command 加 A 选择全文，再按 Ctrl 或 Command 加 C 复制。\n\n"
+        "三、保留原文\n"
+        "这里的换行只影响显示。复制时会保留原文中的空行，不会把自动换行写入剪贴板。\n\n"
+        "四、独立窗口\n"
+        "返回主窗口，再打开一个阅读窗口。两个窗口可以停在不同的段落，关闭其中一个不会影响另一个。\n\n"
+        "已经读到最后一行。"
     );
     widget_button_t *close=widget_button_create(
-        root,150,ALIGN_POS(ALIGN_CENTER,ALIGN_CENTER,0,30),ALIGN_SIZE_FIXED,
+        root,150,ALIGN_POS(ALIGN_CENTER,ALIGN_END,0,-16),ALIGN_SIZE_FIXED,
         "关闭窗口",on_close_window,NULL
     );
     sdlgui_window_set_current(previous);
-    if(!title||!close){
+    if(!title||!box||!close){
         sdlgui_window_close(window);
         sdlgui_message("无法创建子窗口控件");
         return;
     }
+    box->l.name="reading";
     layout_base(close)->name="close";
 }
 
@@ -895,6 +910,27 @@ static int check_window_mode(void){
     return ok&&showcase->wide&&mode_changes==4;
 }
 
+static int check_selection_menu(float x,float y,const char *const *items,size_t count){
+    sdlgui_set_mouse_pos(x,y);
+    sdlgui_set_mouse_button(0,0,1,0,0);
+    sdlgui_render_frame();
+    sdlgui_set_mouse_button(0,0,0,0,0);
+    sdlgui_render_frame();
+
+    layout_t *l=layout_find(layout_root_get_layout(),"selection-menu");
+    if(!layout_is(l,WIDGET_MENU)){
+        return 0;
+    }
+    widget_menu_t *menu=(widget_menu_t *)l;
+    int ok=menu->enabled&&menu->list->sons.size==count;
+    for(size_t i=0;ok&&i<count;i++){
+        widget_menu_item_t *item=(widget_menu_item_t *)menu->list->sons.arr[i];
+        ok=SDL_strcmp(item->text,items[i])==0;
+    }
+    widget_menu_disable(menu);
+    return ok;
+}
+
 static int check_input_selection(void){
     widget_input_t *widget=showcase->input;
     widget_input_set_text(widget,"alpha beta");
@@ -910,7 +946,13 @@ static int check_input_selection(void){
     sdlgui_render_frame();
     size_t start,end;
     int ok=layout_input_selection_range(input,&start,&end)&&start==0&&end==10;
+    const char *edit[]={"\\cut cut","\\copy copy","\\paste paste"};
+    float y=input->l.y+input->l.height/2;
+    ok=ok&&check_selection_menu(x+4,y,edit,3);
+    ok=ok&&check_selection_menu(x+110,y,&edit[2],1)&&!layout_input_has_selection(input)&&
+        layout_input_cursor(input)==10;
     widget_input_set_text(widget,"");
+    ok=ok&&check_selection_menu(x+4,y,&edit[2],1);
     layout_input_blur();
     return ok;
 }
@@ -951,7 +993,9 @@ static int check_selection(void){
     key.key.key=SDLK_A;
     key.key.mod=SDL_KMOD_GUI;
     sdlgui_handle_event(&key);
-    return draft_text_selection_range(text,&start,&end)&&start==0&&end==SDL_strlen(text->context);
+    const char *copy[]={"\\copy copy"};
+    return draft_text_selection_range(text,&start,&end)&&start==0&&end==SDL_strlen(text->context)&&
+        check_selection_menu(text->x+5,y,copy,1);
 }
 
 static int check_progress(void){
@@ -1035,6 +1079,81 @@ static int check_button_widgets(void){
     return changed;
 }
 
+static int check_textbox(void){
+    widget_textbox_t *box=(widget_textbox_t *)layout_find(layout_root_get_layout(),"reading");
+    if(!layout_is(box,WIDGET_TEXTBOX)||!layout_is(box->slider,WIDGET_SLIDER)){
+        return 0;
+    }
+    widget_slider_t *slider=box->slider;
+    float x=box->text.x+2;
+    float y=box->text.y+6;
+    sdlgui_set_mouse_pos(x,y);
+    sdlgui_render_frame();
+    sdlgui_set_mouse_button(1,0,0,0,0);
+    sdlgui_render_frame();
+    sdlgui_set_mouse_pos(x+80,y+42);
+    sdlgui_render_frame();
+    sdlgui_set_mouse_button(0,0,0,0,0);
+    sdlgui_render_frame();
+    size_t start,end;
+    const char *copy[]={"\\copy copy"};
+    if(!widget_textbox_selection_range(box,&start,&end)||start!=0||
+        !memchr(widget_textbox_text(box),'\n',end)||!check_selection_menu(x,y,copy,1)){
+        return 0;
+    }
+    SDL_WindowID id=SDL_GetWindowID(sdlgui_get_window());
+    SDL_Event key={.key={.type=SDL_EVENT_KEY_DOWN,.windowID=id,.key=SDLK_A,.mod=SDL_KMOD_CTRL}};
+    sdlgui_handle_event(&key);
+    size_t length=SDL_strlen(widget_textbox_text(box));
+    SDL_Event edit={.text={.type=SDL_EVENT_TEXT_INPUT,.windowID=id,.text="edit"}};
+    sdlgui_handle_event(&edit);
+    if(!widget_textbox_selection_range(box,&start,&end)||start||end!=length||
+        SDL_strlen(widget_textbox_text(box))!=length){
+        return 0;
+    }
+
+    float height=box->text.height;
+    SDL_SetWindowSize(sdlgui_get_window(),310,250);
+    sdlgui_render_frame();
+    if(box->text.height<=height||!widget_textbox_selection_range(box,&start,&end)||start||end!=length){
+        return 0;
+    }
+    SDL_SetWindowSize(sdlgui_get_window(),500,320);
+    sdlgui_render_frame();
+
+    /* 文档高度远大于常见纹理上限，缓存仍不超过视口。 */
+    char lines[24001];
+    for(int i=0;i<4000;i++){
+        SDL_memcpy(lines+i*6,"line!\n",6);
+    }
+    lines[24000]=0;
+    if(!widget_textbox_set_text(box,lines)){
+        return 0;
+    }
+    lines[0]=0;
+    sdlgui_set_mouse_wheel(0,-1);
+    sdlgui_render_frame();
+    if(widget_textbox_text(box)[0]!='l'||widget_textbox_selection_range(box,NULL,NULL)||
+        slider->offset<=0||!box->text.cache||box->text.cache_height>slider->l.height+1){
+        return 0;
+    }
+    sdlgui_set_mouse_pos(slider->l.x+1,slider->l.y+1);
+    sdlgui_set_mouse_button(1,0,0,0,0);
+    sdlgui_render_frame();
+    sdlgui_set_mouse_pos(slider->l.x+1,slider->l.y+slider->l.height-1);
+    sdlgui_render_frame();
+    sdlgui_set_mouse_button(0,0,0,0,0);
+    sdlgui_render_frame();
+    if(slider->offset!=slider->all_height-slider->l.height||box->text.cache_top<32000){
+        return 0;
+    }
+    if(!widget_textbox_set_text(box,"short")){
+        return 0;
+    }
+    sdlgui_render_frame();
+    return slider->offset==0&&slider->all_height<slider->l.height&&widget_textbox_set_text(box,NULL);
+}
+
 static int check_open_window(void){
     const layout_t *selector=&showcase->selector->l.l;
     if(selector->type[0]!=WIDGET_SELECTOR||!layout_is(selector,LAYOUT_LIST)||
@@ -1059,7 +1178,7 @@ static int check_open_window(void){
     }
     SDL_WindowID id=SDL_GetWindowID(sdlgui_get_window());
     layout_t *button=layout_find(layout_root_get_layout(),"close");
-    if(!layout_is(button,WIDGET_BUTTON)){
+    if(!layout_is(button,WIDGET_BUTTON)||!check_textbox()){
         return 0;
     }
     check_click(button);
@@ -1169,6 +1288,43 @@ static int check_item_tab(void){
     return !tab->l.l.enable&&layout_root_get_layout()->enable;
 }
 
+static SDL_Surface *check_menu_pixels(const SDL_Rect *area){
+    SDL_Renderer *renderer=sdlgui_get_renderer();
+    layout_root_update();
+    SDL_SetRenderDrawColor(renderer,0,0,0,255);
+    SDL_RenderClear(renderer);
+    layout_root_draw();
+    return SDL_RenderReadPixels(renderer,area);
+}
+
+/* 左侧留白没有文字。直边按主题颜色检查，圆角抗锯齿像素与悬停前对比。 */
+static int check_menu_highlight(widget_menu_t *menu,layout_t *item){
+    SDL_Rect area={
+        .x=(int)menu->l.x,.y=(int)item->y,
+        .w=4,.h=(int)item->height
+    };
+    sdlgui_set_mouse_pos(area.x-5,area.y);
+    SDL_Surface *before=check_menu_pixels(&area);
+    sdlgui_set_mouse_pos(area.x+3,area.y+area.h-2);
+    SDL_Surface *after=check_menu_pixels(&area);
+    int ok=before&&after;
+    for(int y=0;ok&&y<area.h;y++){
+        uint8_t r,g,b,a,r2,g2,b2,a2;
+        ok=SDL_ReadSurfacePixel(before,0,y,&r,&g,&b,&a)&&
+            SDL_ReadSurfacePixel(after,0,y,&r2,&g2,&b2,&a2)&&
+            r==r2&&g==g2&&b==b2;
+    }
+    for(int x=0;ok&&x<area.w;x++){
+        uint8_t r,g,b,a;
+        uint32_t expected=x==0?menu->border_color:menu->highlight_color;
+        ok=SDL_ReadSurfacePixel(after,x,area.h-2,&r,&g,&b,&a)&&
+            r==(expected>>24)&&g==((expected>>16)&255)&&b==((expected>>8)&255);
+    }
+    SDL_DestroySurface(before);
+    SDL_DestroySurface(after);
+    return ok;
+}
+
 static int check_menu(void){
     widget_menu_t *menu=showcase->menu;
     if(menu==NULL||menu->enabled||menu->l.parent!=NULL){
@@ -1188,6 +1344,9 @@ static int check_menu(void){
     }
     layout_t *first=menu->list->sons.arr[0];
     if(!check_button_layout((layout_button_t *)first,WIDGET_MENU_ITEM)){
+        return 0;
+    }
+    if(!check_menu_highlight(menu,first)){
         return 0;
     }
     check_click(first);

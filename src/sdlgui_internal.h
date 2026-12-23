@@ -35,6 +35,9 @@ void selection_cursor_suppress(void);
 void input_cursor_suppress(void);
 int selection_key_event(const SDL_Event *event);
 void selection_text_clear(draft_text_t *text);
+SDL_Surface *draft_text_sharpen(SDL_Surface *surface);
+int selection_view_measure(draft_text_t *text);
+void selection_view_draw(draft_text_t *text,float offset);
 void selection_text_draw(draft_text_t *text,SDL_FRect box);
 /* 每帧在鼠标遍历前识别一次右键按下沿，供文本/输入框选区打开菜单。 */
 void selection_mouse_frame_begin(void);
@@ -45,6 +48,13 @@ struct layout_input_t;
 void selection_menu_open_input(struct layout_input_t *input,float x,float y);
 int selection_menu_contains_point(float x,float y);
 void selection_context_target_removed(const void *target);
+
+typedef enum {
+    SELECTION_MENU_TEXT,
+    SELECTION_MENU_INPUT,
+    SELECTION_MENU_PASTE,
+    SELECTION_MENU_COUNT
+}selection_menu_t;
 
 /* 核心与 layout/input 模块共享的内部状态，不属于公开 API。 */
 struct layout_window_t {
@@ -72,7 +82,8 @@ struct layout_window_t {
     struct SDL_Cursor *hand,*ibeam,*hover;
     int visible,previous_down;
     int right_previous,right_click,right_consumed;
-    widget_menu_t *context_menu;
+    widget_menu_t *selection_menus[SELECTION_MENU_COUNT];
+    widget_menu_t *context_menu; /* 借用当前菜单，切换目标时只挂接其中一个。 */
     draft_text_t *context_text;
     layout_input_t *context_input;
     size_t context_start,context_end;
@@ -92,6 +103,7 @@ int sdlgui_is_embedded(void);
 void sdlgui_sync_render_geometry(void);
 void sdlgui_consume_wheel(void);
 void widget_messages_update(void);
+void draft_draw_rrect_part_fill(draft_rrect_part_t *part);
 
 void theme_apply_preferences(const char *name,int cover);
 

@@ -177,6 +177,20 @@ static const layout_type_t package_card_type[]={PACKAGE_CARD,LAYOUT_DEFAULT,TYPE
 
 公共布局结构已扩展，升级时需要重新编译依赖 sdlgui 的程序和自定义控件。
 
+## 只读文本框
+
+`widget_textbox_t` 自动换行，内置纵向 `widget_slider_t`。支持拖选、全选、复制和滚轮滚动，右键菜单只提供复制。展示页点击“打开新窗口”即可试用。
+
+```c
+widget_textbox_t *box=widget_textbox_create(
+    NULL,460,210,ALIGN_POS_CENTER,ALIGN_SIZE_FIXED,"第一段\n第二段"
+);
+```
+
+父布局传 `NULL` 时挂到当前窗口根布局。创建和 `widget_textbox_set_text(box,text)` 都会复制 UTF-8 字符串，传 `NULL` 表示空文本。替换内容会清除选区并回到顶部。
+`widget_textbox_text(box)` 返回借用指针，替换内容或销毁控件后失效。
+`widget_textbox_selection_range(box,&start,&end)` 在有选区时返回非零，范围为字节偏移 `[start,end)`。
+
 ## 展示页启动参数
 
 ```sh
@@ -280,6 +294,8 @@ APK 里的 assets 不能直接用 fopen 读取：展示页启动时调用 `sdlgu
 ### 文本选区和链接
 
 运行 `make test`，在列表下方试用拖选、双击选词、Shift 扩选和 Ctrl/Command + A、C。Esc 清除选区。
+右键点击普通文本选区只能复制。右键点击输入框选区可剪切、复制或粘贴。右键点击输入框的选区外或空白处会移动插入点，只显示粘贴。窄窗口轻触选区也可打开对应的选区菜单。
+
 输入框和普通文本共用 `src/selection.h` 的 `selection_t`，状态可零初始化。
 
 ```c

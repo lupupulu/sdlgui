@@ -2355,7 +2355,8 @@ widget_slider_t *widget_slider_create(void *parent,align_pos_t align_pos,align_s
         0
     );
     if(slider->slider==NULL){
-        layout_delete((layout_t *)slider);
+        layout_detach(&slider->l);
+        layout_delete(&slider->l);
         return NULL;
     }
 
@@ -2418,7 +2419,119 @@ void widget_slider_mouse(void *p){
     }
     slider->last_left=pressed?1u:0u;
 }
-/* ---- 输入框控件：在 layout_input 之上补全背景/边框/光标/占位/图标 ---- */
+
+/* ---- 可选择的只读多行文本框 ---- */
+
+static void widget_textbox_update(widget_textbox_t *box){
+    layout_t *l=&box->l;
+    layout_update(l);
+    widget_slider_t *slider=box->slider;
+    draft_text_t *text=&box->text;
+    float padding=8.0f;
+    slider->l.x=l->x+l->width-slider->l.width-3.0f;
+    slider->l.y=l->y+padding;
+    slider->l.height=SDL_max(0.0f,l->height-2*padding);
+    text->x=l->x+padding;
+    text->y=l->y+padding;
+    /* 固定预留滑块位置，避免显示和隐藏滑块反复改变换行宽度。 */
+    text->width_limit=SDL_max(0.0f,l->width-2*padding-slider->l.width);
+    text->height_limit=slider->l.height;
+    if(!text->context[0]||text->width_limit<1||!selection_view_measure(text)){
+        text->height=0;
+    }
+    slider->all_height=text->height;
+    widget_slider_clamp_offset(slider);
+}
+
+static int widget_textbox_event(void *p,layout_event_t ev,...){
+    widget_textbox_t *box=p;
+    switch(ev){
+    case LAYOUT_EV_UPDATE:
+        widget_textbox_update(box);
+        return 0;
+    case LAYOUT_EV_DRAW:
+        draft_draw_rrect(box->background);
+        if(box->text.height>0){
+            selection_view_draw(&box->text,box->slider->offset);
+        }
+        return 0;
+    case LAYOUT_EV_MOUSE_UPDATE:{
+        float wheel=sdlgui_get_mouse_wheel_y();
+        if(box->l.mouse_inside&&wheel!=0&&widget_slider_can_scroll(box->slider)){
+            float old=box->slider->offset;
+            widget_slider_set(box->slider,old-wheel*32.0f);
+            if(box->slider->offset!=old){
+                sdlgui_consume_wheel();
+            }
+        }
+        return 0;
+    }
+    case LAYOUT_EV_CLEAR:
+        draft_text_clear(&box->text);
+        SDL_free(box->text.context);
+        free(box->background);
+        return 0;
+    default:
+        return LAYOUT_EVENT_UNHANDLED;
+    }
+}
+
+int widget_textbox_set_text(widget_textbox_t *box,const char *text){
+    if(!box){
+        return 0;
+    }
+    char *copy=SDL_strdup(text?text:"");
+    if(!copy){
+        return 0;
+    }
+    draft_text_clear(&box->text);
+    SDL_free(box->text.context);
+    box->text.context=copy;
+    box->slider->offset=0;
+    widget_textbox_update(box);
+    return 1;
+}
+
+const char *widget_textbox_text(const widget_textbox_t *box){
+    return box?box->text.context:NULL;
+}
+
+int widget_textbox_selection_range(const widget_textbox_t *box,size_t *start,size_t *end){
+    return box&&draft_text_selection_range(&box->text,start,end);
+}
+
+widget_textbox_t *widget_textbox_create(void *parent,float w,float h,align_pos_t align_pos,align_size_t align_size,const char *text){
+    TTF_Font *font=theme_obtain_font(theme_get_font(TEXT_CONTEXT),theme_get_text_size(TEXT_CONTEXT));
+    if(!font||w<=0||h<=0){
+        return NULL;
+    }
+    widget_textbox_t *box=layout_create_typed(
+        widget_textbox_type,sizeof(*box),parent?parent:layout_root_get_layout(),
+        w,h,widget_textbox_event,align_pos,align_size
+    );
+    if(!box){
+        return NULL;
+    }
+    box->text=(draft_text_t){
+        .type=draft_text_type,.parent=(sublayout_t *)box,.font=font,
+        .can_enter=1,.selectable=1,.color=theme_get_text_color(TEXT_CONTEXT)
+    };
+    box->background=draft_create_rrect(
+        ALIGN_POS_CENTER,ALIGN_SIZE_FILL,w,h,theme_get_size("button.rrect"),
+        theme_get_color("color.1"),theme_color_or("button.border",theme_get_color("divider"))
+    );
+    box->slider=widget_slider_create(
+        box,ALIGN_POS_FREE,ALIGN_SIZE_FIXED,ALIGN_POS_FREE,ALIGN_SIZE_FIXED,0,0,NULL,NULL
+    );
+    if(!box->background||!box->slider||!widget_textbox_set_text(box,text)){
+        layout_detach(&box->l);
+        layout_delete(&box->l);
+        return NULL;
+    }
+    box->background->parent=(sublayout_t *)box;
+    return box;
+}
+
 
 /* ---- 设置行：左侧文字 + 右侧控件 ---- */
 
@@ -3053,8 +3166,7 @@ static void widget_menu_item_draw(void *p){
             .h=l->height
         };
         item->highlight->color=item->menu->highlight_color;
-        item->highlight->border_color=item->menu->highlight_color;
-        draft_draw_rrect_part(item->highlight);
+        draft_draw_rrect_part_fill(item->highlight);
     }
     if(item->label!=NULL){
         draft_draw_texture(item->label);
