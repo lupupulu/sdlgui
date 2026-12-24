@@ -73,6 +73,14 @@
 - 内部辅助函数使用 `static`，命名为 `xxx_yyy`；文件内部状态也用 `_` 分隔。
 - 公开函数和结构体字段要能表达用途；已有公开 API 不要随意改名。
 
+## 主题修改说明
+
+- 当创建或修改控件时，在主题里添加相应的部分
+- 如果一个控件存在其 `widget_<控件>_t` 的形式，则直接在slice和config文件里创建 `[<控件>]` 的表。
+- 如果一个控件没有自己的 `widget_<控件>_t` ，但是有其 create 函数，或不同状态时需要不同的大小或颜色，
+  则在slice和config文件里创建 `[<widget_xxx_t控件名>.<该控件控件名>]` 的表
+
+
 ## 注释与日志
 
 - 注释使用中文，复杂逻辑用 `/* ... */` 说明原因，而不是复述代码。
@@ -107,6 +115,8 @@ make OPT=-Os LTO=1
 make OPT=-O3 LTO=1
 ```
 
+- 测试时，所有编译采用 BUILD=DEBUG ，只有在发布时才切换 RELEASE 测试验证。
+- 每次make，确保没有警告和报错。
 - 主程序入口和事件循环在 `src/main.c`；界面创建在 `src/init.c`。
 - 包管理器后端测试在 `tests/backends_test.c`、`tests/backends_test.py` 和
   `tests/package_helper_test.py`，用 `make test` 运行。
