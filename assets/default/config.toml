@@ -69,3 +69,8 @@ height = 56.0
 [menu]
 height_per_item = 20
 rrect = 6
+
+[table]
+rrect = 8.0
+toolbar_height = 32.0
+caret_blink_time = 500

@@ -537,4 +537,53 @@ void widget_tab_disable(widget_tab_t *tab);
 /* 处理返回操作：存在覆盖页时关闭它并返回 1，否则返回 0。 */
 int widget_tab_back(void);
 
+typedef struct {
+    layout_t l;
+    size_t rows,columns;
+    unsigned horizontal_header:1;
+    unsigned vertical_header:1;
+    unsigned editable_horizontal_header:1;
+    unsigned editable_vertical_header:1;
+    unsigned editable:1;
+    unsigned allow_rows:1;
+    unsigned allow_columns:1;
+    unsigned alternate_rows:1;
+    unsigned alternate_columns:1;
+    TTF_Font *font; /* 借用 */
+    draft_rrect_t *panel;
+    float toolbar_height;
+    uint64_t caret_blink_time;
+    uint32_t background[2]; /* 行列同时异色时按棋盘格交替 */
+    uint32_t header,text,border,accent;
+    layout_t *grid;
+    widget_button_t *buttons[4];
+    int pending;
+}widget_table_t;
+
+/* 行列数量与下标均不含表头，下标从 0 开始。开关在创建时指定。
+ * editable 控制数据区，两个表头各自控制编辑，交叉格始终只读。
+ * 增删行列要求数据区可编辑。只读横表头锁定列，只读纵表头锁定行，无表头时不限制。
+ * 程序可填充只读表格，读取的字符串借用至编辑、增删或销毁。 */
+widget_table_t *widget_table_create_raw(void *parent,float w,float h,align_pos_t pos,align_size_t size,
+    size_t rows,size_t columns,int horizontal_header,int vertical_header,
+    int editable,int allow_rows,int allow_columns,int alternate_rows,int alternate_columns,
+    int editable_horizontal_header,int editable_vertical_header,
+    TTF_Font *font,float r,float toolbar_height,uint64_t caret_blink_time,
+    const uint32_t background[2],uint32_t header,uint32_t text,uint32_t border,uint32_t accent);
+widget_table_t *widget_table_create(void *parent,float w,float h,align_pos_t pos,align_size_t size,
+    size_t rows,size_t columns,int horizontal_header,int vertical_header,
+    int editable,int allow_rows,int allow_columns,int alternate_rows,int alternate_columns,
+    int editable_horizontal_header,int editable_vertical_header);
+int widget_table_set_cell(widget_table_t *table,size_t row,size_t column,const char *text);
+const char *widget_table_get_cell(const widget_table_t *table,size_t row,size_t column);
+int widget_table_set_horizontal_header(widget_table_t *table,size_t column,const char *text);
+int widget_table_set_vertical_header(widget_table_t *table,size_t row,const char *text);
+const char *widget_table_get_horizontal_header(const widget_table_t *table,size_t column);
+const char *widget_table_get_vertical_header(const widget_table_t *table,size_t row);
+/* 插入位置可为末尾，删除后允许空表。 */
+int widget_table_insert_row(widget_table_t *table,size_t index);
+int widget_table_remove_row(widget_table_t *table,size_t index);
+int widget_table_insert_column(widget_table_t *table,size_t index);
+int widget_table_remove_column(widget_table_t *table,size_t index);
+
 #endif

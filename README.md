@@ -60,7 +60,7 @@ make uninstall   # 卸载动态库、公开头文件和默认主题
 make package     # 用当前源码树制作 Arch Linux 包到 build/archlinux/
 ```
 
-`BUILD=DEBUG` 定义 `DEBUG` 并使用 `-g`。`BUILD=RELEASE` 定义 `RELEASE`，使用 `-O2 -flto`，链接时加 `-s`。切换模式自动重建，输出文件名保持不变。
+`BUILD=DEBUG` 定义 `DEBUG` 并使用 `-g`。`BUILD=RELEASE` 定义 `RELEASE`，使用 `-O2` 并启用链接时优化，优先使用 `-flto=auto`，不支持时回退到 `-flto`，链接时加 `-s`。切换模式自动重建，输出文件名保持不变。
 调试构建在常规主题目录前依次搜索可执行文件相对的 `assets`、`../assets` 和 `themes`。发布构建跳过这三个目录。两种模式均可通过 `SDLGUI_THEME_PATH` 指定搜索路径。`make check` 使用仓库样例，交互式 `make test` 遵循所选模式。
 
 `make install` 安装动态库（`libsdlgui.so`/`.dylib`/`.dll`）、公开头文件

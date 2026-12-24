@@ -42,6 +42,10 @@ const theme_color_rule_t theme_color_rules[]={
     {.key="button.highlight",.builtin=0xDFDFDFFF,.palette_index=1},
     {.key="button.border",.builtin=0x000000FF,.palette_index=3},
     {.key="input.focus_border",.builtin=0x000080FF,.palette_index=2},
+    {.key="table.header",.builtin=0xC0C0C0FF,.palette_index=0},
+    {.key="table.text",.builtin=0x000000FF,.palette_index=0},
+    {.key="table.border",.builtin=0x808080FF,.palette_index=3},
+    {.key="table.accent",.builtin=0x000080FF,.palette_index=2},
     {.key="checkbox.off",.builtin=0x808080FF,.palette_index=3},
     {.key="checkbox.on",.builtin=0x000080FF,.palette_index=2},
     {.key="checkbox.check",.builtin=0xFFFFFFFF,.palette_index=1},
@@ -66,6 +70,9 @@ const theme_color_rule_t theme_color_rules[]={
 };
 
 const theme_number_rule_t theme_number_rules[]={
+    {.key="table.rrect",.related_key="button.rrect",.fallback=8.0,.kind=THEME_RADIUS},
+    {.key="table.toolbar_height",.related_key="button.height",.fallback=32.0,.kind=THEME_SIZE},
+    {.key="table.caret_blink_time",.fallback=500.0,.kind=THEME_TIME},
     {.key="item.height",.fallback=40.0,.kind=THEME_SIZE},
     {.key="button.height",.related_key="item.height",.fallback=32.0,.kind=THEME_SIZE},
     {.key="button.animation_time",.fallback=150.0,.kind=THEME_TIME},

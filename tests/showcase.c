@@ -16,6 +16,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "sdlgui.h"
+#include "sdlgui_i18n.h"
 
 #ifdef SDL_PLATFORM_ANDROID
 /* 由 build/android_assets.c 生成，清单来自 assets 目录 */
@@ -56,6 +57,7 @@ typedef struct {
 
     layout_label_t *input_section;
     widget_input_t *input;
+    widget_table_t *table;
 
     layout_label_t *item_section;
     widget_item_list_t *item_list;
@@ -508,6 +510,8 @@ static void showcase_layout(void *p){
     set_box(&view->item_list->l,x,column_bottom,left_w,items_h);
     column_bottom+=items_h+14.0f;
 
+    set_box(&view->table->l,x,column_bottom,inner,160.0f);
+    column_bottom+=174.0f;
     set_label_box(view->footer,x,column_bottom,left_w,22.0f);
     column_bottom+=22.0f+margin;
 
@@ -635,6 +639,17 @@ static int build_page(void){
         /* 重建页面时手指/鼠标可能还按着，避免新控件把它当成一次新的点击 */
         view->selector->last_left=sdlgui_get_mouse_left()!=0?1u:0u;
     }
+
+    view->table=widget_table_create(
+        parent,400,160,ALIGN_POS_FREE,ALIGN_SIZE_FIXED,2,2,
+        1,1,1,1,1,1,1,1,1
+    );
+    widget_table_set_horizontal_header(view->table,0,_("A"));
+    widget_table_set_horizontal_header(view->table,1,_("B"));
+    widget_table_set_vertical_header(view->table,0,"1");
+    widget_table_set_vertical_header(view->table,1,"2");
+    widget_table_set_cell(view->table,0,0,"10");
+    widget_table_set_cell(view->table,1,1,"20");
 
     view->input_section=layout_label_create(parent,100.0f,22.0f,ALIGN_POS_FREE,ALIGN_SIZE_FIXED,
         ALIGN_POS_LEFT,subtitle_font,"输入框",theme_get_text_color(TEXT_TITLE));
@@ -785,6 +800,7 @@ static int build_page(void){
     SHOWCASE_FAILED(view->selector);
     SHOWCASE_FAILED(view->input_section);
     SHOWCASE_FAILED(view->input);
+    SHOWCASE_FAILED(view->table);
     SHOWCASE_FAILED(view->item_section);
     SHOWCASE_FAILED(view->item_list);
     SHOWCASE_FAILED(view->item_tab_row);
@@ -887,6 +903,8 @@ static int check_window_mode(void){
     ok=ok&&example->y+example->height<showcase->list_section->l.y&&
         example->y+example->height<=showcase->tab->l.height;
     ok=ok&&check_scroll_lock();
+    /* 滚到底部后文字示例可能已离开视口，先在可见时创建选区。 */
+    sdlgui_render_frame();
     layout_tab_set_slide(showcase->tab,10000);
     sdlgui_render_frame();
     sdlgui_render_frame();
@@ -928,6 +946,85 @@ static int check_selection_menu(float x,float y,const char *const *items,size_t 
         ok=SDL_strcmp(item->text,items[i])==0;
     }
     widget_menu_disable(menu);
+    return ok;
+}
+
+static int check_table(void){
+    widget_table_t *t=showcase->table;
+    uint32_t base=theme_get_color_at("table.background",0,theme_get_color("color.1"));
+    uint32_t alternate=theme_get_color_at("table.background",1,theme_get_color("color.0"));
+    if(base==alternate||t->toolbar_height!=theme_get_size("table.toolbar_height")||
+        t->caret_blink_time!=theme_get_time("table.caret_blink_time")||
+        ((widget_input_t *)t->grid->sons[1])->color!=theme_get_color("table.header")||
+        ((widget_input_t *)t->grid->sons[4])->color!=base||
+        ((widget_input_t *)t->grid->sons[5])->color!=alternate||
+        ((widget_input_t *)t->grid->sons[7])->color!=alternate||
+        ((widget_input_t *)t->grid->sons[8])->color!=base){
+        return 0;
+    }
+    widget_input_t *upper=(widget_input_t *)t->grid->sons[4];
+    widget_input_t *lower=(widget_input_t *)t->grid->sons[7];
+    widget_input_focus(upper);
+    layout_root_update();
+    widget_input_t *corner=(widget_input_t *)t->grid->sons[0];
+    if(t->panel->r>0&&(corner->l.x!=SDL_roundf(t->l.x)||corner->l.y!=SDL_roundf(t->l.y))){
+        return 0;
+    }
+    int focused=upper->l.draw_last&&!lower->l.draw_last&&upper->box->border_color==t->accent&&
+        upper->l.y+upper->l.height==lower->l.y;
+    widget_input_focus(lower);
+    layout_root_update();
+    focused=focused&&!upper->l.draw_last&&lower->l.draw_last;
+    layout_input_blur();
+    if(!focused||t->panel->r!=theme_get_size("table.rrect")||
+        corner->l.active||!t->grid->sons[1]->active||!t->grid->sons[3]->active||!t->grid->sons[4]->active||
+        !widget_table_insert_row(t,1)||!widget_table_insert_column(t,0)||
+        strcmp(widget_table_get_cell(t,2,2),"20")||strcmp(widget_table_get_cell(t,1,0),"")||
+        !widget_table_remove_column(t,0)||!widget_table_remove_row(t,1)||
+        strcmp(widget_table_get_cell(t,1,1),"20")||widget_table_remove_row(t,2)){
+        return 0;
+    }
+    /* 横表头保护列，纵表头保护行；无表头时允许在该方向增删。 */
+    for(int mask=0;mask<4;mask++){
+        int horizontal=mask&1;
+        int vertical=(mask>>1)&1;
+        t=widget_table_create(
+            NULL,200,100,ALIGN_POS_FREE,ALIGN_SIZE_FIXED,1,1,
+            1,1,1,1,1,0,0,horizontal,vertical
+        );
+        if(!t){
+            return 0;
+        }
+        int ok=t->grid->sons[1]->active==horizontal&&t->grid->sons[2]->active==vertical&&
+            (t->buttons[0]!=NULL)==vertical&&(t->buttons[1]!=NULL)==vertical&&
+            (t->buttons[2]!=NULL)==horizontal&&(t->buttons[3]!=NULL)==horizontal&&
+            widget_table_set_horizontal_header(t,0,"A")&&widget_table_set_vertical_header(t,0,"1")&&
+            widget_table_insert_row(t,0)==vertical&&widget_table_insert_column(t,0)==horizontal&&
+            widget_table_remove_row(t,0)==vertical&&widget_table_remove_column(t,0)==horizontal&&
+            !strcmp(widget_table_get_horizontal_header(t,0),"A")&&
+            !strcmp(widget_table_get_vertical_header(t,0),"1");
+        layout_delete(&t->l);
+        if(!ok){
+            return 0;
+        }
+    }
+    t=widget_table_create(NULL,200,100,ALIGN_POS_FREE,ALIGN_SIZE_FIXED,1,1,0,0,1,1,1,0,0,0,0);
+    if(!t){
+        return 0;
+    }
+    int added=widget_table_insert_row(t,0)&&widget_table_insert_column(t,0);
+    layout_delete(&t->l);
+    if(!added){
+        return 0;
+    }
+    t=widget_table_create(NULL,200,100,ALIGN_POS_FREE,ALIGN_SIZE_FIXED,1,1,0,0,0,1,1,0,0,0,0);
+    if(!t){
+        return 0;
+    }
+    int ok=!t->grid->sons[0]->active&&!widget_table_insert_row(t,0)&&
+        !widget_table_remove_column(t,0)&&!widget_table_set_horizontal_header(t,0,"A")&&
+        widget_table_set_cell(t,0,0,"test")&&!strcmp(widget_table_get_cell(t,0,0),"test");
+    layout_delete(&t->l);
     return ok;
 }
 
@@ -1421,7 +1518,7 @@ int main(int argc,char *argv[]){
     layout_root_update();
 
     if(check){
-        int ok=check_open_window()&&check_button_widgets()&&check_window_mode()&&check_input_selection()&&check_selection()&&check_progress()&&
+        int ok=check_open_window()&&check_button_widgets()&&check_window_mode()&&check_table()&&check_input_selection()&&check_selection()&&check_progress()&&
             check_switch(0)&&check_item_tab()&&check_menu();
         if(theme!=NULL&&theme[0]=='\0'){
             ok=ok&&theme_select_slice("light")&&!theme_select_slice("dark");
@@ -1434,7 +1531,7 @@ int main(int argc,char *argv[]){
         ok=ok&&rebuild_page_ui()&&showcase->switch_widget->on&&
             !layout_base(showcase->switch_widget)->animating;
         if(!ok){
-            SDL_LogError(SDL_LOG_CATEGORY_APPLICATION,"showcase: new window, window mode, selection, progress or switch check failed");
+            SDL_LogError(SDL_LOG_CATEGORY_APPLICATION,"showcase: new window, window mode, table, selection, progress or switch check failed");
         }
         sdlgui_quit();
         return ok?0:1;

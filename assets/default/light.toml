@@ -53,3 +53,10 @@ border = 0x667887FF
 
 [item]
 background = [0xFFFFFFFF, 0xD9E1E7FF]
+
+[table]
+background = [0xFFFFFFFF, 0xE9F1F7FF]
+header = 0xEFF0F1FF
+text = 0x232629FF
+border = 0xD5D8DCFF
+accent = 0x3DAEE9FF

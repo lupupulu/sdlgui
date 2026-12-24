@@ -35,8 +35,10 @@ MODE := DEBUG
 CFLAGS += -g
 else ifneq ($(filter RELEASE release,$(BUILD)),)
 MODE := RELEASE
-CFLAGS += -O2 -flto
-LDFLAGS += -s -O2 -flto
+# GCC 自动并行执行 LTRANS，其他编译器保留其支持的 LTO 选项。
+LTO_FLAG := $(shell $(CC) -flto=auto -x c -c -o /dev/null /dev/null 2>/dev/null && echo -flto=auto || echo -flto)
+CFLAGS += -O2 $(LTO_FLAG)
+LDFLAGS += -s -O2 $(LTO_FLAG)
 else
 $(error BUILD must be DEBUG or RELEASE)
 endif

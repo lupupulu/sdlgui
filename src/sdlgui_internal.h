@@ -33,6 +33,9 @@ void selection_quit(void);
 void selection_cursor_suppress(void);
 /* 丢弃输入框的悬停光标缓存，让菜单关闭后的下一帧重新设置编辑光标。 */
 void input_cursor_suppress(void);
+/* 组合控件自绘输入框背景时复用选区绘制和其他输入事件。 */
+int input_widget_event(void *p,layout_event_t ev,...);
+void input_widget_draw_selection(widget_input_t *widget);
 int selection_key_event(const SDL_Event *event);
 void selection_text_clear(draft_text_t *text);
 SDL_Surface *draft_text_sharpen(SDL_Surface *surface);

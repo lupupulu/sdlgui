@@ -1195,7 +1195,7 @@ static SDL_Texture *input_icon_create(int kind,float size){
 }
 
 /* 选区高亮画在背景之后、文字之前；裁剪到文字区，滚动时一起移动 */
-static void input_widget_draw_selection(widget_input_t *widget){
+void input_widget_draw_selection(widget_input_t *widget){
     layout_input_t *input=widget->input;
     size_t start=0;
     size_t end=0;
@@ -1819,7 +1819,7 @@ static int input_placeholder_event(void *p,layout_event_t ev,...){
     }
 }
 
-static int input_widget_event(void *p,layout_event_t ev,...){
+int input_widget_event(void *p,layout_event_t ev,...){
     switch(ev){
     case LAYOUT_EV_DRAW: input_widget_draw(p);return 0;
     case LAYOUT_EV_UPDATE: input_widget_update(p);return 0;

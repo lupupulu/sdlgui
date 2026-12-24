@@ -4250,3 +4250,366 @@ int widget_tab_back(void){
     }
     return 1;
 }
+
+/* 表头占用网格的首行或首列，交叉处始终留空。 */
+static widget_input_t *table_at(const widget_table_t *table,size_t y,size_t x){
+    size_t stride=table->columns+table->vertical_header;
+    return (widget_input_t *)table->grid->sons[y*stride+x];
+}
+
+static widget_input_t *table_cell(const widget_table_t *table,size_t row,size_t column){
+    if(!table||row>=table->rows||column>=table->columns){
+        return NULL;
+    }
+    return table_at(table,row+table->horizontal_header,column+table->vertical_header);
+}
+
+const char *widget_table_get_cell(const widget_table_t *table,size_t row,size_t column){
+    widget_input_t *cell=table_cell(table,row,column);
+    return cell?widget_input_get_text(cell):NULL;
+}
+
+static int table_set(widget_input_t *cell,const char *text){
+    if(!cell){
+        return 0;
+    }
+    widget_input_set_text(cell,text?text:"");
+    return 1;
+}
+
+int widget_table_set_cell(widget_table_t *table,size_t row,size_t column,const char *text){
+    return table_set(table_cell(table,row,column),text);
+}
+
+static widget_input_t *table_horizontal_header(const widget_table_t *table,size_t column){
+    if(!table||!table->horizontal_header||column>=table->columns){
+        return NULL;
+    }
+    return table_at(table,0,column+table->vertical_header);
+}
+
+int widget_table_set_horizontal_header(widget_table_t *table,size_t column,const char *text){
+    return table_set(table_horizontal_header(table,column),text);
+}
+
+const char *widget_table_get_horizontal_header(const widget_table_t *table,size_t column){
+    widget_input_t *cell=table_horizontal_header(table,column);
+    return cell?widget_input_get_text(cell):NULL;
+}
+
+static widget_input_t *table_vertical_header(const widget_table_t *table,size_t row){
+    if(!table||!table->vertical_header||row>=table->rows){
+        return NULL;
+    }
+    return table_at(table,row+table->horizontal_header,0);
+}
+
+int widget_table_set_vertical_header(widget_table_t *table,size_t row,const char *text){
+    return table_set(table_vertical_header(table,row),text);
+}
+
+const char *widget_table_get_vertical_header(const widget_table_t *table,size_t row){
+    widget_input_t *cell=table_vertical_header(table,row);
+    return cell?widget_input_get_text(cell):NULL;
+}
+
+/* 表格各部分共享外轮廓，单元格的分隔线和焦点边框仍使用自身颜色。 */
+static void table_draw_part(widget_table_t *table,layout_t *l,const draft_rrect_t *box){
+    draft_rrect_part_t part={
+        .rrect=table->panel,
+        .rect={.x=l->x,.y=l->y,.w=l->width,.h=l->height},
+        .color=box->color
+    };
+    if(box->border_color&0xFF){
+        part.color=box->border_color;
+        part.border_color=box->border_color;
+        draft_draw_rrect_part(&part);
+        part.rect.x+=1.0f;
+        part.rect.y+=1.0f;
+        part.rect.w-=2.0f;
+        part.rect.h-=2.0f;
+        part.color=box->color;
+    }
+    draft_draw_rrect_part_fill(&part);
+}
+
+static int table_corner_event(void *p,layout_event_t ev,...){
+    if(ev!=LAYOUT_EV_DRAW){
+        return input_widget_event(p,ev);
+    }
+    widget_input_t *cell=p;
+    widget_table_t *table=(widget_table_t *)cell->l.parent->parent;
+    table_draw_part(table,&cell->l,cell->box);
+    input_widget_draw_selection(cell);
+    return 0;
+}
+
+static int table_button_event(void *p,layout_event_t ev,...){
+    if(ev!=LAYOUT_EV_DRAW){
+        return widget_button_event(p,ev);
+    }
+    widget_button_t *button=p;
+    layout_t *l=layout_base(button);
+    table_draw_part((widget_table_t *)l->parent,l,button->background);
+    if(button->label){
+        draft_draw_texture(button->label);
+    }
+    return 0;
+}
+
+static int table_add_cell(widget_table_t *table,layout_t *grid,size_t y,size_t x,const char *text){
+    int horizontal=y<table->horizontal_header;
+    int vertical=x<table->vertical_header;
+    int header=horizontal||vertical;
+    int odd_row=table->alternate_rows&&((y-table->horizontal_header)&1);
+    int odd_column=table->alternate_columns&&((x-table->vertical_header)&1);
+    uint32_t bg=header?table->header:table->background[odd_row^odd_column];
+    widget_input_t *cell=widget_input_create_raw(
+        NULL,100,32,0,ALIGN_POS_FREE,ALIGN_SIZE_FIXED,table->font,text,
+        bg,bg,bg,table->border,table->accent,table->text,table->text,table->text,table->text,
+        0,table->caret_blink_time,NULL,NULL,NULL,NULL
+    );
+    if(!cell){
+        return 0;
+    }
+    if(horizontal){
+        cell->controllable=!vertical&&table->editable_horizontal_header;
+    }else{
+        cell->controllable=vertical?table->editable_vertical_header:table->editable;
+    }
+    cell->l.active=cell->controllable;
+    if(!layout_attach(&cell->l,grid)){
+        layout_delete(&cell->l);
+        return 0;
+    }
+    return 1;
+}
+
+/* 先创建完整的新网格，失败时保留原表及编辑内容。 */
+static int table_build(widget_table_t *table,size_t rows,size_t columns,int vertical,size_t index,int delta){
+    if(rows==SIZE_MAX||columns==SIZE_MAX){
+        return 0;
+    }
+    size_t height=rows+table->horizontal_header;
+    size_t width=columns+table->vertical_header;
+    if(width&&height>SIZE_MAX/sizeof(layout_t *)/width){
+        return 0;
+    }
+    layout_t *grid=layout_create(sizeof(*grid),&table->l,1,1,NULL,ALIGN_POS_TOP_LEFT,ALIGN_SIZE_FILL);
+    if(!grid){
+        return 0;
+    }
+    index+=vertical?table->horizontal_header:table->vertical_header;
+    for(size_t y=0;width&&y<height;y++){
+        for(size_t x=0;x<width;x++){
+            size_t coord=vertical?y:x;
+            const char *text="";
+            if(table->grid&&!(delta>0&&coord==index)){
+                size_t old=coord<index?coord:coord-delta;
+                text=widget_input_get_text(table_at(table,vertical?old:y,vertical?x:old));
+            }
+            if(!table_add_cell(table,grid,y,x,text)){
+                layout_detach(grid);
+                layout_delete(grid);
+                return 0;
+            }
+        }
+    }
+    if(table->grid){
+        layout_detach(table->grid);
+        layout_delete(table->grid);
+    }
+    table->grid=grid;
+    table->rows=rows;
+    table->columns=columns;
+    return 1;
+}
+
+static int table_change(widget_table_t *table,int row,size_t index,int delta){
+    if(!table||!table->editable||!(row?table->allow_rows:table->allow_columns)){
+        return 0;
+    }
+    size_t count=row?table->rows:table->columns;
+    if(index>count||(delta<0&&index==count)){
+        return 0;
+    }
+    return table_build(table,table->rows+(row?delta:0),table->columns+(row?0:delta),row,index,delta);
+}
+
+int widget_table_insert_row(widget_table_t *table,size_t index){
+    return table_change(table,1,index,1);
+}
+
+int widget_table_remove_row(widget_table_t *table,size_t index){
+    return table_change(table,1,index,-1);
+}
+
+int widget_table_insert_column(widget_table_t *table,size_t index){
+    return table_change(table,0,index,1);
+}
+
+int widget_table_remove_column(widget_table_t *table,size_t index){
+    return table_change(table,0,index,-1);
+}
+
+static void table_button(int status,void *data){
+    widget_button_t *button=data;
+    widget_table_t *table=(widget_table_t *)button->l.l.parent;
+    /* 鼠标派发期间不能替换子布局。 */
+    for(int i=0;i<4;i++){
+        if(table->buttons[i]==button&&status==BUTTON_STATUS_TRIGGER){
+            table->pending=i+1;
+        }
+    }
+}
+
+static int table_event(void *p,layout_event_t ev,...){
+    widget_table_t *table=p;
+    if(ev==LAYOUT_EV_DRAW){
+        draft_draw_rrect(table->panel);
+        return 0;
+    }
+    if(ev==LAYOUT_EV_CLEAR){
+        free(table->panel);
+        return 0;
+    }
+    if(ev!=LAYOUT_EV_UPDATE){
+        return LAYOUT_EVENT_UNHANDLED;
+    }
+    layout_t *l=&table->l;
+    layout_update(l);
+    int action=table->pending;
+    table->pending=0;
+    if(action){
+        int row=action<=2;
+        size_t count=row?table->rows:table->columns;
+        int add=action&1;
+        if(add||count){
+            table_change(table,row,add?count:count-1,add?1:-1);
+        }
+    }
+    int n=(table->buttons[0]?2:0)+(table->buttons[2]?2:0);
+    float left=l->x;
+    float top=l->y;
+    float bar=n?SDL_min(table->toolbar_height,l->height*0.25f):0;
+    float grid_h=l->height-bar;
+    float limit=SDL_max(0.0f,SDL_min(l->width,l->height)/2.0f);
+    float radius=table->panel->auto_radius?limit:SDL_min(table->panel->r,limit);
+    int slot=0;
+    for(int i=0;i<4;i++){
+        if(table->buttons[i]){
+            layout_t *b=layout_base(table->buttons[i]);
+            b->x=SDL_roundf(left+slot*l->width/n);
+            b->y=SDL_roundf(top+grid_h);
+            b->width=SDL_roundf(left+(slot+1)*l->width/n)-b->x;
+            b->height=SDL_roundf(top+l->height)-b->y;
+            slot++;
+        }
+    }
+    size_t width=table->columns+table->vertical_header;
+    size_t height=table->rows+table->horizontal_header;
+    for(size_t i=0;i<table->grid->son_size;i++){
+        layout_t *cell=table->grid->sons[i];
+        size_t x=i%width;
+        size_t y=i/width;
+        /* 共用取整后的分界线，避免相邻裁剪区向外取整时重叠。 */
+        cell->x=SDL_roundf(left+x*l->width/width);
+        cell->y=SDL_roundf(top+y*grid_h/height);
+        cell->width=SDL_roundf(left+(x+1)*l->width/width)-cell->x;
+        cell->height=SDL_roundf(top+(y+1)*grid_h/height)-cell->y;
+        /* 仅圆弧覆盖的单元格需要按面板裁剪，小格子可能只占圆弧的一部分。 */
+        int edge_x=cell->x<left+radius||cell->x+cell->width>left+l->width-radius;
+        int edge_y=cell->y<top+radius||cell->y+cell->height>top+l->height-radius;
+        widget_input_t *input=(widget_input_t *)cell;
+        cell->event=edge_x&&edge_y?table_corner_event:input_widget_event;
+        cell->draw_last=widget_input_is_focused(input)!=0;
+    }
+    return 0;
+}
+
+widget_table_t *widget_table_create_raw(void *parent,float w,float h,align_pos_t pos,align_size_t size,
+    size_t rows,size_t columns,int horizontal_header,int vertical_header,
+    int editable,int allow_rows,int allow_columns,int alternate_rows,int alternate_columns,
+    int editable_horizontal_header,int editable_vertical_header,
+    TTF_Font *font,float r,float toolbar_height,uint64_t caret_blink_time,
+    const uint32_t background[2],uint32_t header,uint32_t text,uint32_t border,uint32_t accent){
+    if(!font||!background||toolbar_height<=0){
+        return NULL;
+    }
+    widget_table_t *table=layout_create_typed(widget_table_type,sizeof(*table),NULL,w,h,table_event,pos,size);
+    if(!table){
+        return NULL;
+    }
+    table->panel=draft_create_rrect(ALIGN_POS_CENTER,ALIGN_SIZE_FILL,w,h,r,background[0],border);
+    if(!table->panel){
+        layout_delete(&table->l);
+        return NULL;
+    }
+    table->panel->parent=(sublayout_t *)table;
+    table->horizontal_header=horizontal_header!=0;
+    table->vertical_header=vertical_header!=0;
+    table->editable=editable!=0;
+    table->editable_horizontal_header=table->horizontal_header&&editable_horizontal_header;
+    table->editable_vertical_header=table->vertical_header&&editable_vertical_header;
+    /* 工具栏和公开增删接口共用实际权限，避免改动只读表头。 */
+    table->allow_rows=table->editable&&allow_rows&&(!table->vertical_header||table->editable_vertical_header);
+    table->allow_columns=table->editable&&allow_columns&&(!table->horizontal_header||table->editable_horizontal_header);
+    table->alternate_rows=alternate_rows!=0;
+    table->alternate_columns=alternate_columns!=0;
+    table->font=font;
+    table->toolbar_height=toolbar_height;
+    table->caret_blink_time=caret_blink_time;
+    table->background[0]=background[0];
+    table->background[1]=background[1];
+    table->header=header;
+    table->text=text;
+    table->border=border;
+    table->accent=accent;
+    const char *labels[]={_("Row +"),_("Row -"),_("Column +"),_("Column -")};
+    for(int i=0;i<4;i++){
+        if(!(i<2?table->allow_rows:table->allow_columns)){
+            continue;
+        }
+        widget_button_t *b=widget_button_create_raw(
+            table,100,toolbar_height,0,ALIGN_POS_FREE,ALIGN_SIZE_FIXED,table->font,labels[i],
+            table->header,table->background[0],table->accent,table->text,0,table_button,NULL
+        );
+        if(!b){
+            layout_delete(&table->l);
+            return NULL;
+        }
+        b->data=b;
+        b->l.l.event=table_button_event;
+        table->buttons[i]=b;
+    }
+    if(!table_build(table,rows,columns,0,0,0)||(parent&&!layout_attach(&table->l,parent))){
+        layout_delete(&table->l);
+        return NULL;
+    }
+    return table;
+}
+
+widget_table_t *widget_table_create(void *parent,float w,float h,align_pos_t pos,align_size_t size,
+    size_t rows,size_t columns,int horizontal_header,int vertical_header,
+    int editable,int allow_rows,int allow_columns,int alternate_rows,int alternate_columns,
+    int editable_horizontal_header,int editable_vertical_header){
+    float toolbar_height=theme_get_size("table.toolbar_height");
+    if(toolbar_height<=0){
+        toolbar_height=32.0f;
+    }
+    uint32_t background[2]={
+        theme_get_color_at("table.background",0,theme_get_color("color.1")),
+        theme_get_color_at("table.background",1,theme_get_color("color.0"))
+    };
+    uint32_t accent=theme_color_or("table.accent",theme_get_color("color.2"));
+    return widget_table_create_raw(
+        parent,w,h,pos,size,rows,columns,horizontal_header,vertical_header,
+        editable,allow_rows,allow_columns,alternate_rows,alternate_columns,
+        editable_horizontal_header,editable_vertical_header,
+        theme_obtain_font(theme_get_font(TEXT_CONTEXT),theme_get_text_size(TEXT_CONTEXT)),
+        theme_get_size("table.rrect"),toolbar_height,theme_get_time("table.caret_blink_time"),
+        background,theme_color_or("table.header",theme_get_color("button.normal")),
+        theme_color_or("table.text",theme_get_text_color(TEXT_CONTEXT)),
+        theme_color_or("table.border",theme_get_color("divider")),accent
+    );
+}
