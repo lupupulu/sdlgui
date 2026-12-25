@@ -11,7 +11,8 @@ SDLGUI 是一个 C99 界面库，基于 SDL3、SDL3_ttf 和 SDL3_image。
 ## 功能
 
 1. `sdlgui.h`：库入口，提供初始化与退出、窗口和渲染器、SDL 事件处理、鼠标状态、逻辑坐标尺寸转换、消息提示和 Android 资源准备。
-2. `layout.h`：布局系统，提供布局挂接、对齐、动画、事件分派，以及矩形、圆角矩形、三角形、文字、图标、图片等绘制对象；包含按钮、列表、虚拟列表、滚动页面和标签。
+2. `sdlgui_common.h` 提供布局与控件类型声明、对齐、事件分派、绘制草稿和命中判定框。
+   `layout.h` 包含该公共头，提供布局挂接、动画、按钮、列表、虚拟列表、滚动页面和标签。
    - `layout_dispatch(p,ev)` 对布局和绘制对象使用同一入口，处理成功返回 0，未处理返回 `LAYOUT_EVENT_UNHANDLED`。
    - `layout_create()` 只接收一个事件处理函数，位置和尺寸对齐参数随构造函数传入。
    - 文本对象支持拖选、双击选词、Shift 扩选、复制，以及 HTTP、HTTPS、本地 `file:///` 链接高亮和点击打开。
@@ -64,7 +65,7 @@ make package     # 用当前源码树制作 Arch Linux 包到 build/archlinux/
 调试构建在常规主题目录前依次搜索可执行文件相对的 `assets`、`../assets` 和 `themes`。发布构建跳过这三个目录。两种模式均可通过 `SDLGUI_THEME_PATH` 指定搜索路径。`make check` 使用仓库样例，交互式 `make test` 遵循所选模式。
 
 `make install` 安装动态库（`libsdlgui.so`/`.dylib`/`.dll`）、公开头文件
-（`sdlgui.h`、`sdlgui_fwd.h`、`sdlgui_i18n.h`、`theme.h`、`layout.h`、`widget.h`、`input.h`、`selection.h`）和默认主题
+（`sdlgui.h`、`sdlgui_fwd.h`、`sdlgui_i18n.h`、`theme.h`、`sdlgui_common.h`、`layout.h`、`widget.h`、`input.h`、`selection.h`）和默认主题
 （`theme.toml`、`default/` 配置及图标），不安装静态库和内部头文件。
 头文件安装到 `$(INCLUDEDIR)/sdlgui`，默认主题安装到 `$(THEMEDIR)`（默认 `/etc/sdlgui`）。
 可用 `PREFIX=/usr`、`LIBDIR=...`、`INCLUDEDIR=...`、`THEMEDIR=...` 覆盖默认位置，

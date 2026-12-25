@@ -26,7 +26,7 @@
 #include "layout.h"
 #include "theme.h"
 
-typedef struct {
+struct widget_button_t{
     layout_button_t l;
     button_callback_func callback;
     void *data;                      /* 用户回调数据，由调用方持有 */
@@ -47,7 +47,7 @@ typedef struct {
     float text_width;
     float text_height;
     uint32_t text_color;
-}widget_button_t;
+};
 
 /* 按钮的尺寸、圆角、字体、常态/悬停/按下颜色、文字颜色和动画时长
  * 全部由调用方传入，不读取主题。文字里的 \icon 仍通过图标注册表解析。
@@ -69,7 +69,7 @@ int widget_button_set_text(widget_button_t *button,const char *text);
 /* 开关状态回调：on 是切换后的状态，0=关，1=开 */
 typedef void (*widget_switch_callback_func)(int on,void *data);
 
-typedef struct {
+struct widget_switch_t{
     layout_button_t l;
     draft_rrect_t *track;
     draft_texture_t *knob;
@@ -83,7 +83,7 @@ typedef struct {
     uint64_t animation_time;
     widget_switch_callback_func callback;
     void *data;
-}widget_switch_t;
+};
 
 /* 不读取主题的开关：轨道宽高、圆角半径、旋钮高度、关/开轨道颜色、
  * 动画时长、旋钮纹理全部由调用方传入。r<0 表示取轨道高度的一半。
@@ -101,7 +101,7 @@ widget_switch_t *widget_switch_create(void *parent,align_pos_t align_pos,align_s
 void widget_switch_set(widget_switch_t *sw,int on);
 
 
-typedef struct {
+struct widget_checkbox_t{
     layout_button_t l;
     draft_rrect_t *box;
     draft_texture_t *outline;
@@ -119,7 +119,7 @@ typedef struct {
     uint64_t animation_time;
     widget_switch_callback_func callback;
     void *data;
-}widget_checkbox_t;
+};
 
 widget_checkbox_t *widget_checkbox_create(void *parent,align_pos_t align_pos,align_size_t align_size,widget_switch_callback_func callback,void *data);
 /* 程序设置不会触发点击回调。文字会复制，传 NULL 可清除。 */
@@ -128,7 +128,7 @@ int widget_checkbox_set_text(widget_checkbox_t *checkbox,const char *text);
 
 
 typedef void (*widget_selector_callback_func)(size_t now,size_t from,void *data);
-typedef struct {
+struct widget_selector_t{
     layout_list_t l;
     size_t now_button;
     unsigned vertical:1;      /* 纵向导航；默认仍为横向选择器 */
@@ -153,7 +153,7 @@ typedef struct {
     uint32_t selected_color;
     uint64_t animation_time;
     char **items;
-}widget_selector_t;
+};
 
 /* 不读取主题的 selector：项目宽度/高度、圆角半径、字体、项目数组、
  * 轨道/选中/文字颜色、动画时长全部由调用方传入。r<0 表示取高度的一半。
@@ -187,7 +187,7 @@ void widget_selector_set_item_width(widget_selector_t *selector,float width);
 void widget_selector_set_vertical(widget_selector_t *selector,int vertical);
 
 typedef void (*widget_size_func)(float *w,float *h);
-typedef struct {
+struct widget_tabs_t{
     layout_t l;
     widget_size_func get_size;
 
@@ -202,7 +202,7 @@ typedef struct {
     size_t now_page;
 
     unsigned selector_attached:1;
-}widget_tabs_t;
+};
 
 /* get_size 在 update 时返回 tabs 的总宽高；NULL 或返回 0 时沿用布局尺寸。
  * selector 可为 NULL，由调用方通过 widget_tabs_select() 切换页面。
@@ -223,17 +223,17 @@ void widget_set_tab(widget_tabs_t *tabs,void *l,size_t index);
 void widget_tabs_select(widget_tabs_t *tabs,size_t index);
 
 
-typedef struct {
+struct widget_sidebar_item_t{
     const char *text;
     const char *icon;   /* 图标名或文件；图标名相对主题 icon_path 解析，借用 */
-}widget_sidebar_item_t;
+};
 
-typedef struct {
+struct widget_sidebar_entry_t{
     char *icon;                 /* 图标名或文件，主题切换后按它重新取图 */
     draft_icon_text_t *draft;   /* 图标 + 文字，控件拥有 */
-}widget_sidebar_entry_t;
+};
 
-typedef struct widget_sidebar_t {
+struct widget_sidebar_t{
     layout_t l;
     widget_tabs_t *tabs;  /* 侧栏拥有的页面容器 */
     uint8_t controls_alpha;  /* 控件区不透明度，范围 0 到 255 */
@@ -254,7 +254,7 @@ typedef struct widget_sidebar_t {
     unsigned compact:1;
     unsigned animating:1;
     unsigned owns_press:1;
-}widget_sidebar_t;
+};
 
 /* 创建左侧导航和右侧页面容器。控件首成员为 layout_t，归 parent 管理。
  * 控件会复制标题和导航项；content_min_width 为右侧内容区的最小宽度。
@@ -272,7 +272,7 @@ int widget_sidebar_handle_event(widget_sidebar_t *sidebar,const SDL_Event *event
 
 
 /* 横向进度条，value 为 0 到 1 的完成比例，超出范围时截断。 */
-typedef struct {
+struct widget_progress_t{
     layout_t l;
     float value;
     float radius;
@@ -281,7 +281,7 @@ typedef struct {
     uint64_t animation_time;
     float phase;
     unsigned busy:1;
-}widget_progress_t;
+};
 
 widget_progress_t *widget_progress_create(void *parent,float width,align_pos_t align_pos,
     align_size_t align_size,float value);
@@ -295,7 +295,7 @@ float widget_progress_get_value(const widget_progress_t *progress);
 
 /* offset 是内容滚动偏移（逻辑像素），不是相对增量 */
 typedef void (*widget_slider_callback_func)(float offset,void *data);
-typedef struct {
+struct widget_slider_t{
     layout_t l;
     draft_rrect_t *slider;
 
@@ -312,7 +312,7 @@ typedef struct {
 
     widget_slider_callback_func callback;
     void *data;
-}widget_slider_t;
+};
 
 /* all_height 是内容总长度，direction=0 竖向、1 横向；滑块长度取视口与内容的
  * 比例并限制在 least_height 以上。callback 收到绝对滚动偏移，
@@ -325,12 +325,12 @@ void widget_slider_set(widget_slider_t *slider,float offset);
 float widget_slider_get(const widget_slider_t *slider);
 
 /* 只读多行文本框。复制传入的 UTF-8 字符串，选区偏移按原文的字节计。 */
-typedef struct {
+struct widget_textbox_t{
     layout_t l;
     draft_text_t text;
     draft_rrect_t *background;
     widget_slider_t *slider; /* 子布局，随父布局释放 */
-}widget_textbox_t;
+};
 
 widget_textbox_t *widget_textbox_create(void *parent,float w,float h,align_pos_t align_pos,align_size_t align_size,const char *text);
 int widget_textbox_set_text(widget_textbox_t *box,const char *text);
@@ -338,7 +338,7 @@ const char *widget_textbox_text(const widget_textbox_t *box);
 int widget_textbox_selection_range(const widget_textbox_t *box,size_t *start,size_t *end);
 
 
-typedef struct {
+struct widget_item_t{
     layout_t l;
     enum{
         WIDGET_ITEM_SWITCH,
@@ -360,7 +360,7 @@ typedef struct {
     float text_limit;
     button_callback_func callback; /* TAB 点击回调，只在触发时调用 */
     void *data;
-}widget_item_t;
+};
 
 /* 左侧文字 + 右侧控件的通用行布局。
  * text/description 会被复制到 item；text 支持 \icon 与文字混排，
@@ -389,13 +389,13 @@ widget_item_t *widget_item_tab_create(void *parent,const char *text,const char *
  * 可用 widget_item_create_raw() 创建任意一种行项。 */
 typedef widget_item_t *(*widget_item_list_item_func)(size_t index,void *data);
 
-typedef struct {
+struct widget_item_list_t{
     layout_t l;
     layout_list_t *list;       /* 内部列表 */
     size_t count;              /* 逻辑项目总数 */
     widget_item_list_item_func create_item;
     void *data;
-}widget_item_list_t;
+};
 
 widget_item_list_t *widget_item_list_create(void *parent,float width,float height,
     align_pos_t align_pos,align_size_t align_size,
@@ -403,7 +403,7 @@ widget_item_list_t *widget_item_list_create(void *parent,float width,float heigh
 layout_list_t *widget_item_list_get_list(widget_item_list_t *list);
 
 
-typedef struct {
+struct widget_message_t{
     layout_t l;
     draft_rrect_t *background;
     draft_text_t *message;
@@ -411,16 +411,15 @@ typedef struct {
     uint64_t fade_time;
     uint64_t last_time;
     unsigned started:1;
-}widget_message_t;
+};
 
 /* 复制文字并挂接到根布局。返回的指针仅在消息到期前有效。 */
 widget_message_t *widget_message_create(const char *text);
 
 
-typedef struct widget_menu_t widget_menu_t;
 typedef button_callback_func widget_menu_callback_func;
 
-typedef struct {
+struct widget_menu_item_t{
     layout_button_t l;
     widget_menu_t *menu;
     char *text;
@@ -431,9 +430,9 @@ typedef struct {
     void *data;
     float content_width;
     unsigned hover:1;
-}widget_menu_item_t;
+};
 
-typedef struct widget_menu_t {
+struct widget_menu_t{
     layout_t l;
     draft_rrect_t *background;
     layout_list_t *list;
@@ -458,7 +457,7 @@ typedef struct widget_menu_t {
     unsigned vertical_scroll:1;
     unsigned last_left:1;
     unsigned last_right:1;
-}widget_menu_t;
+};
 
 /* 右键/操作菜单：创建时不挂接父布局，启用时挂到根布局并显示在指定
  * 位置（不传坐标时使用当前鼠标位置），停用时从根布局摘下。窄布局下
@@ -522,14 +521,14 @@ void widget_menu_destroy(widget_menu_t *menu);
 #endif
 
 /* 创建时隐藏。默认关闭后可复用，临时页面可设置 delete_on_close。 */
-typedef struct {
+struct widget_tab_t{
     layout_rect_t l;
     float progress;
     float from;
     uint64_t duration;
     unsigned opening:1;
     unsigned delete_on_close:1;
-}widget_tab_t;
+};
 
 widget_tab_t *widget_tab_create(void *parent);
 void widget_tab_enable(widget_tab_t *tab);
@@ -537,9 +536,10 @@ void widget_tab_disable(widget_tab_t *tab);
 /* 处理返回操作：存在覆盖页时关闭它并返回 1，否则返回 0。 */
 int widget_tab_back(void);
 
-typedef struct {
+struct widget_table_t{
     layout_t l;
     size_t rows,columns;
+    float *row_weights,*column_weights; /* 表格持有，NULL 表示等分 */
     unsigned horizontal_header:1;
     unsigned vertical_header:1;
     unsigned editable_horizontal_header:1;
@@ -558,22 +558,33 @@ typedef struct {
     layout_t *grid;
     widget_button_t *buttons[4];
     int pending;
-}widget_table_t;
+};
 
 /* 行列数量与下标均不含表头，下标从 0 开始。开关在创建时指定。
  * editable 控制数据区，两个表头各自控制编辑，交叉格始终只读。
  * 增删行列要求数据区可编辑。只读横表头锁定列，只读纵表头锁定行，无表头时不限制。
- * 程序可填充只读表格，读取的字符串借用至编辑、增删或销毁。 */
+ * 程序可填充只读表格，读取的字符串借用至编辑、增删或销毁。
+ * raw 可传入 rows 个行权重、columns 个列权重及按行排列的 rows*columns 个对齐值。
+ * 数组仅在创建时读取，NULL 使用默认值。可增删方向忽略权重，非法项保留默认值。 */
 widget_table_t *widget_table_create_raw(void *parent,float w,float h,align_pos_t pos,align_size_t size,
     size_t rows,size_t columns,int horizontal_header,int vertical_header,
     int editable,int allow_rows,int allow_columns,int alternate_rows,int alternate_columns,
     int editable_horizontal_header,int editable_vertical_header,
+    const float *row_weights,const float *column_weights,const align_axis_t *cell_align,
     TTF_Font *font,float r,float toolbar_height,uint64_t caret_blink_time,
     const uint32_t background[2],uint32_t header,uint32_t text,uint32_t border,uint32_t accent);
+/* 仅行数固定时按列交替，仅列数固定时按行交替，其他情况按棋盘格交替。 */
 widget_table_t *widget_table_create(void *parent,float w,float h,align_pos_t pos,align_size_t size,
     size_t rows,size_t columns,int horizontal_header,int vertical_header,
-    int editable,int allow_rows,int allow_columns,int alternate_rows,int alternate_columns,
+    int editable,int allow_rows,int allow_columns,
     int editable_horizontal_header,int editable_vertical_header);
+
+/* 仅固定行数或列数的方向可设置有限正权重。未设置的行列及表头权重为 1。 */
+int widget_table_set_row_weight(widget_table_t *table,size_t row,float weight);
+int widget_table_set_column_weight(widget_table_t *table,size_t column,float weight);
+/* 数据格默认 ALIGN_START，也可指定 ALIGN_CENTER 或 ALIGN_END。越界读取返回 ALIGN_FREE。 */
+int widget_table_set_cell_align(widget_table_t *table,size_t row,size_t column,align_axis_t align);
+align_axis_t widget_table_get_cell_align(const widget_table_t *table,size_t row,size_t column);
 int widget_table_set_cell(widget_table_t *table,size_t row,size_t column,const char *text);
 const char *widget_table_get_cell(const widget_table_t *table,size_t row,size_t column);
 int widget_table_set_horizontal_header(widget_table_t *table,size_t column,const char *text);

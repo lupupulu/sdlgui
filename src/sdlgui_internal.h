@@ -26,6 +26,13 @@
 #include "sdlgui.h"
 #include "CDS/darray.h"
 
+void layout_align(sublayout_t *l);
+int layout_clip_begin(float x,float y,float w,float h,SDL_Rect *old,int *had_clip);
+void layout_clip_end(const SDL_Rect *old,int had_clip);
+float draft_snap_pixel(float value);
+void draft_text_init(draft_text_t *d,align_pos_t align_pos,align_size_t align_size,
+    TTF_Font *font,char *context,float wl,float hl,uint32_t color);
+
 void selection_frame_begin(void);
 void selection_frame_end(void);
 void selection_quit(void);
@@ -47,8 +54,7 @@ void selection_mouse_frame_begin(void);
 int selection_right_click_pending(void);
 void selection_right_click_consume(void);
 void selection_menu_open_text(draft_text_t *text,float x,float y);
-struct layout_input_t;
-void selection_menu_open_input(struct layout_input_t *input,float x,float y);
+void selection_menu_open_input(layout_input_t *input,float x,float y);
 int selection_menu_contains_point(float x,float y);
 void selection_context_target_removed(const void *target);
 
@@ -81,6 +87,7 @@ struct layout_window_t {
     layout_input_t *focused_input,*input_hover;
     struct SDL_Cursor *input_text_cursor;
     int input_last_left;
+    layout_input_t *selected_input; /* 借用，选区可在输入框失焦后保留。 */
     struct draft_selection *focus;
     struct SDL_Cursor *hand,*ibeam,*hover;
     int visible,previous_down;

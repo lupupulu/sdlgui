@@ -75,6 +75,11 @@ int main(void){
     CHECK(sdlgui_window_set_current(main_window)&&sdlgui_get_mouse_x()==25);
     SDL_Event text={.text={.type=SDL_EVENT_TEXT_INPUT,.windowID=second_id,.text="hello"}};
     CHECK(sdlgui_handle_event(&text)&&sdlgui_window_current()==main_window);
+    layout_input_select_all(second);
+    layout_input_set_text(first,"first");
+    layout_input_select_all(first);
+    CHECK(layout_input_has_selection(first)&&layout_input_has_selection(second));
+    layout_input_set_text(first,"");
     CHECK(strcmp(layout_input_text(second),"hello")==0&&layout_input_text(first)[0]==0);
     sdlgui_render_frame();
     CHECK(layout_root_width()==900&&theme_obtain_icon("missing",16)==icon);
@@ -100,6 +105,14 @@ int main(void){
     CHECK(sdlgui_handle_event(&close));
     text.text.windowID=second_id;
     CHECK(sdlgui_handle_event(&text)&&layout_input_text(first)[0]==0);
+    layout_input_set_text(first,"first");
+    layout_input_select_all(first);
+    layout_input_t *next=make_input();
+    CHECK(next&&!layout_input_has_selection(first));
+    layout_input_set_text(next,"next");
+    layout_input_set_selection(next,0,2);
+    layout_input_select_all(first);
+    CHECK(layout_input_has_selection(first)&&!layout_input_has_selection(next));
     close.window.windowID=id;
     CHECK(!sdlgui_handle_event(&close));
     sdlgui_quit();

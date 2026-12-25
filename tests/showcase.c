@@ -642,7 +642,7 @@ static int build_page(void){
 
     view->table=widget_table_create(
         parent,400,160,ALIGN_POS_FREE,ALIGN_SIZE_FIXED,2,2,
-        1,1,1,1,1,1,1,1,1
+        1,1,1,1,1,1,1
     );
     widget_table_set_horizontal_header(view->table,0,_("A"));
     widget_table_set_horizontal_header(view->table,1,_("B"));
@@ -650,6 +650,8 @@ static int build_page(void){
     widget_table_set_vertical_header(view->table,1,"2");
     widget_table_set_cell(view->table,0,0,"10");
     widget_table_set_cell(view->table,1,1,"20");
+    widget_table_set_cell_align(view->table,0,0,ALIGN_CENTER);
+    widget_table_set_cell_align(view->table,1,1,ALIGN_END);
 
     view->input_section=layout_label_create(parent,100.0f,22.0f,ALIGN_POS_FREE,ALIGN_SIZE_FIXED,
         ALIGN_POS_LEFT,subtitle_font,"输入框",theme_get_text_color(TEXT_TITLE));
@@ -972,16 +974,50 @@ static int check_table(void){
     }
     int focused=upper->l.draw_last&&!lower->l.draw_last&&upper->box->border_color==t->accent&&
         upper->l.y+upper->l.height==lower->l.y;
+    layout_input_select_all(upper->input);
+    focused=focused&&layout_input_has_selection(upper->input);
+    layout_input_blur();
     widget_input_focus(lower);
     layout_root_update();
-    focused=focused&&!upper->l.draw_last&&lower->l.draw_last;
+    focused=focused&&!layout_input_has_selection(upper->input)&&!upper->l.draw_last&&lower->l.draw_last;
     layout_input_blur();
     if(!focused||t->panel->r!=theme_get_size("table.rrect")||
         corner->l.active||!t->grid->sons[1]->active||!t->grid->sons[3]->active||!t->grid->sons[4]->active||
+        widget_table_set_row_weight(t,0,2)||widget_table_set_column_weight(t,0,2)||
         !widget_table_insert_row(t,1)||!widget_table_insert_column(t,0)||
+        widget_table_get_cell_align(t,2,2)!=ALIGN_END||widget_table_get_cell_align(t,1,0)!=ALIGN_START||
         strcmp(widget_table_get_cell(t,2,2),"20")||strcmp(widget_table_get_cell(t,1,0),"")||
         !widget_table_remove_column(t,0)||!widget_table_remove_row(t,1)||
         strcmp(widget_table_get_cell(t,1,1),"20")||widget_table_remove_row(t,2)){
+        return 0;
+    }
+    /* 表头各占一份，数据列为 1:2，数据行为 3:1。 */
+    float rows[]={3,0},columns[]={1,2};
+    align_axis_t align[]={ALIGN_CENTER,ALIGN_START,ALIGN_START,ALIGN_END};
+    t=widget_table_create_raw(
+        NULL,400,200,ALIGN_POS_FREE,ALIGN_SIZE_FIXED,2,2,1,1,1,0,0,1,0,0,0,
+        rows,columns,align,t->font,0,32,500,t->background,t->header,t->text,t->border,t->accent
+    );
+    if(!t){
+        return 0;
+    }
+    rows[0]=columns[1]=1;
+    int weighted=t->alternate_rows&&!t->alternate_columns&&
+        !widget_table_set_row_weight(t,0,0)&&!widget_table_set_column_weight(t,2,1)&&
+        widget_table_set_cell(t,0,0,"A")&&widget_table_set_cell(t,1,1,"B")&&
+        !widget_table_set_cell_align(t,1,1,ALIGN_FREE);
+    layout_dispatch(t,LAYOUT_EV_UPDATE);
+    layout_update_sons((sublayout_t *)t);
+    upper=(widget_input_t *)t->grid->sons[4];
+    lower=(widget_input_t *)t->grid->sons[8];
+    layout_input_t *a=upper->input,*b=lower->input;
+    weighted=weighted&&upper->l.width==100&&upper->l.height==120&&lower->l.width==200&&lower->l.height==40&&
+        upper->l.x+upper->l.width==lower->l.x&&upper->l.y+upper->l.height==lower->l.y&&
+        a->text_width>0&&b->text_width>0&&
+        SDL_fabsf(layout_input_offset_x(a,0)-a->l.x-(a->l.width-a->text_width)/2)<0.01f&&
+        SDL_fabsf(layout_input_offset_x(b,0)-b->l.x-b->l.width+b->text_width)<0.01f;
+    layout_delete(&t->l);
+    if(!weighted){
         return 0;
     }
     /* 横表头保护列，纵表头保护行；无表头时允许在该方向增删。 */
@@ -990,12 +1026,13 @@ static int check_table(void){
         int vertical=(mask>>1)&1;
         t=widget_table_create(
             NULL,200,100,ALIGN_POS_FREE,ALIGN_SIZE_FIXED,1,1,
-            1,1,1,1,1,0,0,horizontal,vertical
+            1,1,1,1,1,horizontal,vertical
         );
         if(!t){
             return 0;
         }
-        int ok=t->grid->sons[1]->active==horizontal&&t->grid->sons[2]->active==vertical&&
+        int ok=t->alternate_rows==(vertical||!horizontal)&&t->alternate_columns==(horizontal||!vertical)&&
+            t->grid->sons[1]->active==horizontal&&t->grid->sons[2]->active==vertical&&
             (t->buttons[0]!=NULL)==vertical&&(t->buttons[1]!=NULL)==vertical&&
             (t->buttons[2]!=NULL)==horizontal&&(t->buttons[3]!=NULL)==horizontal&&
             widget_table_set_horizontal_header(t,0,"A")&&widget_table_set_vertical_header(t,0,"1")&&
@@ -1008,7 +1045,7 @@ static int check_table(void){
             return 0;
         }
     }
-    t=widget_table_create(NULL,200,100,ALIGN_POS_FREE,ALIGN_SIZE_FIXED,1,1,0,0,1,1,1,0,0,0,0);
+    t=widget_table_create(NULL,200,100,ALIGN_POS_FREE,ALIGN_SIZE_FIXED,1,1,0,0,1,1,1,0,0);
     if(!t){
         return 0;
     }
@@ -1017,7 +1054,7 @@ static int check_table(void){
     if(!added){
         return 0;
     }
-    t=widget_table_create(NULL,200,100,ALIGN_POS_FREE,ALIGN_SIZE_FIXED,1,1,0,0,0,1,1,0,0,0,0);
+    t=widget_table_create(NULL,200,100,ALIGN_POS_FREE,ALIGN_SIZE_FIXED,1,1,0,0,0,1,1,0,0);
     if(!t){
         return 0;
     }

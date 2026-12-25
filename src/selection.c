@@ -734,6 +734,7 @@ void selection_text_draw(draft_text_t *d,SDL_FRect box){
         s->mouse.click_time=0;
     }
     if(d->selectable&&action!=SELECTION_NONE){
+        layout_input_clear_selection(sdlgui_current->selected_input);
         sdlgui_current->focus=s;
     }
     if(sdlgui_current->focus==s&&d->selectable){

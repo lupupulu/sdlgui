@@ -24,7 +24,7 @@
 
 #include <stddef.h>
 #include <SDL3/SDL_video.h>
-#include "sdlgui_fwd.h"
+#include "sdlgui_common.h"
 #include "theme.h"
 #include "layout.h"
 #include "widget.h"
@@ -78,7 +78,6 @@ int sdlgui_init_embedded(SDL_Window *w,SDL_Renderer *r,const char *theme);
 int sdlgui_init_video(void);
 /* 初始化后可创建附加窗口。创建不切换上下文，关闭请求在帧末回收。
  * 在主线程构建布局前选中所属窗口，事件与绘制结束时自动恢复原上下文。 */
-typedef struct layout_window_t layout_window_t;
 layout_window_t *sdlgui_window_create(const char *title,int width,int height,SDL_WindowFlags flags);
 layout_window_t *sdlgui_window_main(void);
 layout_window_t *sdlgui_window_current(void);

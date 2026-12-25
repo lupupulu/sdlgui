@@ -48,7 +48,7 @@ CFLAGS += -std=c99 -Wall -Wextra -Wshadow -MMD -MP $(PICFLAGS)
 LDLIBS += -lSDL3_ttf -lSDL3_image -lSDL3 $(PLATFORM_LDLIBS) -lm
 OBJS := $(patsubst src/%.c,build/%.o,$(wildcard src/*.c)) build/cds.o build/pacman_pixel_font.o build/lost_icon.o
 # 只安装公开 API 头文件；内部头文件不随库分发。
-HEADERS := sdlgui.h sdlgui_fwd.h sdlgui_i18n.h theme.h layout.h widget.h input.h selection.h
+HEADERS := sdlgui.h sdlgui_fwd.h sdlgui_i18n.h theme.h sdlgui_common.h layout.h widget.h input.h selection.h
 # 默认主题：theme.toml 映射、切片配置和图标。
 THEME_FILES := $(patsubst assets/%,%,$(wildcard assets/theme.toml assets/default/*.toml assets/default/icon/*))
 

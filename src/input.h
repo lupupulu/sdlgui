@@ -24,7 +24,7 @@
 
 #include <stdint.h>
 #include <stddef.h>
-#include "layout.h"
+#include "sdlgui_common.h"
 #include "selection.h"
 
 /* 输入框布局处理鼠标形状、焦点、键盘输入和文字 draft；
@@ -36,7 +36,6 @@ typedef void (*input_callback_func)(const char *text,void *data);
 
 /* 按键过滤器：在输入框处理文本/编辑键之前调用，返回非 0 表示已消费。
  * 组合控件（下拉补全、快捷键）用它拦截 Up/Down/Tab/Esc。 */
-typedef struct layout_input_t layout_input_t;
 typedef int (*input_key_filter_func)(layout_input_t *input,const SDL_Event *event,void *data);
 
 /* CDS/input.h 的行缓冲区：文字与光标位置都由它维护。
@@ -57,6 +56,7 @@ struct layout_input_t{
     uint32_t text_color;
     draft_text_t *text_draft; // 输入文字 draft
     float text_width;         // 当前文字的逻辑宽度
+    align_axis_t text_align;  /* 文字未超出可视区时的水平对齐方式 */
     float text_scroll;        // 文字横向滚动偏移
 
     input_callback_func callback;
@@ -143,7 +143,7 @@ void layout_input_root_mouse(void);
 
 typedef void (*input_change_func)(const char *text,void *data);
 
-typedef struct {
+struct widget_input_t{
     layout_t l;
 
     layout_input_t *input;       /* 文字、焦点、键盘与输入法，归控件所有 */
@@ -207,7 +207,7 @@ typedef struct {
     void *change_data;
     input_callback_func submit_callback;
     void *submit_data;
-}widget_input_t;
+};
 
 /* 不读取主题的输入框：尺寸、圆角、字体、颜色和动画时长全部由调用方传入。
  * text 可为 NULL；r<0 表示取高度的一半。

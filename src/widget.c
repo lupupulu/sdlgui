@@ -29,6 +29,7 @@
 #include "input.h"
 #include "CDS/darray.h"
 #include <stdlib.h>
+#include <math.h>
 
 #undef widget_menu_enable
 #undef widget_menu_add_item
@@ -4264,6 +4265,57 @@ static widget_input_t *table_cell(const widget_table_t *table,size_t row,size_t 
     return table_at(table,row+table->horizontal_header,column+table->vertical_header);
 }
 
+static int table_set_weight(float **weights,size_t count,size_t index,float weight){
+    if(index>=count||!isfinite(weight)||weight<=0.0f||count>SIZE_MAX/sizeof(float)){
+        return 0;
+    }
+    if(!*weights){
+        *weights=malloc(count*sizeof(float));
+        if(!*weights){
+            return 0;
+        }
+        for(size_t i=0;i<count;i++){
+            (*weights)[i]=1.0f;
+        }
+    }
+    (*weights)[index]=weight;
+    return 1;
+}
+
+static int table_init_weights(float **weights,size_t count,const float *values){
+    if(!values){
+        return 1;
+    }
+    for(size_t i=0;i<count;i++){
+        if(isfinite(values[i])&&values[i]>0&&!table_set_weight(weights,count,i,values[i])){
+            return 0;
+        }
+    }
+    return 1;
+}
+
+int widget_table_set_row_weight(widget_table_t *table,size_t row,float weight){
+    return table&&!table->allow_rows&&table_set_weight(&table->row_weights,table->rows,row,weight);
+}
+
+int widget_table_set_column_weight(widget_table_t *table,size_t column,float weight){
+    return table&&!table->allow_columns&&table_set_weight(&table->column_weights,table->columns,column,weight);
+}
+
+int widget_table_set_cell_align(widget_table_t *table,size_t row,size_t column,align_axis_t align){
+    widget_input_t *cell=table_cell(table,row,column);
+    if(!cell||(align!=ALIGN_START&&align!=ALIGN_CENTER&&align!=ALIGN_END)){
+        return 0;
+    }
+    cell->input->text_align=align;
+    return 1;
+}
+
+align_axis_t widget_table_get_cell_align(const widget_table_t *table,size_t row,size_t column){
+    widget_input_t *cell=table_cell(table,row,column);
+    return cell?cell->input->text_align:ALIGN_FREE;
+}
+
 const char *widget_table_get_cell(const widget_table_t *table,size_t row,size_t column){
     widget_input_t *cell=table_cell(table,row,column);
     return cell?widget_input_get_text(cell):NULL;
@@ -4403,15 +4455,19 @@ static int table_build(widget_table_t *table,size_t rows,size_t columns,int vert
     for(size_t y=0;width&&y<height;y++){
         for(size_t x=0;x<width;x++){
             size_t coord=vertical?y:x;
-            const char *text="";
+            widget_input_t *source=NULL;
             if(table->grid&&!(delta>0&&coord==index)){
                 size_t old=coord<index?coord:coord-delta;
-                text=widget_input_get_text(table_at(table,vertical?old:y,vertical?x:old));
+                source=table_at(table,vertical?old:y,vertical?x:old);
             }
-            if(!table_add_cell(table,grid,y,x,text)){
+            if(!table_add_cell(table,grid,y,x,source?widget_input_get_text(source):"")){
                 layout_detach(grid);
                 layout_delete(grid);
                 return 0;
+            }
+            if(source){
+                widget_input_t *cell=(widget_input_t *)grid->sons[grid->son_size-1];
+                cell->input->text_align=source->input->text_align;
             }
         }
     }
@@ -4463,6 +4519,17 @@ static void table_button(int status,void *data){
     }
 }
 
+static double table_weight_sum(const float *weights,size_t count,int header){
+    if(!weights){
+        return count+header;
+    }
+    double sum=header;
+    for(size_t i=0;i<count;i++){
+        sum+=weights[i];
+    }
+    return sum;
+}
+
 static int table_event(void *p,layout_event_t ev,...){
     widget_table_t *table=p;
     if(ev==LAYOUT_EV_DRAW){
@@ -4470,6 +4537,8 @@ static int table_event(void *p,layout_event_t ev,...){
         return 0;
     }
     if(ev==LAYOUT_EV_CLEAR){
+        free(table->row_weights);
+        free(table->column_weights);
         free(table->panel);
         return 0;
     }
@@ -4507,16 +4576,28 @@ static int table_event(void *p,layout_event_t ev,...){
         }
     }
     size_t width=table->columns+table->vertical_header;
-    size_t height=table->rows+table->horizontal_header;
+    double total_x=table_weight_sum(table->column_weights,table->columns,table->vertical_header);
+    double total_y=table_weight_sum(table->row_weights,table->rows,table->horizontal_header);
+    double sum_x=0,sum_y=0;
+    float right=0,bottom=SDL_roundf(top),row_top=bottom;
     for(size_t i=0;i<table->grid->son_size;i++){
         layout_t *cell=table->grid->sons[i];
         size_t x=i%width;
         size_t y=i/width;
-        /* 共用取整后的分界线，避免相邻裁剪区向外取整时重叠。 */
-        cell->x=SDL_roundf(left+x*l->width/width);
-        cell->y=SDL_roundf(top+y*grid_h/height);
-        cell->width=SDL_roundf(left+(x+1)*l->width/width)-cell->x;
-        cell->height=SDL_roundf(top+(y+1)*grid_h/height)-cell->y;
+        /* 按累计权重取整分界线，相邻单元格共用同一条边。 */
+        if(x==0){
+            sum_x=0;
+            right=SDL_roundf(left);
+            row_top=bottom;
+            sum_y+=table->row_weights&&y>=table->horizontal_header?table->row_weights[y-table->horizontal_header]:1;
+            bottom=SDL_roundf(top+grid_h*(sum_y/total_y));
+        }
+        cell->x=right;
+        cell->y=row_top;
+        sum_x+=table->column_weights&&x>=table->vertical_header?table->column_weights[x-table->vertical_header]:1;
+        right=SDL_roundf(left+l->width*(sum_x/total_x));
+        cell->width=right-cell->x;
+        cell->height=bottom-row_top;
         /* 仅圆弧覆盖的单元格需要按面板裁剪，小格子可能只占圆弧的一部分。 */
         int edge_x=cell->x<left+radius||cell->x+cell->width>left+l->width-radius;
         int edge_y=cell->y<top+radius||cell->y+cell->height>top+l->height-radius;
@@ -4531,6 +4612,7 @@ widget_table_t *widget_table_create_raw(void *parent,float w,float h,align_pos_t
     size_t rows,size_t columns,int horizontal_header,int vertical_header,
     int editable,int allow_rows,int allow_columns,int alternate_rows,int alternate_columns,
     int editable_horizontal_header,int editable_vertical_header,
+    const float *row_weights,const float *column_weights,const align_axis_t *cell_align,
     TTF_Font *font,float r,float toolbar_height,uint64_t caret_blink_time,
     const uint32_t background[2],uint32_t header,uint32_t text,uint32_t border,uint32_t accent){
     if(!font||!background||toolbar_height<=0){
@@ -4554,8 +4636,14 @@ widget_table_t *widget_table_create_raw(void *parent,float w,float h,align_pos_t
     /* 工具栏和公开增删接口共用实际权限，避免改动只读表头。 */
     table->allow_rows=table->editable&&allow_rows&&(!table->vertical_header||table->editable_vertical_header);
     table->allow_columns=table->editable&&allow_columns&&(!table->horizontal_header||table->editable_horizontal_header);
-    table->alternate_rows=alternate_rows!=0;
-    table->alternate_columns=alternate_columns!=0;
+    if(alternate_rows<0&&alternate_columns<0){
+        /* 以表头权限生效后的实际增删能力决定交替方向。 */
+        table->alternate_rows=table->allow_rows||!table->allow_columns;
+        table->alternate_columns=table->allow_columns||!table->allow_rows;
+    }else{
+        table->alternate_rows=alternate_rows!=0;
+        table->alternate_columns=alternate_columns!=0;
+    }
     table->font=font;
     table->toolbar_height=toolbar_height;
     table->caret_blink_time=caret_blink_time;
@@ -4582,7 +4670,23 @@ widget_table_t *widget_table_create_raw(void *parent,float w,float h,align_pos_t
         b->l.l.event=table_button_event;
         table->buttons[i]=b;
     }
-    if(!table_build(table,rows,columns,0,0,0)||(parent&&!layout_attach(&table->l,parent))){
+    if(!table_build(table,rows,columns,0,0,0)){
+        layout_delete(&table->l);
+        return NULL;
+    }
+    if((!table->allow_rows&&!table_init_weights(&table->row_weights,rows,row_weights))||
+        (!table->allow_columns&&!table_init_weights(&table->column_weights,columns,column_weights))){
+        layout_delete(&table->l);
+        return NULL;
+    }
+    if(cell_align&&columns){
+        for(size_t y=0;y<rows;y++){
+            for(size_t x=0;x<columns;x++){
+                widget_table_set_cell_align(table,y,x,cell_align[y*columns+x]);
+            }
+        }
+    }
+    if(parent&&!layout_attach(&table->l,parent)){
         layout_delete(&table->l);
         return NULL;
     }
@@ -4591,7 +4695,7 @@ widget_table_t *widget_table_create_raw(void *parent,float w,float h,align_pos_t
 
 widget_table_t *widget_table_create(void *parent,float w,float h,align_pos_t pos,align_size_t size,
     size_t rows,size_t columns,int horizontal_header,int vertical_header,
-    int editable,int allow_rows,int allow_columns,int alternate_rows,int alternate_columns,
+    int editable,int allow_rows,int allow_columns,
     int editable_horizontal_header,int editable_vertical_header){
     float toolbar_height=theme_get_size("table.toolbar_height");
     if(toolbar_height<=0){
@@ -4604,8 +4708,9 @@ widget_table_t *widget_table_create(void *parent,float w,float h,align_pos_t pos
     uint32_t accent=theme_color_or("table.accent",theme_get_color("color.2"));
     return widget_table_create_raw(
         parent,w,h,pos,size,rows,columns,horizontal_header,vertical_header,
-        editable,allow_rows,allow_columns,alternate_rows,alternate_columns,
+        editable,allow_rows,allow_columns,-1,-1,
         editable_horizontal_header,editable_vertical_header,
+        NULL,NULL,NULL,
         theme_obtain_font(theme_get_font(TEXT_CONTEXT),theme_get_text_size(TEXT_CONTEXT)),
         theme_get_size("table.rrect"),toolbar_height,theme_get_time("table.caret_blink_time"),
         background,theme_color_or("table.header",theme_get_color("button.normal")),
