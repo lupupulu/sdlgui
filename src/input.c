@@ -28,7 +28,6 @@
 #include <math.h>
 #include "input.h"
 #include "sdlgui.h"
-#include "sdlgui_internal.h"
 #include "theme.h"
 #include "CDS/darray.h"
 #ifdef _WIN32
@@ -1330,6 +1329,7 @@ static void input_overlay_draw(void *p){
     if(widget==NULL||widget->input==NULL||sdlgui_get_renderer()==NULL){
         return;
     }
+    widget->drawn_frame=sdlgui_current->draw_frame;
 
     layout_input_t *input=widget->input;
     float center_x=l->x+l->width-widget->padding-widget->clear_size/2.0f;
@@ -1363,6 +1363,11 @@ static void input_overlay_draw(void *p){
         widget->clear_icon->x=center_x-widget->clear_icon->width/2.0f;
         widget->clear_icon->y=center_y-widget->clear_icon->height/2.0f;
         draft_draw_texture(widget->clear_icon);
+    }
+
+    /* 窄窗口不绘制编辑竖线，选区把手由根布局上的独立控件绘制。 */
+    if(layout_window_mode()==LAYOUT_WINDOW_NARROW){
+        return;
     }
 
     if(!widget->caret_visible||!layout_input_is_focused(input)){

@@ -27,7 +27,6 @@
 #include <string.h>
 #include "layout.h"
 #include "sdlgui.h"
-#include "sdlgui_internal.h"
 #include "sdlgui_i18n.h"
 
 #define TRUE 1
@@ -577,11 +576,24 @@ void layout_mouse(void *p){
     if(!layout_mouse_traversable(l)){
         return;
     }
+    layout_t *selection_overlay=NULL;
     if(l==&sdlgui_current->l){
+        sdlgui_current->mouse_captured=0;
+        /* 把手控件优先接收鼠标，命中后本帧不再派发给其他根子节点。 */
+        if(l->overlay==NULL&&sdlgui_current->selection_overlay!=NULL){
+            selection_overlay=sdlgui_current->selection_overlay;
+            layout_mouse_dispatch(selection_overlay,1);
+            if(sdlgui_current->mouse_captured){
+                return;
+            }
+        }
         layout_input_root_mouse();
     }
 
     for(size_t i=0;i<l->son_size;i++){
+        if(l->sons[i]==selection_overlay){
+            continue;
+        }
         if(!l->overlay||l->sons[i]==l->overlay){
             layout_mouse_dispatch(l->sons[i],1);
         }
@@ -668,7 +680,8 @@ static void layout_label_draw_faded(layout_label_t *label){
     float left=draft_snap_pixel(label->l.x);
     SDL_FRect src={.x=0,.y=text->cache_top,.w=solid,.h=text->height*scale};
     SDL_FRect dst={.x=left,.y=draft_snap_pixel(text->y),.w=solid/scale,.h=text->height};
-    selection_text_draw(text,(SDL_FRect){left,dst.y,width/scale,dst.h});
+    SDL_FRect box={left,dst.y,width/scale,dst.h};
+    selection_text_draw(text,box);
     if(solid>0){
         SDL_RenderTexture(sdlgui_current->renderer,text->cache,&src,&dst);
     }

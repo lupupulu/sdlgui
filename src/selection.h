@@ -24,6 +24,7 @@
 
 #include <stdint.h>
 #include <stddef.h>
+#include "sdlgui_common.h"
 
 struct SDL_FRect;
 
@@ -44,5 +45,35 @@ selection_action_t selection_mouse(selection_t *state,int inside);
 void selection_word(const char *text,size_t pos,size_t *start,size_t *end);
 int selection_copy(const char *text,size_t start,size_t end);
 void selection_draw(const struct SDL_FRect *rect,uint32_t color);
+
+/* 菜单缓存分类：窗口按此保存文本框、输入框和仅粘贴三种菜单。 */
+typedef enum {
+    SELECTION_MENU_TEXT,
+    SELECTION_MENU_INPUT,
+    SELECTION_MENU_PASTE,
+    SELECTION_MENU_COUNT
+}selection_menu_t;
+
+/* 跨布局、输入框和普通文本复用的选区状态接口。 */
+void selection_frame_begin(void);
+void selection_frame_end(void);
+void selection_quit(void);
+/* 覆盖当前帧的文本光标（例如菜单盖在文本框上时恢复默认箭头）。 */
+void selection_cursor_suppress(void);
+int selection_key_event(const SDL_Event *event);
+void selection_text_clear(draft_text_t *text);
+int selection_view_measure(draft_text_t *text);
+void selection_view_draw(draft_text_t *text,float offset);
+void selection_text_draw(draft_text_t *text,SDL_FRect box);
+/* 判断指针是否落在当前选区把手或高亮竖线上；安卓按下时也用它避让整页滚动。 */
+int selection_handle_at(float x,float y);
+/* 每帧在鼠标遍历前识别一次右键按下沿，供文本/输入框选区打开菜单。 */
+void selection_mouse_frame_begin(void);
+int selection_right_click_pending(void);
+void selection_right_click_consume(void);
+void selection_menu_open_text(draft_text_t *text,float x,float y);
+void selection_menu_open_input(layout_input_t *input,float x,float y);
+int selection_menu_contains_point(float x,float y);
+void selection_context_target_removed(const void *target);
 
 #endif

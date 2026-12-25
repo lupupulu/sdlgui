@@ -40,9 +40,11 @@ typedef enum {
 int theme_init(void);
 int theme_load_default_font(void);
 void theme_quit(void);
+void theme_window_clear(void);
 
 /* 读取主题配置和切片；失败时保留当前主题。需在 theme_init() 之后调用。 */
 void theme_set(const char *path,const char *file);
+void theme_apply_preferences(const char *name,int cover);
 
 /* 按切片名切换当前配色；成功返回 1，找不到返回 0。 */
 int theme_select_slice(const char *name);
@@ -52,6 +54,8 @@ int theme_select_system(void);
 /* 按点分键名查询。颜色来自当前切片，尺寸（px）和时长（ms）来自主配置。
  * 受支持的旧版主题按兼容规则补全控件颜色和尺寸，当前版本缺失的键返回 0。 */
 uint32_t theme_get_color(const char *key);
+/* 读取可选的切片颜色，缺少键时使用控件原先的颜色。 */
+uint32_t theme_color_or(const char *key,uint32_t fallback);
 /* 读取切片中颜色数组的第 index 项，数组不足时沿用最后一项；
  * 找不到或格式错误时返回 fallback。 */
 uint32_t theme_get_color_at(const char *key,size_t index,uint32_t fallback);

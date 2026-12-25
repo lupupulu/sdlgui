@@ -34,7 +34,6 @@
 #include <inttypes.h>
 #include <math.h>
 #include "sdlgui.h"
-#include "sdlgui_internal.h"
 #include "theme.h"
 #include "theme_data.h"
 #include "sdlgui_i18n.h"

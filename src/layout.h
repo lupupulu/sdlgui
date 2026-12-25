@@ -28,6 +28,7 @@
 #define LAYOUT_DEFAULT_WIDE_WIDTH 808
 layout_window_mode_t layout_window_mode(void);
 void layout_set_wide_width(int width);
+int layout_default_event(void *p,layout_event_t ev,...);
 
 /* 深度优先查找第一个同名布局，虚拟列表只访问已创建的项。 */
 layout_t *layout_find(layout_t *root,const char *name);
@@ -97,6 +98,9 @@ layout_button_t *layout_button_create_rect(void *parent,float w,float h,align_po
 
 void layout_button_clear(void *l);
 void layout_button_mouse(void *l);
+/* 在已清零的派生布局上初始化按钮，成功后接管判定框。 */
+int layout_button_init(layout_button_t *button,button_callback_func callback,void *data,bbox_t *bbox);
+int layout_button_event(void *p,layout_event_t ev,...);
 
 
 

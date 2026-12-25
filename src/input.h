@@ -133,6 +133,8 @@ void layout_input_set_max_bytes(layout_input_t *input,size_t max_bytes);
 void input_quit(void);
 /* 根布局鼠标遍历时处理“点击输入框外失焦”。 */
 void layout_input_root_mouse(void);
+/* 丢弃输入框的悬停光标缓存，让菜单关闭后的下一帧重新设置编辑光标。 */
+void input_cursor_suppress(void);
 
 /* ---- 输入框控件 ----
  * 在 layout_input 的文字/焦点/键盘/输入法之上补全外观与交互：
@@ -191,6 +193,7 @@ struct widget_input_t{
 
     size_t last_length;          /* 上一帧的文本状态，用于检测变化 */
     size_t last_cursor;
+    uint64_t drawn_frame;        /* 最近一次控件可见绘制时的根布局帧号 */
     char *last_text;
 
     unsigned controllable:1;     /* 0 时忽略鼠标点击，键盘仍可用 */
@@ -208,6 +211,10 @@ struct widget_input_t{
     input_callback_func submit_callback;
     void *submit_data;
 };
+
+/* 组合控件自绘输入框背景时复用选区绘制和其他输入事件。 */
+int input_widget_event(void *p,layout_event_t ev,...);
+void input_widget_draw_selection(widget_input_t *widget);
 
 /* 不读取主题的输入框：尺寸、圆角、字体、颜色和动画时长全部由调用方传入。
  * text 可为 NULL；r<0 表示取高度的一半。

@@ -131,6 +131,11 @@ typedef int(*layout_event_func)(void *l,layout_event_t ev,...);
 #define LAYOUT_EVENT_UNHANDLED 127
 int layout_dispatch(void *p,layout_event_t ev);
 
+/* 内部布局辅助：对齐和裁剪，供布局与绘制模块复用。 */
+void layout_align(sublayout_t *l);
+int layout_clip_begin(float x,float y,float w,float h,SDL_Rect *old,int *had_clip);
+void layout_clip_end(const SDL_Rect *old,int had_clip);
+
 /* type[0] 是具体类型，后续按结构体前缀列出基类，以 TYPE_END 结束。
  * 数组和实例名均为借用，生命周期必须覆盖实例。自定义 ID 从 TYPE_USER 开始。 */
 typedef uint32_t layout_type_t;
@@ -167,6 +172,7 @@ typedef uint32_t layout_type_t;
     X(WIDGET_TABLE,0x1012,widget_table,LAYOUT_DEFAULT,TYPE_END) \
     X(INPUT_PLACEHOLDER,0x1100,input_placeholder,LAYOUT_DEFAULT,TYPE_END) \
     X(INPUT_OVERLAY,0x1101,input_overlay,LAYOUT_DEFAULT,TYPE_END) \
+    X(SELECTION_OVERLAY,0x1102,selection_overlay,LAYOUT_DEFAULT,TYPE_END) \
     X(DRAFT_DEFAULT,0x2000,draft_default,TYPE_END) \
     X(DRAFT_TRIANGLE,0x2001,draft_triangle,TYPE_END) \
     X(DRAFT_RRECT,0x2002,draft_rrect,TYPE_END) \
@@ -297,6 +303,9 @@ draft_rrect_part_t *draft_create_rrect_part(draft_rrect_t *rrect,SDL_FRect rect)
 draft_rrect_part_t *draft_create_rrect_part_xywh(draft_rrect_t *rrect,float x,float y,float w,float h);
 draft_rrect_part_t *draft_create_rrect_part_color(draft_rrect_t *rrect,float x,float y,float w,float h,uint32_t color);
 void draft_draw_rrect_part(void *l);
+void draft_draw_rrect_part_fill(draft_rrect_part_t *part);
+
+float draft_snap_pixel(float value);
 
 typedef struct {
     SUBLAYOUT_DEF
@@ -327,12 +336,15 @@ typedef struct {
 }draft_text_t;
 
 int draft_text_selection_range(const draft_text_t *text,size_t *start,size_t *end);
+void draft_text_init(draft_text_t *d,align_pos_t align_pos,align_size_t align_size,
+    TTF_Font *font,char *context,float wl,float hl,uint32_t color);
 
 /* wl/hl 是最大宽高限制，0 表示不限制；width/height 在 create 或 draw 时
  * 更新为最终渲染尺寸。can_change=0 时 create 会预先测量并建立缓存。 */
 draft_text_t *draft_create_text(align_pos_t align_pos,align_size_t align_size,TTF_Font *font,char *context,float wl,float hl,uint32_t color);
 void draft_draw_text(void *l);
 void draft_text_clear(void *l);   // 释放 can_change=0 的缓存纹理
+SDL_Surface *draft_text_sharpen(SDL_Surface *surface);
 
 /* 一个图标加一段文字的草稿。图标纹理借用，文字由本 draft 复制并释放；
  * 文字固定排在图标右侧 gap 处，text_alpha 只影响文字（0-255）。

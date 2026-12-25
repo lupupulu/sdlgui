@@ -26,7 +26,6 @@
 #include "sdlgui.h"
 #include "layout.h"
 #include "input.h"
-#include "sdlgui_internal.h"
 #include "sdlgui_i18n.h"
 #include "fontlookup.h"
 #include "CDS/confc.h"
@@ -871,12 +870,19 @@ static int sdlgui_dispatch_event(const SDL_Event *event){
             sdlgui_current->touch_start_y=event->tfinger.y;
             sdlgui_current->touch_last_y=event->tfinger.y;
             /* 滚动目标在手指按下时确定，滑动过程中不随布局移动重新命中。 */
-            layout_scroll_begin(sdlgui_current->touch_start_x*(float)logical_w,
-                sdlgui_current->touch_start_y*(float)logical_h);
+            float touch_x=sdlgui_current->touch_start_x*(float)logical_w;
+            float touch_y=sdlgui_current->touch_start_y*(float)logical_h;
+            if(selection_handle_at(touch_x,touch_y)){
+                sdlgui_current->selection_handle_drag=1;
+            }else{
+                layout_scroll_begin(touch_x,touch_y);
+            }
         }else if(event->type==SDL_EVENT_FINGER_MOTION&&sdlgui_current->touch_active){
             int logical_w=0,logical_h=0;
             sdlgui_get_logical_size(&logical_w,&logical_h);
-            if(!sdlgui_current->touch_moved&&SDL_fabsf((event->tfinger.y-sdlgui_current->touch_start_y)*(float)logical_h)>10.0f){
+            if(sdlgui_current->selection_handle_drag){
+                sdlgui_current->touch_moved=0;
+            }else if(!sdlgui_current->touch_moved&&SDL_fabsf((event->tfinger.y-sdlgui_current->touch_start_y)*(float)logical_h)>10.0f){
                 sdlgui_current->touch_moved=1;
             }
             if(sdlgui_current->touch_moved){
@@ -888,6 +894,7 @@ static int sdlgui_dispatch_event(const SDL_Event *event){
             layout_scroll_end();
             sdlgui_current->touch_active=0;
             sdlgui_current->touch_moved=0;
+            sdlgui_current->selection_handle_drag=0;
         }
     }
 #endif
@@ -912,6 +919,7 @@ static int sdlgui_dispatch_event(const SDL_Event *event){
     case SDL_EVENT_WINDOW_FOCUS_LOST:
         memset(sdlgui_current->mouse_buttons,0,sizeof(sdlgui_current->mouse_buttons));
         layout_scroll_end();
+        sdlgui_current->selection_handle_drag=0;
         break;
     case SDL_EVENT_WINDOW_MOUSE_LEAVE:
         sdlgui_set_mouse_pos(-1,-1);

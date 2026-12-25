@@ -25,7 +25,6 @@
 #include "widget.h"
 #include "sdlgui.h"
 #include "sdlgui_i18n.h"
-#include "sdlgui_internal.h"
 #include "input.h"
 #include "CDS/darray.h"
 #include <stdlib.h>

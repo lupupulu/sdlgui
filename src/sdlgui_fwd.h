@@ -10,6 +10,15 @@ typedef struct TTF_Font TTF_Font;
 typedef struct SDL_Renderer SDL_Renderer;
 typedef struct SDL_Texture SDL_Texture;
 #endif
+#ifndef SDL_mouse_h_
+typedef struct SDL_Cursor SDL_Cursor;
+#endif
+#ifndef SDL_surface_h_
+typedef struct SDL_Surface SDL_Surface;
+#endif
+#ifndef SDL_video_h_
+typedef struct SDL_Window SDL_Window;
+#endif
 #ifndef SDL_events_h_
 typedef union SDL_Event SDL_Event;
 #endif

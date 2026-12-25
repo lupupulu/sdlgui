@@ -26,9 +26,9 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include "sdlgui_common.h"
-#include "sdlgui_internal.h"
+#include "sdlgui.h"
 #include "sdlgui_i18n.h"
+#include "CDS/darray.h"
 
 #define TRUE 1
 #define FALSE 0
@@ -1159,7 +1159,8 @@ void draft_draw_text(void *p){
         d->width=width;
         d->height=height;
         draft_update_layout(DRAFT_SUBLAYOUT(d));
-        selection_text_draw(d,(SDL_FRect){d->x,d->y,d->width,d->height});
+        SDL_FRect box={d->x,d->y,d->width,d->height};
+        selection_text_draw(d,box);
         draft_text_draw_direct(d);
         return;
     }

@@ -1091,6 +1091,95 @@ static int check_input_selection(void){
     return ok;
 }
 
+static int check_input_handles(void){
+    SDL_Window *window=sdlgui_get_window();
+    widget_input_t *widget=showcase->input;
+    layout_input_t *input=widget->input;
+    SDL_SetWindowSize(window,360,800);
+    sdlgui_render_frame();
+    sdlgui_render_frame();
+    sdlgui_set_mouse_pos(-1,-1);
+    sdlgui_set_mouse_button(0,0,0,0,0);
+    widget_input_focus(widget);
+    widget_input_set_text(widget,"alpha beta");
+    layout_input_set_selection(input,0,5);
+    sdlgui_render_frame();
+
+    /* 与选区控件的输入框几何保持一致，按实际文字位置点中竖线和把手。 */
+    float handle_size=18.0f;
+    float height=widget->line_height+widget->caret_inset;
+    if(height<2.0f){
+        height=2.0f;
+    }
+    if(height>input->l.height){
+        height=input->l.height;
+    }
+    float line_top=input->l.y+(input->l.height-height)/2.0f;
+    float line_bottom=line_top+height;
+    float left_tip=layout_input_offset_x(input,0);
+    float right_tip=layout_input_offset_x(input,5);
+    float edge_left=input->l.x;
+    float edge_right=input->l.x+input->l.width;
+    if(left_tip<edge_left){
+        left_tip=edge_left;
+    }
+    if(left_tip>edge_right){
+        left_tip=edge_right;
+    }
+    if(right_tip<edge_left){
+        right_tip=edge_left;
+    }
+    if(right_tip>edge_right){
+        right_tip=edge_right;
+    }
+    /* 按住高亮竖线拖动左端点，越过右端后自动交换。 */
+    float press_x=left_tip;
+    float press_y=line_top+height*0.5f;
+    sdlgui_set_mouse_pos(press_x,press_y);
+    sdlgui_set_mouse_button(1,0,0,0,0);
+    sdlgui_render_frame();
+    float target=layout_input_offset_x(input,8)+(press_x-left_tip);
+    sdlgui_set_mouse_pos(target,press_y);
+    sdlgui_render_frame();
+    size_t start=0,end=0;
+    int ok=layout_input_selection_range(input,&start,&end)&&start==5&&end==8;
+    sdlgui_set_mouse_button(0,0,0,0,0);
+    sdlgui_render_frame();
+
+    /* 再拖右把手越过左端，验证反向交互和自动换边。 */
+    right_tip=layout_input_offset_x(input,8);
+    if(right_tip<edge_left){
+        right_tip=edge_left;
+    }
+    if(right_tip>edge_right){
+        right_tip=edge_right;
+    }
+    press_x=right_tip+handle_size*0.2f;
+    press_y=line_bottom+handle_size*0.6f;
+    if(press_y>widget->l.y+widget->l.height-1.0f){
+        press_y=widget->l.y+widget->l.height-1.0f;
+    }
+    sdlgui_set_mouse_pos(press_x,press_y);
+    sdlgui_set_mouse_button(1,0,0,0,0);
+    sdlgui_render_frame();
+    target=layout_input_offset_x(input,2)+(press_x-right_tip);
+    sdlgui_set_mouse_pos(target,press_y);
+    sdlgui_render_frame();
+    ok=ok&&layout_input_selection_range(input,&start,&end)&&start==2&&end==5;
+    sdlgui_set_mouse_button(0,0,0,0,0);
+    sdlgui_render_frame();
+    layout_window_t *state=sdlgui_window_current();
+    ok=ok&&state!=NULL&&state->selection_overlay!=NULL&&
+        state->selection_overlay->parent==(sublayout_t *)layout_root_get_layout()&&
+        state->selection_overlay->draw_last;
+    layout_input_blur();
+
+    SDL_SetWindowSize(window,(int)WINDOW_W,(int)WINDOW_H);
+    sdlgui_render_frame();
+    sdlgui_render_frame();
+    return ok;
+}
+
 static int check_selection(void){
     sdlgui_render_frame();
     /* 从直接打开的链接拖出时，不能选中文字或获得全选焦点。 */
@@ -1555,7 +1644,7 @@ int main(int argc,char *argv[]){
     layout_root_update();
 
     if(check){
-        int ok=check_open_window()&&check_button_widgets()&&check_window_mode()&&check_table()&&check_input_selection()&&check_selection()&&check_progress()&&
+        int ok=check_open_window()&&check_button_widgets()&&check_window_mode()&&check_table()&&check_input_selection()&&check_input_handles()&&check_selection()&&check_progress()&&
             check_switch(0)&&check_item_tab()&&check_menu();
         if(theme!=NULL&&theme[0]=='\0'){
             ok=ok&&theme_select_slice("light")&&!theme_select_slice("dark");

@@ -415,6 +415,7 @@ struct widget_message_t{
 
 /* 复制文字并挂接到根布局。返回的指针仅在消息到期前有效。 */
 widget_message_t *widget_message_create(const char *text);
+void widget_messages_update(void);
 
 
 typedef button_callback_func widget_menu_callback_func;
