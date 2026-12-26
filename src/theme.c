@@ -850,7 +850,9 @@ static TTF_Font *theme_open_font_file(const char *name,const char *path,int inde
 
 /* 通过平台字体后端解析字体名，返回新字体以及解析出的路径/index（路径由调用方释放）。
  * ptsize 是物理像素尺寸（调用方已经乘过 UI 缩放）。 */
-static TTF_Font *theme_create_font(const char *name,float ptsize,char **path_out,int *index_out){
+static TTF_Font *theme_create_font(const font_desc_t *desc,char **path_out,int *index_out,TTF_FontStyleFlags *matched){
+    const char *name=desc->family;
+    float ptsize=desc->ptsize;
     if(path_out!=NULL){
         *path_out=NULL;
     }
@@ -868,7 +870,7 @@ static TTF_Font *theme_create_font(const char *name,float ptsize,char **path_out
 
     /* 把 "字体族[:style=...]" 解析成具体字体文件：macOS 走 CoreText，其他平台走 fontconfig */
     int index=0;
-    char *path=sdlgui_font_lookup(name,&index);
+    char *path=sdlgui_font_lookup(desc,&index,matched);
     if(path==NULL){
         SDL_LogError(SDL_LOG_CATEGORY_APPLICATION,_("theme_create_font: could not find font %s"),name);
         return NULL;
@@ -895,6 +897,9 @@ typedef struct {
     char *name;    /* NULL 表示内嵌字体 */
     float ptsize;  /* 物理字号，允许不同缩放窗口共享同一栅格大小 */
 
+    int weight;
+    TTF_FontStyleFlags style;
+    TTF_FontStyleFlags matched;
     char *path;    /* 平台字体后端解析出的字体文件；内嵌/回退字体为 NULL */
     int index;     /* .ttc/.otc 的 face index */
     TTF_Font *font;
@@ -918,6 +923,12 @@ static int theme_font_pair_cmp(const font_pair *a,const font_pair *b){
     if(name_cmp!=0){
         return name_cmp;
     }
+    if(a->weight!=b->weight){
+        return a->weight<b->weight?-1:1;
+    }
+    if(a->style!=b->style){
+        return a->style<b->style?-1:1;
+    }
     if(a->ptsize<b->ptsize){
         return -1;
     }
@@ -927,7 +938,7 @@ static int theme_font_pair_cmp(const font_pair *a,const font_pair *b){
     return 0;
 }
 
-/* 缓存按 (name, ptsize) 升序排列，返回第一个不小于 key 的位置 */
+/* 缓存按 (name, weight, style, ptsize) 升序排列，返回第一个不小于 key 的位置 */
 static size_t theme_font_cache_lower_bound(const font_pair *key){
     size_t lo=0;
     size_t hi=font_cache.size;
@@ -942,33 +953,21 @@ static size_t theme_font_cache_lower_bound(const font_pair *key){
     return lo;
 }
 
-/* 精确查找 (name, ptsize) */
-static font_pair *theme_font_cache_find(const char *name,float ptsize){
-    font_pair key={.name=(char *)name,.ptsize=ptsize};
+/* 字号为零时，定位同一变体的首个字号，复用其文件和 face。 */
+static font_pair *theme_font_cache_find(font_pair key){
     size_t i=theme_font_cache_lower_bound(&key);
-    if(i<font_cache.size&&theme_font_pair_cmp(&font_cache.arr[i],&key)==0){
-        return &font_cache.arr[i];
+    if(i==font_cache.size){
+        return NULL;
     }
-    return NULL;
+    font_pair *entry=&font_cache.arr[i];
+    if(key.ptsize==0.0f){
+        key.ptsize=entry->ptsize;
+    }
+    return theme_font_pair_cmp(entry,&key)==0?entry:NULL;
 }
 
-/* 查找同名且已经记录文件路径的项，用于换字号时跳过字体查找 */
-static font_pair *theme_font_cache_find_named(const char *name){
-    font_pair key={.name=(char *)name,.ptsize=0.0f};
-    size_t i=theme_font_cache_lower_bound(&key);
-    while(i<font_cache.size&&theme_font_cache_name_cmp(font_cache.arr[i].name,name)==0){
-        if(font_cache.arr[i].path!=NULL){
-            return &font_cache.arr[i];
-        }
-        i++;
-    }
-    return NULL;
-}
-
-/* 二分插入，保持缓存按 (name, ptsize) 有序 */
 static int theme_font_cache_insert(font_pair *entry){
-    font_pair key={.name=entry->name,.ptsize=entry->ptsize};
-    size_t pos=theme_font_cache_lower_bound(&key);
+    size_t pos=theme_font_cache_lower_bound(entry);
     return da_add_loc(sizeof(*entry),&font_cache,entry,pos);
 }
 
@@ -984,7 +983,9 @@ static void theme_release_font_cache(void){
     da_clear(&font_cache);
 }
 
-TTF_Font *theme_obtain_font(const char *name,float ptsize){
+static TTF_Font *theme_font_resolve(font_desc_t desc){
+    const char *name=desc.family;
+    float ptsize=desc.ptsize;
     if(name!=NULL&&name[0]=='\0'){
         name=NULL;
     }
@@ -994,7 +995,9 @@ TTF_Font *theme_obtain_font(const char *name,float ptsize){
     }
 
     float pixel_size=ptsize*sdlgui_get_scale();
-    font_pair *hit=theme_font_cache_find(name,pixel_size);
+    desc.ptsize=pixel_size;
+    font_pair key={.name=(char *)name,.ptsize=pixel_size,.weight=desc.weight,.style=desc.style};
+    font_pair *hit=theme_font_cache_find(key);
     if(hit!=NULL){
         return hit->font;
     }
@@ -1004,8 +1007,14 @@ TTF_Font *theme_obtain_font(const char *name,float ptsize){
     int index=0;
 
     /* 同名不同字号：已有文件路径就直接按路径打开，不再查字体后端 */
-    font_pair *named=(name!=NULL)?theme_font_cache_find_named(name):NULL;
+    key.ptsize=0.0f;
+    font_pair *named=name!=NULL?theme_font_cache_find(key):NULL;
+    TTF_FontStyleFlags matched=0;
+    if(named!=NULL&&named->path==NULL){
+        named=NULL;
+    }
     if(named!=NULL){
+        matched=named->matched;
         font=theme_open_font_file(name,named->path,named->index,pixel_size);
         if(font!=NULL){
             path=theme_dup_string(named->path);
@@ -1020,7 +1029,7 @@ TTF_Font *theme_obtain_font(const char *name,float ptsize){
 
     /* 没有记录过路径时才走字体后端 */
     if(font==NULL&&name!=NULL&&named==NULL){
-        font=theme_create_font(name,pixel_size,&path,&index);
+        font=theme_create_font(&desc,&path,&index,&matched);
     }
 
     if(font==NULL){
@@ -1038,6 +1047,14 @@ TTF_Font *theme_obtain_font(const char *name,float ptsize){
         index=0;
     }
 
+    if(path==NULL){
+        matched=0;
+    }
+    TTF_FontStyleFlags simulated=desc.style&~matched;
+    if(simulated!=0){
+        TTF_SetFontStyle(font,simulated);
+    }
+
     char *name_copy=theme_dup_string(name);
     if(name!=NULL&&name_copy==NULL){
         SDL_LogError(SDL_LOG_CATEGORY_APPLICATION,_("theme_obtain_font: failed to copy font name"));
@@ -1049,6 +1066,9 @@ TTF_Font *theme_obtain_font(const char *name,float ptsize){
     font_pair entry={
         .name=name_copy,
         .ptsize=pixel_size,
+        .weight=desc.weight,
+        .style=desc.style,
+        .matched=matched,
         .path=path,
         .index=index,
         .font=font
@@ -1063,6 +1083,152 @@ TTF_Font *theme_obtain_font(const char *name,float ptsize){
     return font;
 }
 
+
+/* 只消费已知样式，保留平台特有的字体名称及其他 fontconfig 属性。 */
+static int theme_font_parse_style(font_desc_t *desc,const char *value,size_t length){
+    static const char *const weights[]={
+        "thin","extralight","light","regular","medium","semibold","bold","extrabold","black"
+    };
+    char style[64];
+    size_t n=0;
+    for(size_t i=0;i<length;i++){
+        if(SDL_isspace(value[i])||value[i]=='-'){
+            continue;
+        }
+        if(n==sizeof(style)-1){
+            return 0;
+        }
+        style[n++]=(char)SDL_tolower(value[i]);
+    }
+    style[n]='\0';
+    static const struct {
+        const char *name;
+        TTF_FontStyleFlags flag;
+    }flags[]={
+        {.name="italic",.flag=TTF_STYLE_ITALIC},
+        {.name="oblique",.flag=TTF_STYLE_ITALIC},
+        {.name="underline",.flag=TTF_STYLE_UNDERLINE},
+        {.name="strikethrough",.flag=TTF_STYLE_STRIKETHROUGH}
+    };
+    TTF_FontStyleFlags parsed=0;
+    char *word=style;
+    int weight=0;
+    while(*word!='\0'){
+        char *start=word;
+        for(size_t i=0;i<SDL_arraysize(flags);i++){
+            size_t len=strlen(flags[i].name);
+            if(strncmp(word,flags[i].name,len)==0){
+                parsed|=flags[i].flag;
+                word+=len;
+                break;
+            }
+        }
+        if(word!=start){
+            continue;
+        }
+        if(weight!=0){
+            return 0;
+        }
+        if(strncmp(word,"normal",6)==0){
+            weight=FONT_WEIGHT_NORMAL;
+            word+=6;
+            continue;
+        }
+        for(size_t i=0;i<SDL_arraysize(weights);i++){
+            size_t len=strlen(weights[i]);
+            if(strncmp(word,weights[i],len)==0){
+                weight=(int)(i+1)*100;
+                word+=len;
+                break;
+            }
+        }
+        if(word==start){
+            return 0;
+        }
+    }
+    if(desc->weight==0){
+        desc->weight=weight;
+    }
+    desc->style|=parsed;
+    return 1;
+}
+
+static void theme_font_parse_name(font_desc_t *desc,char *name){
+    char *part=strchr(name,':');
+    while(part!=NULL){
+        char *next=strchr(part+1,':');
+        char *key=part+1;
+        while(SDL_isspace(*key)){
+            key++;
+        }
+        if(SDL_strncasecmp(key,"style",5)==0){
+            char *equal=key+5;
+            while(SDL_isspace(*equal)){
+                equal++;
+            }
+            if(*equal=='='){
+                char *value=equal+1;
+                size_t length=next!=NULL?(size_t)(next-value):strlen(value);
+                while(part>name&&SDL_isspace(part[-1])){
+                    part--;
+                }
+                if(theme_font_parse_style(desc,value,length)){
+                    if(next==NULL){
+                        *part='\0';
+                        break;
+                    }
+                    memmove(part,next,strlen(next)+1);
+                    continue;
+                }
+                while(SDL_isspace(*value)){
+                    value++;
+                }
+                memmove(part+7,value,strlen(value)+1);
+                memcpy(part,":style=",7);
+                next=strchr(part+7,':');
+            }
+        }
+        part=next;
+    }
+    desc->family=name;
+}
+
+TTF_Font *theme_obtain_font_desc(const font_desc_t *request){
+    if(request==NULL||request->weight<0||request->weight>1000){
+        return NULL;
+    }
+    font_desc_t desc=*request;
+    char *spec=NULL;
+    if(desc.family!=NULL&&strchr(desc.family,':')!=NULL){
+        spec=theme_dup_string(desc.family);
+        if(spec==NULL){
+            return NULL;
+        }
+        theme_font_parse_name(&desc,spec);
+    }
+    if(desc.weight==0){
+        desc.weight=FONT_WEIGHT_NORMAL;
+    }
+    if((desc.style&TTF_STYLE_BOLD)&&desc.weight<FONT_WEIGHT_BOLD){
+        desc.weight=FONT_WEIGHT_BOLD;
+    }
+    if(desc.weight>=FONT_WEIGHT_BOLD){
+        desc.style|=TTF_STYLE_BOLD;
+    }
+    TTF_Font *font=theme_font_resolve(desc);
+    free(spec);
+    return font;
+}
+
+TTF_Font *theme_obtain_font(const char *name,float ptsize){
+    font_desc_t desc={.family=name,.ptsize=ptsize};
+    return theme_obtain_font_desc(&desc);
+}
+
+TTF_Font *theme_obtain_font_ex(const char *name,float ptsize,TTF_FontStyleFlags style){
+    font_desc_t desc={.family=name,.ptsize=ptsize,.style=style};
+    return theme_obtain_font_desc(&desc);
+}
 
 /* ---- 图标 ---- */
 

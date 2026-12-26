@@ -22,6 +22,8 @@
 #ifndef SDLGUI_FONTLOOKUP_H
 #define SDLGUI_FONTLOOKUP_H
 
+#include "theme.h"
+
 /* 字体族名 -> 字体文件的选择：
  *   - macOS 默认用 CoreText（系统自带，不需要 fontconfig）；
  *   - 其他平台用 fontconfig；
@@ -40,8 +42,9 @@
 #endif
 
 /* 把字体描述解析成字体文件路径；index 返回 .ttc/.otc 里的 face 序号。
+ * matched 返回实际选中的粗体和斜体标记，供上层补齐缺失样式。
  * 成功时返回 malloc 出来的路径，由调用方 free；找不到返回 NULL。
  * 支持 "monospace"、"sans-serif"、"serif" 这类通用族名。 */
-char *sdlgui_font_lookup(const char *name,int *index);
+char *sdlgui_font_lookup(const font_desc_t *desc,int *index,TTF_FontStyleFlags *matched);
 
 #endif

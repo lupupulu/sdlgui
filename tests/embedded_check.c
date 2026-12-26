@@ -24,6 +24,32 @@ int main(void){
     CHECK(sdlgui_init_embedded(w,r,""));
     CHECK(!sdlgui_init_embedded(w,r,NULL));
     CHECK(sdlgui_get_window()==w&&sdlgui_get_renderer()==r);
+    /* 字符串、显式样式和字重描述应共享同一变体，普通字体保持独立。 */
+    TTF_Font *normal=theme_obtain_font(NULL,16);
+    TTF_FontStyleFlags both=TTF_STYLE_BOLD|TTF_STYLE_ITALIC;
+    TTF_Font *styled=theme_obtain_font_ex(NULL,16,both);
+    CHECK(normal&&styled&&normal!=styled);
+    CHECK(TTF_GetFontStyle(normal)==TTF_STYLE_NORMAL&&TTF_GetFontStyle(styled)==both);
+    CHECK(theme_obtain_font(": style = Bold Italic",16)==styled);
+    CHECK(theme_obtain_font_ex(":style=Bold",16,TTF_STYLE_ITALIC)==styled);
+    TTF_Font *system=theme_obtain_font("sans-serif : style = Bold Italic",16);
+    CHECK(system&&system!=theme_obtain_font("sans-serif",16));
+    CHECK(system==theme_obtain_font_ex("sans-serif",16,both));
+    CHECK(system==theme_obtain_font_desc(&(font_desc_t){
+        .family="sans-serif",.ptsize=16,.weight=FONT_WEIGHT_BOLD,.style=TTF_STYLE_ITALIC
+    }));
+    TTF_Font *larger=theme_obtain_font("sans-serif:style=Bold Oblique",20);
+    CHECK(larger&&larger!=system&&TTF_GetFontStyle(larger)==TTF_GetFontStyle(system));
+    CHECK(theme_obtain_font("sans-serif:style=SemiBold",16)==theme_obtain_font_desc(&(font_desc_t){
+        .family="sans-serif",.ptsize=16,.weight=FONT_WEIGHT_SEMIBOLD
+    }));
+    TTF_FontStyleFlags lines=TTF_STYLE_UNDERLINE|TTF_STYLE_STRIKETHROUGH;
+    TTF_Font *decorated=theme_obtain_font_ex("sans-serif",16,lines);
+    CHECK(decorated==theme_obtain_font("sans-serif : STYLE = Underline Strikethrough",16));
+    CHECK(decorated&&(TTF_GetFontStyle(decorated)&lines)==lines);
+    CHECK(theme_obtain_font_desc(NULL)==NULL);
+    CHECK(theme_obtain_font_desc(&(font_desc_t){.ptsize=16,.weight=1001})==NULL);
+
     int width,height;
     sdlgui_get_logical_size(&width,&height);
     CHECK(width==320&&height==240);

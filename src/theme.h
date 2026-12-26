@@ -24,6 +24,7 @@
 
 #include <stdint.h>
 #include <stddef.h>
+#include <SDL3_ttf/SDL_ttf.h>
 
 #include "sdlgui_fwd.h"
 
@@ -66,9 +67,30 @@ uint32_t theme_get_text_color(theme_text_t index);
 const char *theme_get_font(theme_text_t index);
 float theme_get_text_size(theme_text_t index);
 
-/* 按字体族名和字号取字体：命中缓存直接返回；找不到时返回内嵌字体。
- * 返回的 TTF_Font 归缓存所有，调用方不要 TTF_CloseFont()。 */
+typedef enum {
+    FONT_WEIGHT_THIN=100,
+    FONT_WEIGHT_EXTRA_LIGHT=200,
+    FONT_WEIGHT_LIGHT=300,
+    FONT_WEIGHT_NORMAL=400,
+    FONT_WEIGHT_MEDIUM=500,
+    FONT_WEIGHT_SEMIBOLD=600,
+    FONT_WEIGHT_BOLD=700,
+    FONT_WEIGHT_EXTRA_BOLD=800,
+    FONT_WEIGHT_BLACK=900
+}font_weight_t;
+
+typedef struct {
+    const char *family; /* 借用，NULL 表示内嵌字体 */
+    float ptsize;
+    int weight; /* 0 表示沿用名称中的字重，默认 400 */
+    TTF_FontStyleFlags style;
+}font_desc_t;
+
+/* 三个入口均支持 "字体族 : style = Bold Italic"，额外样式按位叠加。
+ * 返回值归缓存所有，调用方不要关闭字体或修改样式。 */
 TTF_Font *theme_obtain_font(const char *name,float ptsize);
+TTF_Font *theme_obtain_font_ex(const char *name,float ptsize,TTF_FontStyleFlags style);
+TTF_Font *theme_obtain_font_desc(const font_desc_t *desc);
 
 /* 按图标文件和逻辑边长取图标。file 可以是绝对路径、相对路径或图标名：
  * 图标名相对主题的 icon_path 查找，无扩展名时优先 .svg 再试 .png。

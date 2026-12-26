@@ -183,27 +183,41 @@ static int font_face_index(const char *path,const char *ps_name){
 #include <SDL3/SDL.h>
 #include <unistd.h>
 
-char *sdlgui_font_lookup(const char *name,int *index){
+char *sdlgui_font_lookup(const font_desc_t *desc,int *index,TTF_FontStyleFlags *matched){
+    const char *name=desc->family;
+    *matched=0;
     if(index!=NULL){
         *index=0;
     }
-    const char *file="segoeui.ttf";
-    if(name!=NULL&&strcmp(name,"monospace")==0){
-        file="consola.ttf";
-    }else if(name!=NULL&&strcmp(name,"serif")==0){
-        file="times.ttf";
+    static const char *const sans[]={"segoeui.ttf","segoeuib.ttf","segoeuii.ttf","segoeuiz.ttf"};
+    static const char *const mono[]={"consola.ttf","consolab.ttf","consolai.ttf","consolaz.ttf"};
+    static const char *const serif[]={"times.ttf","timesbd.ttf","timesi.ttf","timesbi.ttf"};
+    const char *const *files=sans;
+    if(strcmp(name,"monospace")==0){
+        files=mono;
+    }else if(strcmp(name,"serif")==0){
+        files=serif;
     }
     const char *dir=getenv("WINDIR");
     char path[1024];
-    snprintf(path,sizeof(path),"%s/Fonts/%s",dir!=NULL?dir:"C:/Windows",file);
-    if(access(path,R_OK)!=0){
-        /* Wine 的默认前缀可能没有 Windows 系统字体。 */
-        const char *base=SDL_GetBasePath();
-        if(base==NULL){
-            return NULL;
+    unsigned variant=desc->style&(TTF_STYLE_BOLD|TTF_STYLE_ITALIC);
+    for(;;){
+        snprintf(path,sizeof(path),"%s/Fonts/%s",dir!=NULL?dir:"C:/Windows",files[variant]);
+        if(access(path,R_OK)==0){
+            *matched=variant;
+            return strdup(path);
         }
-        snprintf(path,sizeof(path),"%sassets/NotoSans-Regular.ttf",base);
+        if(variant==0){
+            break;
+        }
+        variant=(variant-1)&desc->style;
     }
+    /* Wine 的默认前缀可能没有 Windows 系统字体。 */
+    const char *base=SDL_GetBasePath();
+    if(base==NULL){
+        return NULL;
+    }
+    snprintf(path,sizeof(path),"%sassets/NotoSans-Regular.ttf",base);
     return access(path,R_OK)==0?strdup(path):NULL;
 }
 #elif defined(SDLGUI_FONT_BACKEND_CORETEXT)
@@ -291,7 +305,8 @@ static CTFontRef font_apply_traits(CTFontRef font,const char *style){
     }
 
     CTFontSymbolicTraits traits=0;
-    if(font_contains_case(style,"bold")){
+    if((font_contains_case(style,"bold")&&!font_contains_case(style,"semi"))||
+        font_contains_case(style,"black")){
         traits|=kCTFontBoldTrait;
     }
     if(font_contains_case(style,"italic")||font_contains_case(style,"oblique")){
@@ -426,7 +441,9 @@ static char *font_copy_file(CTFontRef font,int *index){
     return path;
 }
 
-char *sdlgui_font_lookup(const char *name,int *index){
+char *sdlgui_font_lookup(const font_desc_t *desc,int *index,TTF_FontStyleFlags *matched){
+    const char *name=desc->family;
+    *matched=0;
     if(index!=NULL){
         *index=0;
     }
@@ -442,7 +459,7 @@ char *sdlgui_font_lookup(const char *name,int *index){
     memcpy(spec,name,length+1);
 
     /* 只认识 fontconfig 写法里的 :style=...；其余属性忽略 */
-    char *style=NULL;
+    const char *style=NULL;
     char *colon=strchr(spec,':');
     if(colon!=NULL){
         *colon='\0';
@@ -466,12 +483,29 @@ char *sdlgui_font_lookup(const char *name,int *index){
         }
     }
 
+    char variant[32];
+    if(style==NULL&&(desc->weight!=FONT_WEIGHT_NORMAL||(desc->style&TTF_STYLE_ITALIC))){
+        static const char *const weights[]={
+            "Thin","ExtraLight","Light","","Medium","SemiBold","Bold","ExtraBold","Black"
+        };
+        int slot=SDL_clamp((desc->weight+50)/100,1,9)-1;
+        const char *italic=(desc->style&TTF_STYLE_ITALIC)?(slot==3?"Italic":" Italic"):"";
+        snprintf(variant,sizeof(variant),"%s%s",weights[slot],italic);
+        style=variant;
+    }
     char *family=font_trim(spec);
     char *path=NULL;
     if(family[0]!='\0'){
         CTFontRef font=font_create_for_spec(family,style);
-        path=font_copy_file(font,index);
         if(font!=NULL){
+            CTFontSymbolicTraits traits=CTFontGetSymbolicTraits(font);
+            if(traits&kCTFontBoldTrait){
+                *matched|=TTF_STYLE_BOLD;
+            }
+            if(traits&kCTFontItalicTrait){
+                *matched|=TTF_STYLE_ITALIC;
+            }
+            path=font_copy_file(font,index);
             CFRelease(font);
         }
     }
@@ -542,7 +576,9 @@ static int android_face_contains(const char *path,const char *needle){
     return index;
 }
 
-char *sdlgui_font_lookup(const char *name,int *index){
+char *sdlgui_font_lookup(const font_desc_t *desc,int *index,TTF_FontStyleFlags *matched){
+    const char *name=desc->family;
+    *matched=0;
     if(index!=NULL){
         *index=0;
     }
@@ -566,7 +602,19 @@ char *sdlgui_font_lookup(const char *name,int *index){
 
     for(size_t i=0;fonts[i]!=NULL;i++){
         char path[256];
-        int length=snprintf(path,sizeof(path),"/system/fonts/%s",fonts[i]);
+        const char *regular=strstr(fonts[i],"-Regular.");
+        unsigned variant=regular!=NULL?desc->style&(TTF_STYLE_BOLD|TTF_STYLE_ITALIC):0;
+        static const char *const styles[]={"Regular","Bold","Italic","BoldItalic"};
+        while(variant!=0){
+            snprintf(path,sizeof(path),"/system/fonts/%.*s-%s%s",
+                (int)(regular-fonts[i]),fonts[i],styles[variant],regular+8);
+            if(access(path,R_OK)==0){
+                break;
+            }
+            variant=(variant-1)&desc->style;
+        }
+        *matched=variant;
+        int length=variant!=0?(int)strlen(path):snprintf(path,sizeof(path),"/system/fonts/%s",fonts[i]);
         if(length<=0||(size_t)length>=sizeof(path)||access(path,R_OK)!=0){
             continue;
         }
@@ -586,7 +634,9 @@ char *sdlgui_font_lookup(const char *name,int *index){
 
 #include <fontconfig/fontconfig.h>
 
-char *sdlgui_font_lookup(const char *name,int *index){
+char *sdlgui_font_lookup(const font_desc_t *desc,int *index,TTF_FontStyleFlags *matched){
+    const char *name=desc->family;
+    *matched=0;
     if(index!=NULL){
         *index=0;
     }
@@ -597,6 +647,14 @@ char *sdlgui_font_lookup(const char *name,int *index){
     FcPattern *pattern=FcNameParse((const FcChar8 *)name);
     if(pattern==NULL){
         return NULL;
+    }
+    if(desc->weight!=FONT_WEIGHT_NORMAL){
+        FcPatternDel(pattern,FC_WEIGHT);
+        FcPatternAddInteger(pattern,FC_WEIGHT,FcWeightFromOpenType(desc->weight));
+    }
+    if(desc->style&TTF_STYLE_ITALIC){
+        FcPatternDel(pattern,FC_SLANT);
+        FcPatternAddInteger(pattern,FC_SLANT,FC_SLANT_ITALIC);
     }
     FcConfigSubstitute(NULL,pattern,FcMatchPattern);
     FcDefaultSubstitute(pattern);
@@ -614,6 +672,14 @@ char *sdlgui_font_lookup(const char *name,int *index){
         return NULL;
     }
 
+    int weight=0;
+    int slant=0;
+    if(FcPatternGetInteger(match,FC_WEIGHT,0,&weight)==FcResultMatch&&weight>=FC_WEIGHT_BOLD){
+        *matched|=TTF_STYLE_BOLD;
+    }
+    if(FcPatternGetInteger(match,FC_SLANT,0,&slant)==FcResultMatch&&slant!=FC_SLANT_ROMAN){
+        *matched|=TTF_STYLE_ITALIC;
+    }
     int face=0;
     FcPatternGetInteger(match,FC_INDEX,0,&face);
 

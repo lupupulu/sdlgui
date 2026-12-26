@@ -226,6 +226,21 @@ widget_textbox_t *box=widget_textbox_create(
 
 主题的 `fonts` 和 `text_size` 依次对应标题、副标题、正文和描述，数组短于所需下标时沿用最后一项；控件描述文字使用 `fonts[3]` 和 `text_size[3]`。
 
+字体族名支持 `"sans-serif : style = Bold Italic"`，也可直接在主题的 `fonts` 数组中使用。以下三种写法共享同一缓存实例。
+
+```c
+TTF_Font *a=theme_obtain_font("sans-serif:style=Bold Italic",16);
+TTF_Font *b=theme_obtain_font_ex("sans-serif",16,TTF_STYLE_BOLD|TTF_STYLE_ITALIC);
+TTF_Font *c=theme_obtain_font_desc(&(font_desc_t){
+    .family="sans-serif",
+    .ptsize=16,
+    .weight=FONT_WEIGHT_BOLD,
+    .style=TTF_STYLE_ITALIC
+});
+```
+
+字重为 0 时沿用名称中的字重，默认为 400。可指定 1～1000 的字重，实际匹配精度取决于平台和字体。显式样式与名称中的样式叠加，`TTF_STYLE_BOLD` 将字重至少提高到 700。优先使用真实粗体和斜体，缺少时由 SDL_ttf 模拟。下划线和删除线可使用 `Underline` 和 `Strikethrough`。传入空字体名可选择内嵌字体。字体归缓存所有，调用方不要关闭字体或修改样式。
+
 以下兼容补全逻辑仅保留在代码中，0.0.4 不会启用。旧版控件优先使用切片中指定的颜色。缺失时按下表读取当前切片的基础色，下标从 0 开始。开启 `system_cover` 时，系统覆盖的基础色也参与补全。
 
 | 基础色 | 缺少颜色时使用它的字段 |
