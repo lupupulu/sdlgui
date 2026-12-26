@@ -17,9 +17,10 @@ SDLGUI 是一个 C99 界面库，基于 SDL3、SDL3_ttf 和 SDL3_image。
    - `layout_create()` 只接收一个事件处理函数，位置和尺寸对齐参数随构造函数传入。
    - 文本对象支持拖选、双击选词、Shift 扩选、复制，以及 HTTP、HTTPS、本地 `file:///` 链接高亮和点击打开。
 3. `theme.h`：加载主题配置和配色切片，按系统亮暗切换，缓存字体和图标，并提供颜色、尺寸、时长、文字颜色和字体族查询。
-4. `widget.h`：主题化控件，包括按钮、开关、复选框、选择器、tabs、侧栏、滑块、进度条、通用行项（开关、按钮、选择器、标签页入口）、行项列表、提示消息和页面切换。
+4. `widget.h`：主题化控件，包括按钮、开关、复选框、选择器、tabs、侧栏、滑块、进度条、通用行项（开关、按钮、选择器、标签页入口）、行项列表、提示消息、手柄光标和页面切换。
    - `widget_progress_create(parent,200.0f,ALIGN_POS_CENTER,ALIGN_SIZE_FIXED,0.6f)` 创建完成度为 60% 的横向进度条。用 `widget_progress_set_value()` 更新比例，范围为 0 到 1。主题可配置 `progress.height`、`progress.rrect`、`progress.track` 和 `progress.fill`。
    - 安装开始时调用 `widget_progress_set_busy(progress,1)`。进度达到 100% 后，进度条上的斜条纹向右循环滚动，进度回落时自动暂停。安装结束时调用 `widget_progress_set_busy(progress,0)`，保留当前进度。主题项 `progress.animation_time` 指定循环周期，默认 1400 毫秒，设为 0 可禁用动画。
+   - `widget_controller_point_create()` 创建手柄光标，默认主题用双层同心圆图标，详见下方“手柄光标”。
 5. `input.h`：输入框布局和输入框控件，支持文本编辑、选区、复制剪切、横向滚动、占位文字、左侧图标、清除按钮和输入法候选窗定位。
 6. `selection.h`：输入框和普通文本共用的选择手势、选词、剪贴板复制和选区绘制。
 7. 内置资源：嵌入默认字体、缺省图标和 CDS。CDS 是库的内部依赖，公开头文件不包含 CDS 头文件；Linux/macOS 动态库隐藏 CDS 符号，不导出 `confc_*`、`ini_*` 等内部接口。
@@ -84,7 +85,7 @@ Linux/macOS 下 CDS 以隐藏可见性编译进动态库，不会把 `confc_*`�
 `-Lbuild -lsdlgui`（Linux/macOS 可用 `-Wl,-rpath,'$ORIGIN'` 从程序目录加载）。
 
 `tests/showcase.c` 是控件展示/测试页：按钮、复选框、消息开关、选择器（切换主题切片）、输入框、
-提示消息、滚动列表和滑块，同时用来检查主题、字体和图标是否正常。页面会按窗口宽度重排：
+提示消息、滚动列表、滑块和手柄光标，同时用来检查主题、字体和图标是否正常。页面会按窗口宽度重排：
 宽窗口分左右两栏，窄窗口（手机竖屏）单列，内容超出时可以滚动。`make test` 运行需要图形会话。
 
 窗口最小尺寸可用 `sdlgui_set_min_window_size(width,height)` 设置；Android 上窗口由系统全屏管理，
@@ -197,6 +198,18 @@ widget_textbox_t *box=widget_textbox_create(
 `widget_textbox_text(box)` 返回借用指针，替换内容或销毁控件后失效。
 `widget_textbox_selection_range(box,&start,&end)` 在有选区时返回非零，范围为字节偏移 `[start,end)`。
 
+## 手柄光标
+
+`widget_controller_point_t` 读取首个已连接手柄（Xbox/PS 均可），初始隐藏；所属窗口拥有输入焦点且出现新的手柄按键或摇杆操作时才显示并启用。左摇杆移动圆心，确认键（Xbox A / PS Cross）让外圈高亮、内圈向中心收缩，并在圆心位置模拟鼠标左键，因此普通按钮、输入框和列表也能用方向摇杆操作。窗口失焦、出现鼠标/触摸操作或手柄断开连接时会立即隐藏并释放模拟按键。控件本身不接收鼠标事件，建议挂到根布局使用。
+
+```c
+widget_controller_point_t *point=widget_controller_point_create(
+    layout_root_get_layout(),ALIGN_POS_CENTER,ALIGN_SIZE_FIXED
+);
+```
+
+默认主题通过 `controller_outer`、`controller_inner` 两个图标绘制同心圆。`controller_point.size`、`controller_point.speed`（逻辑像素/秒）和 `controller_point.animation_time`(ms) 在配置中设置，`controller_point.outer`、`inner`、`confirm` 在切片中设置。`point->controllable=0` 可关闭手柄输入并隐藏光标；`widget_controller_point_set_position()` 按窗口逻辑坐标设置圆心。只有窗口拥有输入焦点时才处理手柄，因此多个窗口不会同时响应手柄。
+
 ## 展示页启动参数
 
 ```sh
@@ -216,7 +229,7 @@ widget_textbox_t *box=widget_textbox_create(
 
 没有加载外部主题时，SDLGUI 使用 [src/theme_data.c](src/theme_data.c) 中的内置主题。它参考 Windows 95 的银灰色控件、白色内容区、深蓝色选中项和直角边框，只有 `light` 一个切片。系统切换到深色模式时仍显示亮色，调用 `theme_select_slice("dark")` 返回 0。
 
-随库安装的 [assets/default](assets/default) 主题参考 KDE Breeze，提供 `light` 和 `dark` 两个切片，可跟随系统切换。修改内置主题不会改写这些文件。
+随库安装的 [assets/default](assets/default) 主题参考 KDE Breeze，提供 `light` 和 `dark` 两个切片，可跟随系统切换。修改内置主题不会改写这些文件。手柄光标使用主题图标 `controller_outer` 和 `controller_inner`，默认主题为同心圆；尺寸、速度、动画和颜色分别读取 `controller_point.size/speed/animation_time` 与切片中的 `controller_point.outer/inner/confirm`。
 
 ### 版本和缺失字段
 

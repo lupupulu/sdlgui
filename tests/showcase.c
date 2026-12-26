@@ -1,7 +1,7 @@
 /*
  * SDLGUI 控件展示 / 测试页
  *
- * 覆盖按钮、复选框、开关、选择器、输入框、提示消息、滚动列表与滑块，
+ * 覆盖按钮、复选框、开关、选择器、输入框、提示消息、滚动列表、滑块与手柄光标，
  * 同时用于快速检查主题、字体和图标是否加载正常。
  *
  * 页面按窗口宽度重排：宽窗口左右两栏，窄窗口（手机竖屏）单列，
@@ -71,6 +71,7 @@ typedef struct {
 
     layout_label_t *message_section;
     widget_button_t *message_button;
+    widget_controller_point_t *controller_point;
 
     widget_button_t *menu_button;
     widget_menu_t *menu;
@@ -598,7 +599,7 @@ static int build_page(void){
     view->title=layout_label_create(parent,100.0f,40.0f,ALIGN_POS_FREE,ALIGN_SIZE_FIXED,
         ALIGN_POS_LEFT,title_font,"SDLGUI 控件展示",theme_get_text_color(TEXT_TITLE));
     view->subtitle=layout_label_create(parent,100.0f,24.0f,ALIGN_POS_FREE,ALIGN_SIZE_FIXED,
-        ALIGN_POS_LEFT,subtitle_font,"按钮 / 消息开关 / 选择器 / 输入框 / 列表 / 滑块",
+        ALIGN_POS_LEFT,subtitle_font,"按钮 / 消息开关 / 选择器 / 输入框 / 列表 / 滑块 / 手柄光标",
         theme_get_text_color(TEXT_SUBTITLE));
 
     view->button_section=layout_label_create(parent,100.0f,22.0f,ALIGN_POS_FREE,ALIGN_SIZE_FIXED,
@@ -784,6 +785,9 @@ static int build_page(void){
     }
 
 #define SHOWCASE_FAILED(field) do{ if((field)==NULL){ SDL_LogError(SDL_LOG_CATEGORY_APPLICATION,#field " is NULL"); return 0; } }while(0)
+    view->controller_point=widget_controller_point_create(layout_root_get_layout(),
+        ALIGN_POS(ALIGN_END,ALIGN_END,-16.0f,-16.0f),ALIGN_SIZE_FIXED);
+    SHOWCASE_FAILED(view->controller_point);
     SHOWCASE_FAILED(view->title);
     SHOWCASE_FAILED(view->subtitle);
     SHOWCASE_FAILED(view->button_section);
@@ -830,6 +834,11 @@ static int rebuild_page_ui(void){
     }
     int on=showcase->switch_widget->on;
     int checked=showcase->checkbox->on;
+    if(showcase->controller_point!=NULL){
+        layout_detach(&showcase->controller_point->l);
+        layout_delete(&showcase->controller_point->l);
+        showcase->controller_point=NULL;
+    }
     if(showcase->menu!=NULL){
         widget_menu_destroy(showcase->menu);
         showcase->menu=NULL;
@@ -1377,6 +1386,94 @@ static int check_textbox(void){
     return slider->offset==0&&slider->all_height<slider->l.height&&widget_textbox_set_text(box,NULL);
 }
 
+/* 用虚拟手柄验证焦点窗口中的移动、确认动画和鼠标左键模拟。 */
+static int check_controller_point(void){
+    widget_controller_point_t *point=showcase->controller_point;
+    if(point==NULL||point->outer==NULL||point->inner==NULL||point->shown){
+        return 0;
+    }
+
+    SDL_VirtualJoystickDesc desc;
+    SDL_INIT_INTERFACE(&desc);
+    desc.type=SDL_JOYSTICK_TYPE_GAMEPAD;
+    desc.naxes=SDL_GAMEPAD_AXIS_COUNT;
+    desc.nbuttons=SDL_GAMEPAD_BUTTON_COUNT;
+    desc.axis_mask=(1u<<SDL_GAMEPAD_AXIS_LEFTX)|(1u<<SDL_GAMEPAD_AXIS_LEFTY);
+    desc.button_mask=1u<<SDL_GAMEPAD_BUTTON_SOUTH;
+    desc.name="SDLGUI Test Gamepad";
+    SDL_JoystickID id=SDL_AttachVirtualJoystick(&desc);
+    if(id==0){
+        return 0;
+    }
+    SDL_PumpEvents();
+    SDL_Gamepad *gamepad=SDL_OpenGamepad(id);
+    SDL_Joystick *joystick=SDL_GetJoystickFromID(id);
+    if(gamepad==NULL||joystick==NULL){
+        if(gamepad!=NULL){
+            SDL_CloseGamepad(gamepad);
+        }
+        SDL_DetachVirtualJoystick(id);
+        return 0;
+    }
+
+    SDL_Window *window=sdlgui_get_window();
+    int ok=(SDL_GetWindowFlags(window)&SDL_WINDOW_INPUT_FOCUS)!=0;
+    if(ok){
+        widget_controller_point_set_position(point,16.0f,16.0f);
+        sdlgui_render_frame();
+        float start=point->point_x;
+        SDL_SetJoystickVirtualAxis(joystick,SDL_GAMEPAD_AXIS_LEFTX,30000);
+        SDL_UpdateJoysticks();
+        SDL_Delay(20);
+        sdlgui_render_frame();
+        ok=point->point_x>start&&!point->confirm&&point->shown;
+
+        SDL_SetJoystickVirtualAxis(joystick,SDL_GAMEPAD_AXIS_LEFTX,0);
+        SDL_SetJoystickVirtualButton(joystick,SDL_GAMEPAD_BUTTON_SOUTH,true);
+        SDL_UpdateJoysticks();
+        SDL_Delay(20);
+        sdlgui_render_frame();
+        ok=ok&&point->confirm&&sdlgui_get_mouse_left();
+        layout_t *l=&point->l;
+        if(point->animation_time>0){
+            l->animation_start=SDL_GetTicks()-point->animation_time-1;
+            sdlgui_render_frame();
+        }
+        ok=ok&&point->progress==1.0f&&point->inner->width<point->outer->width;
+
+        SDL_SetJoystickVirtualButton(joystick,SDL_GAMEPAD_BUTTON_SOUTH,false);
+        SDL_UpdateJoysticks();
+        sdlgui_render_frame();
+        ok=ok&&!point->confirm&&!sdlgui_get_mouse_left();
+        if(point->animation_time>0){
+            l->animation_start=SDL_GetTicks()-point->animation_time-1;
+            sdlgui_render_frame();
+        }
+        ok=ok&&point->progress==0.0f&&point->shown;
+
+        SDL_WindowID window_id=SDL_GetWindowID(window);
+        SDL_Event motion={.motion={.type=SDL_EVENT_MOUSE_MOTION,.windowID=window_id,.x=5.0f,.y=5.0f}};
+        ok=ok&&sdlgui_handle_event(&motion);
+        sdlgui_render_frame();
+        ok=ok&&!point->shown&&!point->confirm&&!sdlgui_get_mouse_left();
+
+        SDL_SetJoystickVirtualAxis(joystick,SDL_GAMEPAD_AXIS_LEFTX,30000);
+        SDL_UpdateJoysticks();
+        SDL_Delay(20);
+        sdlgui_render_frame();
+        ok=ok&&point->shown;
+    }
+
+    SDL_SetJoystickVirtualAxis(joystick,SDL_GAMEPAD_AXIS_LEFTX,0);
+    SDL_SetJoystickVirtualButton(joystick,SDL_GAMEPAD_BUTTON_SOUTH,false);
+    SDL_UpdateJoysticks();
+    sdlgui_render_frame();
+    SDL_CloseGamepad(gamepad);
+    SDL_DetachVirtualJoystick(id);
+    sdlgui_render_frame();
+    return ok&&!point->shown;
+}
+
 static int check_open_window(void){
     const layout_t *selector=&showcase->selector->l.l;
     if(selector->type[0]!=WIDGET_SELECTOR||!layout_is(selector,LAYOUT_LIST)||
@@ -1659,7 +1756,7 @@ int main(int argc,char *argv[]){
     layout_root_update();
 
     if(check){
-        int ok=check_open_window()&&check_button_widgets()&&check_window_mode()&&check_table()&&check_input_selection()&&check_input_handles()&&check_selection()&&check_progress()&&
+        int ok=check_controller_point()&&check_open_window()&&check_button_widgets()&&check_window_mode()&&check_table()&&check_input_selection()&&check_input_handles()&&check_selection()&&check_progress()&&
             check_switch(0)&&check_item_tab()&&check_menu();
         if(theme!=NULL&&theme[0]=='\0'){
             ok=ok&&theme_select_slice("light")&&!theme_select_slice("dark");
@@ -1672,7 +1769,7 @@ int main(int argc,char *argv[]){
         ok=ok&&rebuild_page_ui()&&showcase->switch_widget->on&&
             !layout_base(showcase->switch_widget)->animating;
         if(!ok){
-            SDL_LogError(SDL_LOG_CATEGORY_APPLICATION,"showcase: new window, window mode, table, selection, progress or switch check failed");
+            SDL_LogError(SDL_LOG_CATEGORY_APPLICATION,"showcase: controller, new window, window mode, table, selection, progress or switch check failed");
         }
         sdlgui_quit();
         return ok?0:1;

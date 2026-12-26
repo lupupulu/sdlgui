@@ -41,6 +41,62 @@ static layout_input_t *make_input(void){
     return input;
 }
 
+static int check_controller_focus(void){
+    SDL_Window *window=sdlgui_get_window();
+    CHECK(window!=NULL&&(SDL_GetWindowFlags(window)&SDL_WINDOW_INPUT_FOCUS)!=0);
+    widget_controller_point_t *main_point=widget_controller_point_create(
+        layout_root_get_layout(),ALIGN_POS_CENTER,ALIGN_SIZE_FIXED
+    );
+    CHECK(main_point!=NULL);
+
+    SDL_VirtualJoystickDesc desc;
+    SDL_INIT_INTERFACE(&desc);
+    desc.type=SDL_JOYSTICK_TYPE_GAMEPAD;
+    desc.naxes=SDL_GAMEPAD_AXIS_COUNT;
+    desc.nbuttons=SDL_GAMEPAD_BUTTON_COUNT;
+    desc.axis_mask=(1u<<SDL_GAMEPAD_AXIS_LEFTX)|(1u<<SDL_GAMEPAD_AXIS_LEFTY);
+    desc.button_mask=1u<<SDL_GAMEPAD_BUTTON_SOUTH;
+    desc.name="SDLGUI Window Test Gamepad";
+    SDL_JoystickID id=SDL_AttachVirtualJoystick(&desc);
+    CHECK(id!=0);
+    SDL_PumpEvents();
+    SDL_Gamepad *gamepad=SDL_OpenGamepad(id);
+    SDL_Joystick *joystick=SDL_GetJoystickFromID(id);
+    CHECK(gamepad!=NULL&&joystick!=NULL);
+
+    SDL_SetJoystickVirtualAxis(joystick,SDL_GAMEPAD_AXIS_LEFTX,30000);
+    SDL_UpdateJoysticks();
+    SDL_Delay(20);
+    sdlgui_render_frame();
+    CHECK(main_point->shown&&main_point->point_x>layout_root_width()*0.5f);
+
+    layout_window_t *other=sdlgui_window_create(
+        "controller focus",320,200,SDL_WINDOW_RESIZABLE|SDL_WINDOW_HIGH_PIXEL_DENSITY
+    );
+    CHECK(other!=NULL);
+    CHECK(sdlgui_window_set_current(other));
+    widget_controller_point_t *other_point=widget_controller_point_create(
+        layout_root_get_layout(),ALIGN_POS_CENTER,ALIGN_SIZE_FIXED
+    );
+    CHECK(other_point!=NULL);
+    CHECK(sdlgui_window_set_current(sdlgui_window_main()));
+    float main_x=main_point->point_x;
+    float other_x=other_point->point_x;
+    SDL_Delay(20);
+    sdlgui_render_frame();
+    sdlgui_render_frame();
+    CHECK(main_point->point_x==main_x);
+    CHECK(!main_point->shown);
+    CHECK(other_point->point_x>other_x);
+    CHECK(other_point->shown);
+
+    SDL_CloseGamepad(gamepad);
+    SDL_DetachVirtualJoystick(id);
+    sdlgui_window_close(other);
+    sdlgui_render_frame();
+    return 0;
+}
+
 int main(void){
     sdlgui_init("main",900,400,NULL,"");
     layout_window_t *main_window=sdlgui_window_main();
@@ -160,6 +216,7 @@ int main(void){
     sdlgui_render_frame();
     CHECK(!widget_input_is_focused(cell));
 
+    CHECK(check_controller_focus()==0);
     close.window.windowID=id;
     CHECK(!sdlgui_handle_event(&close));
     sdlgui_quit();

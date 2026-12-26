@@ -236,10 +236,16 @@ void sdlgui_window_cursor(SDL_Cursor *cursor){
 }
 
 void sdlgui_set_mouse_pos(float x,float y){
+    if(sdlgui_current->mouse_pos[0]!=x||sdlgui_current->mouse_pos[1]!=y){
+        sdlgui_current->pointer_activity++;
+    }
     sdlgui_current->mouse_pos[0]=x;
     sdlgui_current->mouse_pos[1]=y;
 }
 void sdlgui_set_mouse_wheel(float x,float y){
+    if(x!=0.0f||y!=0.0f){
+        sdlgui_current->pointer_activity++;
+    }
     sdlgui_current->mouse_wheel[0]+=x;
     sdlgui_current->mouse_wheel[1]+=y;
 }
@@ -262,11 +268,17 @@ void sdlgui_consume_wheel(void){
 }
 
 void sdlgui_set_mouse_button(int left,int mid,int right,int x1,int x2){
-    sdlgui_current->mouse_buttons[0]=left?1:0;
-    sdlgui_current->mouse_buttons[1]=mid?1:0;
-    sdlgui_current->mouse_buttons[2]=right?1:0;
-    sdlgui_current->mouse_buttons[3]=x1?1:0;
-    sdlgui_current->mouse_buttons[4]=x2?1:0;
+    int buttons[5]={left?1:0,mid?1:0,right?1:0,x1?1:0,x2?1:0};
+    int changed=0;
+    for(size_t i=0;i<sizeof(buttons)/sizeof(buttons[0]);i++){
+        if(sdlgui_current->mouse_buttons[i]!=buttons[i]){
+            changed=1;
+        }
+        sdlgui_current->mouse_buttons[i]=buttons[i];
+    }
+    if(changed){
+        sdlgui_current->pointer_activity++;
+    }
 }
 int sdlgui_get_mouse_left(void){
     return sdlgui_current->mouse_buttons[0];
@@ -923,6 +935,7 @@ static int sdlgui_dispatch_event(const SDL_Event *event){
         break;
     case SDL_EVENT_WINDOW_MOUSE_LEAVE:
         sdlgui_set_mouse_pos(-1,-1);
+        sdlgui_current->pointer_activity++;
         break;
     case SDL_EVENT_QUIT:
         return 0;
@@ -946,12 +959,14 @@ static int sdlgui_dispatch_event(const SDL_Event *event){
     case SDL_EVENT_MOUSE_MOTION:
         if(w!=NULL&&event->motion.windowID==SDL_GetWindowID(w)){
             sdlgui_set_mouse_pos(event->motion.x,event->motion.y);
+            sdlgui_current->pointer_activity++;
         }
         break;
     case SDL_EVENT_MOUSE_BUTTON_DOWN:
     case SDL_EVENT_MOUSE_BUTTON_UP:
         if(w!=NULL&&event->button.windowID==SDL_GetWindowID(w)){
             sdlgui_set_mouse_pos(event->button.x,event->button.y);
+            sdlgui_current->pointer_activity++;
             uint8_t button=event->button.button;
             if(button>=SDL_BUTTON_LEFT&&button<=SDL_BUTTON_X2){
                 int down=event->type==SDL_EVENT_MOUSE_BUTTON_DOWN;
@@ -968,7 +983,14 @@ static int sdlgui_dispatch_event(const SDL_Event *event){
         if(w!=NULL&&event->wheel.windowID==SDL_GetWindowID(w)){
             sdlgui_set_mouse_pos(event->wheel.mouse_x,event->wheel.mouse_y);
             sdlgui_set_mouse_wheel(event->wheel.x,event->wheel.y);
+            sdlgui_current->pointer_activity++;
         }
+        break;
+    case SDL_EVENT_FINGER_DOWN:
+    case SDL_EVENT_FINGER_MOTION:
+    case SDL_EVENT_FINGER_UP:
+    case SDL_EVENT_FINGER_CANCELED:
+        sdlgui_current->pointer_activity++;
         break;
     default:
         break;

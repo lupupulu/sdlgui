@@ -23,6 +23,11 @@ off = 0xA2AFBAFF
 on = 0x389FD6FF
 check = 0x102733FF
 
+[controller_point]
+outer = 0xFCFCFCFF
+inner = 0xFCFCFCFF
+confirm = 0x3DAEE9FF
+
 [selector]
 track = 0x2A2E32FF
 selected = 0x204C63FF

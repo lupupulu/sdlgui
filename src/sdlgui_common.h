@@ -56,6 +56,7 @@ typedef struct widget_menu_t widget_menu_t;
 typedef struct widget_tab_t widget_tab_t;
 typedef struct widget_table_t widget_table_t;
 typedef struct widget_input_t widget_input_t;
+typedef struct widget_controller_point_t widget_controller_point_t;
 
 /* 每个轴独立定位。起点是左/上，终点是右/下，偏移量向右/下为正。 */
 typedef enum {
@@ -170,6 +171,7 @@ typedef uint32_t layout_type_t;
     X(WIDGET_INPUT,0x1010,widget_input,LAYOUT_DEFAULT,TYPE_END) \
     X(WIDGET_TEXTBOX,0x1011,widget_textbox,LAYOUT_DEFAULT,TYPE_END) \
     X(WIDGET_TABLE,0x1012,widget_table,LAYOUT_DEFAULT,TYPE_END) \
+    X(WIDGET_CONTROLLER_POINT,0x1013,widget_controller_point,LAYOUT_DEFAULT,TYPE_END) \
     X(INPUT_PLACEHOLDER,0x1100,input_placeholder,LAYOUT_DEFAULT,TYPE_END) \
     X(INPUT_OVERLAY,0x1101,input_overlay,LAYOUT_DEFAULT,TYPE_END) \
     X(SELECTION_OVERLAY,0x1102,selection_overlay,LAYOUT_DEFAULT,TYPE_END) \

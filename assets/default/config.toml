@@ -32,6 +32,11 @@ size = 16
 rrect = 4
 animation_time = 180
 
+[controller_point]
+size = 32.0
+animation_time = 150
+speed = 600.0 # 左摇杆满偏时每秒移动的逻辑像素
+
 [selector]
 item_width = 80.0
 rrect = 5.0
