@@ -189,6 +189,7 @@ struct layout_window_t {
     float mouse_pos[2],mouse_wheel[2];
     int mouse_buttons[5];
     uint64_t pointer_activity; /* 鼠标/触摸操作计数（含公开状态设置），供输入形态切换判断。 */
+    int gamepad_disabled; /* 非 0 时该窗口禁用手柄支持，手柄光标隐藏并释放模拟按键。 */
     int touch_active,touch_moved;
     float touch_start_x,touch_start_y,touch_last_y;
     int selection_handle_drag; /* 正在拖动选区把手，安卓触摸滚动需要避让。 */

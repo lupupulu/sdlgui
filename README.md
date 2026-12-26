@@ -200,7 +200,7 @@ widget_textbox_t *box=widget_textbox_create(
 
 ## 手柄光标
 
-`widget_controller_point_t` 读取首个已连接手柄（Xbox/PS 均可），初始隐藏；所属窗口拥有输入焦点且出现新的手柄按键或摇杆操作时才显示并启用。左摇杆移动圆心，确认键（Xbox A / PS Cross）让外圈高亮、内圈向中心收缩，并在圆心位置模拟鼠标左键，因此普通按钮、输入框和列表也能用方向摇杆操作。窗口失焦、出现鼠标/触摸操作或手柄断开连接时会立即隐藏并释放模拟按键。控件本身不接收鼠标事件，建议挂到根布局使用。
+`widget_controller_point_t` 合并读取所有已连接手柄（Xbox/PS 均可），初始隐藏；所属窗口拥有输入焦点且出现新的手柄按键或摇杆操作时才显示并启用。左摇杆移动圆心，右摇杆上下左右映射为鼠标滚轮，确认键（Xbox A / PS Cross）让外圈高亮、内圈向中心收缩，并在圆心位置模拟鼠标左键；Xbox X / PS 方块键模拟鼠标右键。因此普通按钮、输入框和列表也能用方向摇杆操作。窗口失焦、出现鼠标/触摸操作或所有手柄都断开连接时会立即隐藏并释放模拟按键。控件本身不接收鼠标事件，建议挂到根布局使用。
 
 ```c
 widget_controller_point_t *point=widget_controller_point_create(
@@ -208,7 +208,7 @@ widget_controller_point_t *point=widget_controller_point_create(
 );
 ```
 
-默认主题通过 `controller_outer`、`controller_inner` 两个图标绘制同心圆。`controller_point.size`、`controller_point.speed`（逻辑像素/秒）和 `controller_point.animation_time`(ms) 在配置中设置，`controller_point.outer`、`inner`、`confirm` 在切片中设置。`point->controllable=0` 可关闭手柄输入并隐藏光标；`widget_controller_point_set_position()` 按窗口逻辑坐标设置圆心。只有窗口拥有输入焦点时才处理手柄，因此多个窗口不会同时响应手柄。
+默认主题通过 `controller_outer`、`controller_inner` 两个图标绘制同心圆。`controller_point.size`、`controller_point.speed`（逻辑像素/秒）、`controller_point.scroll_speed`（滚轮单位/秒）和 `controller_point.animation_time`(ms) 在配置中设置，`controller_point.outer`、`inner`、`confirm` 在切片中设置。`point->controllable=0` 可关闭手柄输入并隐藏光标；`widget_controller_point_set_position()` 按窗口逻辑坐标设置圆心。只有窗口拥有输入焦点时才处理手柄，因此多个窗口不会同时响应手柄。将窗口的 `gamepad_disabled` 设为非 0 可禁用手柄支持，窗口中的手柄光标会隐藏并释放模拟按键。
 
 ## 展示页启动参数
 
@@ -243,7 +243,7 @@ widget_controller_point_t *point=widget_controller_point_create(
 
 没有加载外部主题时，SDLGUI 使用 [src/theme_data.c](src/theme_data.c) 中的内置主题。它参考 Windows 95 的银灰色控件、白色内容区、深蓝色选中项和直角边框，只有 `light` 一个切片。系统切换到深色模式时仍显示亮色，调用 `theme_select_slice("dark")` 返回 0。
 
-随库安装的 [assets/default](assets/default) 主题参考 KDE Breeze，提供 `light` 和 `dark` 两个切片，可跟随系统切换。修改内置主题不会改写这些文件。手柄光标使用主题图标 `controller_outer` 和 `controller_inner`，默认主题为同心圆；尺寸、速度、动画和颜色分别读取 `controller_point.size/speed/animation_time` 与切片中的 `controller_point.outer/inner/confirm`。
+随库安装的 [assets/default](assets/default) 主题参考 KDE Breeze，提供 `light` 和 `dark` 两个切片，可跟随系统切换。修改内置主题不会改写这些文件。手柄光标使用主题图标 `controller_outer` 和 `controller_inner`，默认主题为同心圆；尺寸、移动/滚动速度、动画和颜色分别读取 `controller_point.size/speed/scroll_speed/animation_time` 与切片中的 `controller_point.outer/inner/confirm`。
 
 ### 版本和缺失字段
 

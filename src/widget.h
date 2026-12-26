@@ -601,13 +601,14 @@ int widget_table_remove_column(widget_table_t *table,size_t index);
 
 /* 手柄光标。双层图标取主题的 controller_outer/controller_inner，默认主题为同心圆。
  * 外圈颜色、内圈颜色和确认高亮色取 controller_point.outer/inner/confirm，
- * 尺寸、速度和动画时长取 controller_point.size/speed/animation_time。
+ * 尺寸、移动速度、滚动速度和动画时长取
+ * controller_point.size/speed/scroll_speed/animation_time。
  * 默认隐藏，只有所属窗口拥有输入焦点且出现新的手柄操作时才显示；左摇杆移动
- * 圆心，确认键（Xbox A / PS Cross）高亮外圈、收缩内圈，并在圆心位置模拟鼠标
- * 左键。窗口失焦、出现鼠标/触摸操作或最后的手柄连接断开时隐藏并释放模拟
- * 按键。控件不接收鼠标事件，建议挂到根布局并置于顶层；初始位置由
- * align_pos/align_size 决定，之后由摇杆或 set_position() 控制。parent 为 NULL
- * 时挂到当前根布局。 */
+ * 圆心，右摇杆上下左右映射为鼠标滚轮，确认键（Xbox A / PS Cross）高亮外圈、
+ * 收缩内圈，并在圆心位置模拟鼠标左键；Xbox X / PS 方块键模拟鼠标右键。
+ * 窗口失焦、出现鼠标/触摸操作或所有手柄连接断开时隐藏并释放模拟按键。控件不
+ * 接收鼠标事件，建议挂到根布局并置于顶层；初始位置由 align_pos/align_size
+ * 决定，之后由摇杆或 set_position() 控制。parent 为 NULL 时挂到当前根布局。 */
 struct widget_controller_point_t{
     layout_t l;
     draft_texture_t *outer;
@@ -617,17 +618,20 @@ struct widget_controller_point_t{
     float start_progress;
     float point_x,point_y;     /* 光标圆心，窗口逻辑坐标 */
     float speed;               /* 左摇杆满偏时每秒移动的逻辑像素 */
+    float scroll_speed;        /* 右摇杆满偏时每秒滚动的滚轮单位 */
     uint32_t outer_color;
     uint32_t inner_color;
     uint32_t confirm_color;
     uint64_t animation_time;
     uint64_t last_tick;
     uint64_t pointer_activity; /* 上次观察到的窗口鼠标/触摸活动计数 */
-    uint32_t gamepad_buttons;  /* 上一帧手柄按钮掩码，用于判断新的按键操作 */
-    uint32_t gamepad_axes;     /* 上一帧处于活动状态的手柄轴掩码 */
+    uint32_t gamepad_buttons;  /* 上一帧所有手柄的按钮掩码，用于判断新的按键操作 */
+    uint32_t gamepad_axes;     /* 上一帧所有手柄处于活动状态的轴掩码 */
     unsigned shown:1;          /* 当前是否因手柄操作而显示 */
     unsigned confirm:1;        /* 确认键当前状态 */
     unsigned mouse_press:1;    /* 是否由本控件按住了虚拟左键 */
+    unsigned west_button:1;    /* X 键当前状态，用于判断新的按下/释放 */
+    unsigned mouse_right_press:1; /* 是否由本控件按住了虚拟右键 */
     unsigned positioned:1;     /* 是否已经由初始对齐确定圆心 */
     unsigned controllable:1;   /* 0 时忽略手柄输入并隐藏 */
 };

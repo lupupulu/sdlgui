@@ -30,6 +30,7 @@ int main(void){
     CHECK(theme_get_color("controller_point.confirm")==0x000080FF);
     CHECK(theme_get_size("controller_point.size")==32.0f);
     CHECK(theme_get_size("controller_point.speed")==600.0f);
+    CHECK(theme_get_size("controller_point.scroll_speed")==10.0f);
     CHECK(theme_get_time("controller_point.animation_time")==150);
     CHECK(theme_get_size("button.rrect")==0.0f);
     CHECK(theme_get_size("item.height")==40.0f);

@@ -4765,9 +4765,21 @@ widget_table_t *widget_table_create(void *parent,float w,float h,align_pos_t pos
 
 /* ---- 手柄光标 ---- */
 
+typedef struct {
+    SDL_JoystickID id;
+    SDL_Gamepad *gamepad;
+}controller_point_pad_t;
+
+typedef struct {
+    uint32_t buttons;
+    uint32_t axes;
+    float axis[SDL_GAMEPAD_AXIS_COUNT];
+}controller_point_input_t;
+
 static int controller_point_users=0;
 static int controller_point_owned=0;
-static SDL_Gamepad *controller_point_handle=NULL;
+static controller_point_pad_t *controller_point_pads=NULL;
+static size_t controller_point_pad_count=0;
 static const float controller_point_deadzone=0.2f;
 
 static void controller_point_acquire(void){
@@ -4786,41 +4798,70 @@ static void controller_point_release(void){
     if(--controller_point_users>0){
         return;
     }
-    if(controller_point_handle!=NULL){
-        SDL_CloseGamepad(controller_point_handle);
-        controller_point_handle=NULL;
+    for(size_t i=0;i<controller_point_pad_count;i++){
+        SDL_CloseGamepad(controller_point_pads[i].gamepad);
     }
+    free(controller_point_pads);
+    controller_point_pads=NULL;
+    controller_point_pad_count=0;
     if(controller_point_owned){
         SDL_QuitSubSystem(SDL_INIT_GAMEPAD);
         controller_point_owned=0;
     }
 }
 
-static SDL_Gamepad *controller_point_gamepad(void){
-    if(SDL_WasInit(SDL_INIT_GAMEPAD)==0){
-        return NULL;
-    }
-    if(controller_point_handle!=NULL&&!SDL_GamepadConnected(controller_point_handle)){
-        SDL_CloseGamepad(controller_point_handle);
-        controller_point_handle=NULL;
-    }
-    if(controller_point_handle!=NULL){
-        return controller_point_handle;
-    }
-
+static void controller_point_sync_pads(void){
     int count=0;
     SDL_JoystickID *ids=SDL_GetGamepads(&count);
-    if(ids!=NULL){
-        for(int i=0;i<count;i++){
-            SDL_Gamepad *gamepad=SDL_OpenGamepad(ids[i]);
-            if(gamepad!=NULL){
-                controller_point_handle=gamepad;
+    if(ids==NULL){
+        count=0;
+    }
+
+    /* 先移除断开或已不在列表中的手柄，再补充新连接的手柄。 */
+    for(size_t i=0;i<controller_point_pad_count;){
+        int found=0;
+        for(int j=0;j<count;j++){
+            if(ids[j]==controller_point_pads[i].id){
+                found=1;
                 break;
             }
         }
-        SDL_free(ids);
+        if(!found||!SDL_GamepadConnected(controller_point_pads[i].gamepad)){
+            SDL_CloseGamepad(controller_point_pads[i].gamepad);
+            controller_point_pads[i]=controller_point_pads[controller_point_pad_count-1];
+            controller_point_pad_count--;
+        }else{
+            i++;
+        }
     }
-    return controller_point_handle;
+
+    for(int i=0;i<count;i++){
+        int found=0;
+        for(size_t j=0;j<controller_point_pad_count;j++){
+            if(controller_point_pads[j].id==ids[i]){
+                found=1;
+                break;
+            }
+        }
+        if(found){
+            continue;
+        }
+        SDL_Gamepad *gamepad=SDL_OpenGamepad(ids[i]);
+        if(gamepad==NULL){
+            continue;
+        }
+        controller_point_pad_t *grown=realloc(controller_point_pads,
+            (controller_point_pad_count+1)*sizeof(*grown));
+        if(grown==NULL){
+            SDL_CloseGamepad(gamepad);
+            continue;
+        }
+        controller_point_pads=grown;
+        controller_point_pads[controller_point_pad_count].id=ids[i];
+        controller_point_pads[controller_point_pad_count].gamepad=gamepad;
+        controller_point_pad_count++;
+    }
+    SDL_free(ids);
 }
 
 static int controller_point_focused(const widget_controller_point_t *point){
@@ -4832,7 +4873,7 @@ static int controller_point_focused(const widget_controller_point_t *point){
         (SDL_GetWindowFlags(window->window)&SDL_WINDOW_INPUT_FOCUS)!=0;
 }
 
-static float controller_point_axis(SDL_Gamepad *gamepad,SDL_GamepadAxis axis){
+static float controller_point_axis_value(SDL_Gamepad *gamepad,SDL_GamepadAxis axis){
     float value=(float)SDL_GetGamepadAxis(gamepad,axis)/(float)SDL_JOYSTICK_AXIS_MAX;
     value=SDL_clamp(value,-1.0f,1.0f);
     if(value>-controller_point_deadzone&&value<controller_point_deadzone){
@@ -4843,31 +4884,31 @@ static float controller_point_axis(SDL_Gamepad *gamepad,SDL_GamepadAxis axis){
         :(value+controller_point_deadzone)/(1.0f-controller_point_deadzone);
 }
 
-static uint32_t controller_point_buttons(SDL_Gamepad *gamepad){
-    uint32_t buttons=0;
-    if(gamepad==NULL){
+/* 合并所有已连接手柄：按键取并集，摇杆轴取偏移最大的那个。 */
+static int controller_point_read_input(controller_point_input_t *input){
+    memset(input,0,sizeof(*input));
+    if(SDL_WasInit(SDL_INIT_GAMEPAD)==0){
         return 0;
     }
-    for(int i=0;i<SDL_GAMEPAD_BUTTON_COUNT&&i<32;i++){
-        if(SDL_GetGamepadButton(gamepad,(SDL_GamepadButton)i)){
-            buttons|=1u<<i;
+    controller_point_sync_pads();
+    for(size_t p=0;p<controller_point_pad_count;p++){
+        SDL_Gamepad *gamepad=controller_point_pads[p].gamepad;
+        for(int i=0;i<SDL_GAMEPAD_BUTTON_COUNT&&i<32;i++){
+            if(SDL_GetGamepadButton(gamepad,(SDL_GamepadButton)i)){
+                input->buttons|=1u<<i;
+            }
+        }
+        for(int i=0;i<SDL_GAMEPAD_AXIS_COUNT&&i<32;i++){
+            float value=controller_point_axis_value(gamepad,(SDL_GamepadAxis)i);
+            if(value!=0.0f){
+                input->axes|=1u<<i;
+            }
+            if(SDL_fabsf(value)>SDL_fabsf(input->axis[i])){
+                input->axis[i]=value;
+            }
         }
     }
-    return buttons;
-}
-
-static uint32_t controller_point_axes(SDL_Gamepad *gamepad){
-    uint32_t axes=0;
-    if(gamepad==NULL){
-        return 0;
-    }
-    for(int i=0;i<SDL_GAMEPAD_AXIS_COUNT&&i<32;i++){
-        float value=(float)SDL_GetGamepadAxis(gamepad,(SDL_GamepadAxis)i)/(float)SDL_JOYSTICK_AXIS_MAX;
-        if(SDL_fabsf(value)>controller_point_deadzone){
-            axes|=1u<<i;
-        }
-    }
-    return axes;
+    return controller_point_pad_count>0;
 }
 
 /* 计算布局在窗口内的绝对原点。根布局自身视为 (0,0)。 */
@@ -4928,6 +4969,17 @@ static void controller_point_mouse_pos(widget_controller_point_t *point){
     sdlgui_current=previous;
 }
 
+static void controller_point_mouse_wheel(widget_controller_point_t *point,float x,float y){
+    layout_window_t *previous=sdlgui_current;
+    if(point->window!=NULL){
+        sdlgui_current=point->window;
+    }
+    /* 右摇杆生成的滚轮不能算作真实鼠标操作。 */
+    sdlgui_current->mouse_wheel[0]+=x;
+    sdlgui_current->mouse_wheel[1]+=y;
+    sdlgui_current=previous;
+}
+
 static void controller_point_mouse_button(widget_controller_point_t *point,int down){
     layout_window_t *previous=sdlgui_current;
     if(point->window!=NULL){
@@ -4946,9 +4998,30 @@ static void controller_point_mouse_button(widget_controller_point_t *point,int d
     sdlgui_current=previous;
 }
 
+static void controller_point_mouse_right_button(widget_controller_point_t *point,int down){
+    layout_window_t *previous=sdlgui_current;
+    if(point->window!=NULL){
+        sdlgui_current=point->window;
+    }
+    if(down){
+        if(!sdlgui_get_mouse_right()){
+            /* 不经过公开 setter，避免把模拟右键误判为真实鼠标操作。 */
+            sdlgui_current->mouse_buttons[2]=1;
+            point->mouse_right_press=1;
+        }
+    }else if(point->mouse_right_press){
+        sdlgui_current->mouse_buttons[2]=0;
+        point->mouse_right_press=0;
+    }
+    sdlgui_current=previous;
+}
+
 static void widget_controller_point_hide(widget_controller_point_t *point){
     if(point->mouse_press){
         controller_point_mouse_button(point,0);
+    }
+    if(point->mouse_right_press){
+        controller_point_mouse_right_button(point,0);
     }
     point->confirm=0;
     point->progress=0.0f;
@@ -4986,6 +5059,7 @@ static void widget_controller_point_animation(void *p,uint64_t elapsed){
 static void widget_controller_point_clear(void *p){
     widget_controller_point_t *point=p;
     controller_point_mouse_button(point,0);
+    controller_point_mouse_right_button(point,0);
     draft_texture_clear(point->outer);
     draft_texture_clear(point->inner);
     free(point->outer);
@@ -5044,25 +5118,32 @@ static void widget_controller_point_update(void *p){
     int pointer_changed=activity!=point->pointer_activity;
     point->pointer_activity=activity;
 
-    SDL_Gamepad *gamepad=controller_point_gamepad();
-    uint32_t buttons=controller_point_buttons(gamepad);
-    uint32_t axes=controller_point_axes(gamepad);
+    controller_point_input_t input={0};
+    int connected=controller_point_read_input(&input);
+    uint32_t buttons=input.buttons;
+    uint32_t axes=input.axes;
+    int west=(buttons&(1u<<SDL_GAMEPAD_BUTTON_WEST))!=0;
+    int west_was=point->west_button?1:0;
+    point->west_button=west?1u:0u;
     int new_activity=(buttons&~point->gamepad_buttons)!=0||(axes&~point->gamepad_axes)!=0;
     point->gamepad_buttons=buttons;
     point->gamepad_axes=axes;
 
-    int focused=point->controllable&&controller_point_focused(point);
-    if(!focused||gamepad==NULL||pointer_changed){
+    layout_window_t *window=point->window?point->window:sdlgui_current;
+    int focused=point->controllable&&window!=NULL&&!window->gamepad_disabled&&
+        controller_point_focused(point);
+    if(!focused||!connected||pointer_changed){
         widget_controller_point_hide(point);
     }else if(new_activity){
         point->shown=1;
     }
 
-    if(point->shown&&gamepad!=NULL){
+    if(point->shown&&connected){
         int down=(buttons&(1u<<SDL_GAMEPAD_BUTTON_SOUTH))!=0;
         int was=point->confirm?1:0;
-        float x=controller_point_axis(gamepad,SDL_GAMEPAD_AXIS_LEFTX);
-        float y=controller_point_axis(gamepad,SDL_GAMEPAD_AXIS_LEFTY);
+        controller_point_mouse_pos(point);
+        float x=input.axis[SDL_GAMEPAD_AXIS_LEFTX];
+        float y=input.axis[SDL_GAMEPAD_AXIS_LEFTY];
         if(x!=0.0f||y!=0.0f){
             float magnitude=SDL_sqrtf(x*x+y*y);
             if(magnitude>1.0f){
@@ -5072,7 +5153,14 @@ static void widget_controller_point_update(void *p){
             point->point_x+=x*point->speed*dt;
             point->point_y+=y*point->speed*dt;
             controller_point_clamp(point);
-            controller_point_mouse_pos(point);
+        }
+
+        float right_x=input.axis[SDL_GAMEPAD_AXIS_RIGHTX];
+        float right_y=input.axis[SDL_GAMEPAD_AXIS_RIGHTY];
+        if(right_x!=0.0f||right_y!=0.0f){
+            controller_point_mouse_wheel(point,
+                right_x*point->scroll_speed*dt,
+                -right_y*point->scroll_speed*dt);
         }
 
         if(down!=was){
@@ -5084,12 +5172,10 @@ static void widget_controller_point_update(void *p){
             }else{
                 layout_set_animation(l,1);
             }
-            if(down){
-                controller_point_mouse_pos(point);
-            }
             controller_point_mouse_button(point,down);
-        }else if(down){
-            controller_point_mouse_pos(point);
+        }
+        if(west!=west_was){
+            controller_point_mouse_right_button(point,west);
         }
     }
 
@@ -5142,6 +5228,10 @@ widget_controller_point_t *widget_controller_point_create(void *parent,align_pos
     point->speed=theme_get_size("controller_point.speed");
     if(point->speed<=0.0f){
         point->speed=600.0f;
+    }
+    point->scroll_speed=theme_get_size("controller_point.scroll_speed");
+    if(point->scroll_speed<=0.0f){
+        point->scroll_speed=10.0f;
     }
     point->animation_time=theme_get_time("controller_point.animation_time");
     point->outer_color=theme_color_or("controller_point.outer",theme_get_text_color(TEXT_CONTEXT));

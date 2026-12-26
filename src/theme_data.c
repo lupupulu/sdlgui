@@ -104,6 +104,7 @@ const theme_number_rule_t theme_number_rules[]={
     {.key="progress.rrect",.related_key="slider.rrect",.fallback=0.0,.kind=THEME_RADIUS},
     {.key="controller_point.size",.fallback=32.0,.kind=THEME_SIZE},
     {.key="controller_point.speed",.fallback=600.0,.kind=THEME_SIZE},
+    {.key="controller_point.scroll_speed",.fallback=10.0,.kind=THEME_SIZE},
     {.key="controller_point.animation_time",.fallback=150.0,.kind=THEME_TIME},
     {.key="slider.width",.fallback=6.0,.kind=THEME_SIZE},
     {.key="slider.least_height",.related_key="button.height",.fallback=32.0,.kind=THEME_NONNEGATIVE_SIZE},

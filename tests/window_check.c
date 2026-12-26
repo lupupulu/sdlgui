@@ -70,6 +70,32 @@ static int check_controller_focus(void){
     sdlgui_render_frame();
     CHECK(main_point->shown&&main_point->point_x>layout_root_width()*0.5f);
 
+    /* 窗口禁用手柄后，光标隐藏，禁用期间新的手柄操作也不应重新显示。 */
+    layout_window_t *main_window=sdlgui_window_main();
+    main_window->gamepad_disabled=1;
+    sdlgui_render_frame();
+    CHECK(!main_point->shown);
+    SDL_SetJoystickVirtualButton(joystick,SDL_GAMEPAD_BUTTON_SOUTH,true);
+    SDL_UpdateJoysticks();
+    SDL_Delay(20);
+    sdlgui_render_frame();
+    CHECK(!main_point->shown);
+    SDL_SetJoystickVirtualButton(joystick,SDL_GAMEPAD_BUTTON_SOUTH,false);
+    SDL_UpdateJoysticks();
+    SDL_Delay(20);
+    sdlgui_render_frame();
+
+    main_window->gamepad_disabled=0;
+    SDL_SetJoystickVirtualAxis(joystick,SDL_GAMEPAD_AXIS_LEFTX,0);
+    SDL_UpdateJoysticks();
+    SDL_Delay(20);
+    sdlgui_render_frame();
+    SDL_SetJoystickVirtualAxis(joystick,SDL_GAMEPAD_AXIS_LEFTX,30000);
+    SDL_UpdateJoysticks();
+    SDL_Delay(20);
+    sdlgui_render_frame();
+    CHECK(main_point->shown);
+
     layout_window_t *other=sdlgui_window_create(
         "controller focus",320,200,SDL_WINDOW_RESIZABLE|SDL_WINDOW_HIGH_PIXEL_DENSITY
     );

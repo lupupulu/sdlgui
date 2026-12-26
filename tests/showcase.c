@@ -71,7 +71,6 @@ typedef struct {
 
     layout_label_t *message_section;
     widget_button_t *message_button;
-    widget_controller_point_t *controller_point;
 
     widget_button_t *menu_button;
     widget_menu_t *menu;
@@ -94,9 +93,29 @@ typedef struct {
 }showcase_t;
 
 static showcase_t *showcase;
+static widget_controller_point_t *showcase_point;
 static TTF_Font *title_font;
 static TTF_Font *body_font;
 static TTF_Font *subtitle_font;
+
+/* 主题切片切换只重建页面；手柄光标挂在根布局上，保留位置和输入状态，只刷新主题参数。 */
+static void showcase_point_theme(void){
+    if(showcase_point==NULL){
+        return;
+    }
+    showcase_point->outer_color=theme_color_or("controller_point.outer",theme_get_text_color(TEXT_CONTEXT));
+    showcase_point->inner_color=theme_color_or("controller_point.inner",theme_get_text_color(TEXT_CONTEXT));
+    showcase_point->confirm_color=theme_color_or("controller_point.confirm",theme_get_color("color.2"));
+    showcase_point->speed=theme_get_size("controller_point.speed");
+    if(showcase_point->speed<=0.0f){
+        showcase_point->speed=600.0f;
+    }
+    showcase_point->scroll_speed=theme_get_size("controller_point.scroll_speed");
+    if(showcase_point->scroll_speed<=0.0f){
+        showcase_point->scroll_speed=10.0f;
+    }
+    showcase_point->animation_time=theme_get_time("controller_point.animation_time");
+}
 
 static void set_box(layout_t *l,float x,float y,float width,float height){
     l->x=x;
@@ -785,9 +804,6 @@ static int build_page(void){
     }
 
 #define SHOWCASE_FAILED(field) do{ if((field)==NULL){ SDL_LogError(SDL_LOG_CATEGORY_APPLICATION,#field " is NULL"); return 0; } }while(0)
-    view->controller_point=widget_controller_point_create(layout_root_get_layout(),
-        ALIGN_POS(ALIGN_END,ALIGN_END,-16.0f,-16.0f),ALIGN_SIZE_FIXED);
-    SHOWCASE_FAILED(view->controller_point);
     SHOWCASE_FAILED(view->title);
     SHOWCASE_FAILED(view->subtitle);
     SHOWCASE_FAILED(view->button_section);
@@ -834,11 +850,6 @@ static int rebuild_page_ui(void){
     }
     int on=showcase->switch_widget->on;
     int checked=showcase->checkbox->on;
-    if(showcase->controller_point!=NULL){
-        layout_detach(&showcase->controller_point->l);
-        layout_delete(&showcase->controller_point->l);
-        showcase->controller_point=NULL;
-    }
     if(showcase->menu!=NULL){
         widget_menu_destroy(showcase->menu);
         showcase->menu=NULL;
@@ -853,6 +864,7 @@ static int rebuild_page_ui(void){
     if(!build_page()){
         return 0;
     }
+    showcase_point_theme();
     showcase_messages=on;
     set_switch_immediate(showcase->switch_widget,on);
     widget_checkbox_set(showcase->checkbox,checked);
@@ -1386,9 +1398,9 @@ static int check_textbox(void){
     return slider->offset==0&&slider->all_height<slider->l.height&&widget_textbox_set_text(box,NULL);
 }
 
-/* 用虚拟手柄验证焦点窗口中的移动、确认动画和鼠标左键模拟。 */
+/* 用虚拟手柄验证焦点窗口中的移动、确认动画和鼠标左右键模拟。 */
 static int check_controller_point(void){
-    widget_controller_point_t *point=showcase->controller_point;
+    widget_controller_point_t *point=showcase_point;
     if(point==NULL||point->outer==NULL||point->inner==NULL||point->shown){
         return 0;
     }
@@ -1398,14 +1410,26 @@ static int check_controller_point(void){
     desc.type=SDL_JOYSTICK_TYPE_GAMEPAD;
     desc.naxes=SDL_GAMEPAD_AXIS_COUNT;
     desc.nbuttons=SDL_GAMEPAD_BUTTON_COUNT;
-    desc.axis_mask=(1u<<SDL_GAMEPAD_AXIS_LEFTX)|(1u<<SDL_GAMEPAD_AXIS_LEFTY);
-    desc.button_mask=1u<<SDL_GAMEPAD_BUTTON_SOUTH;
+    desc.axis_mask=(1u<<SDL_GAMEPAD_AXIS_LEFTX)|(1u<<SDL_GAMEPAD_AXIS_LEFTY)|
+        (1u<<SDL_GAMEPAD_AXIS_RIGHTX)|(1u<<SDL_GAMEPAD_AXIS_RIGHTY);
+    desc.button_mask=(1u<<SDL_GAMEPAD_BUTTON_SOUTH)|(1u<<SDL_GAMEPAD_BUTTON_WEST);
     desc.name="SDLGUI Test Gamepad";
     SDL_JoystickID id=SDL_AttachVirtualJoystick(&desc);
     if(id==0){
         return 0;
     }
     SDL_PumpEvents();
+    /* 虚拟手柄默认映射只覆盖部分按键，补全 Xbox 布局以便测试 X 键。 */
+    char guid[33];
+    char mapping[512];
+    SDL_GUIDToString(SDL_GetJoystickGUIDForID(id),guid,sizeof(guid));
+    SDL_snprintf(mapping,sizeof(mapping),
+        "%s,SDLGUI Test Gamepad,a:b0,b:b1,x:b2,y:b3,leftx:a0,lefty:a1,rightx:a2,righty:a3",
+        guid);
+    if(!SDL_SetGamepadMapping(id,mapping)){
+        SDL_DetachVirtualJoystick(id);
+        return 0;
+    }
     SDL_Gamepad *gamepad=SDL_OpenGamepad(id);
     SDL_Joystick *joystick=SDL_GetJoystickFromID(id);
     if(gamepad==NULL||joystick==NULL){
@@ -1451,27 +1475,87 @@ static int check_controller_point(void){
         }
         ok=ok&&point->progress==0.0f&&point->shown;
 
+        SDL_SetJoystickVirtualButton(joystick,SDL_GAMEPAD_BUTTON_WEST,true);
+        SDL_UpdateJoysticks();
+        SDL_Delay(20);
+        sdlgui_render_frame();
+        ok=ok&&sdlgui_get_mouse_right()&&point->mouse_right_press&&!point->confirm;
+        SDL_SetJoystickVirtualButton(joystick,SDL_GAMEPAD_BUTTON_WEST,false);
+        SDL_UpdateJoysticks();
+        SDL_Delay(20);
+        sdlgui_render_frame();
+        ok=ok&&!sdlgui_get_mouse_right()&&!point->mouse_right_press;
+
+        SDL_SetJoystickVirtualButton(joystick,SDL_GAMEPAD_BUTTON_WEST,true);
+        SDL_UpdateJoysticks();
+        SDL_Delay(20);
+        sdlgui_render_frame();
+        ok=ok&&sdlgui_get_mouse_right();
+
         SDL_WindowID window_id=SDL_GetWindowID(window);
         SDL_Event motion={.motion={.type=SDL_EVENT_MOUSE_MOTION,.windowID=window_id,.x=5.0f,.y=5.0f}};
         ok=ok&&sdlgui_handle_event(&motion);
         sdlgui_render_frame();
-        ok=ok&&!point->shown&&!point->confirm&&!sdlgui_get_mouse_left();
+        ok=ok&&!point->shown&&!point->confirm&&!sdlgui_get_mouse_left()&&
+            !sdlgui_get_mouse_right()&&!point->mouse_right_press;
 
         SDL_SetJoystickVirtualAxis(joystick,SDL_GAMEPAD_AXIS_LEFTX,30000);
         SDL_UpdateJoysticks();
         SDL_Delay(20);
         sdlgui_render_frame();
-        ok=ok&&point->shown;
+        ok=ok&&point->shown&&!sdlgui_get_mouse_right();
+
+        SDL_SetJoystickVirtualButton(joystick,SDL_GAMEPAD_BUTTON_WEST,false);
+        SDL_UpdateJoysticks();
+        SDL_Delay(20);
+        sdlgui_render_frame();
+        ok=ok&&!sdlgui_get_mouse_right();
+
+        SDL_SetJoystickVirtualAxis(joystick,SDL_GAMEPAD_AXIS_LEFTX,0);
+        SDL_SetJoystickVirtualAxis(joystick,SDL_GAMEPAD_AXIS_RIGHTY,-30000);
+        SDL_UpdateJoysticks();
+        SDL_Delay(20);
+        sdlgui_render_frame();
+        ok=ok&&point->shown&&sdlgui_get_mouse_wheel_y()>0.0f;
+
+        SDL_SetJoystickVirtualAxis(joystick,SDL_GAMEPAD_AXIS_RIGHTY,30000);
+        SDL_UpdateJoysticks();
+        SDL_Delay(20);
+        sdlgui_render_frame();
+        ok=ok&&sdlgui_get_mouse_wheel_y()<0.0f;
+
+        SDL_SetJoystickVirtualAxis(joystick,SDL_GAMEPAD_AXIS_RIGHTY,0);
+        SDL_SetJoystickVirtualAxis(joystick,SDL_GAMEPAD_AXIS_RIGHTX,-30000);
+        SDL_UpdateJoysticks();
+        SDL_Delay(20);
+        sdlgui_render_frame();
+        ok=ok&&sdlgui_get_mouse_wheel_x()<0.0f;
+
+        SDL_SetJoystickVirtualAxis(joystick,SDL_GAMEPAD_AXIS_RIGHTX,30000);
+        SDL_UpdateJoysticks();
+        SDL_Delay(20);
+        sdlgui_render_frame();
+        ok=ok&&sdlgui_get_mouse_wheel_x()>0.0f;
+
+        SDL_SetJoystickVirtualAxis(joystick,SDL_GAMEPAD_AXIS_RIGHTX,0);
+        SDL_UpdateJoysticks();
+        sdlgui_render_frame();
+        layout_tab_set_slide(showcase->tab,0.0f);
+        sdlgui_render_frame();
     }
 
     SDL_SetJoystickVirtualAxis(joystick,SDL_GAMEPAD_AXIS_LEFTX,0);
     SDL_SetJoystickVirtualButton(joystick,SDL_GAMEPAD_BUTTON_SOUTH,false);
+    SDL_SetJoystickVirtualButton(joystick,SDL_GAMEPAD_BUTTON_WEST,false);
     SDL_UpdateJoysticks();
     sdlgui_render_frame();
     SDL_CloseGamepad(gamepad);
     SDL_DetachVirtualJoystick(id);
     sdlgui_render_frame();
-    return ok&&!point->shown;
+    int remaining=0;
+    SDL_JoystickID *ids=SDL_GetGamepads(&remaining);
+    SDL_free(ids);
+    return ok&&(remaining>0?point->shown:!point->shown);
 }
 
 static int check_open_window(void){
@@ -1753,6 +1837,13 @@ int main(int argc,char *argv[]){
         sdlgui_quit();
         return 1;
     }
+    showcase_point=widget_controller_point_create(layout_root_get_layout(),
+        ALIGN_POS(ALIGN_END,ALIGN_END,-16.0f,-16.0f),ALIGN_SIZE_FIXED);
+    if(showcase_point==NULL){
+        SDL_LogError(SDL_LOG_CATEGORY_APPLICATION,"showcase: controller_point is NULL");
+        sdlgui_quit();
+        return 1;
+    }
     layout_root_update();
 
     if(check){
@@ -1761,9 +1852,15 @@ int main(int argc,char *argv[]){
         if(theme!=NULL&&theme[0]=='\0'){
             ok=ok&&theme_select_slice("light")&&!theme_select_slice("dark");
         }
+        float point_x=0.0f,point_y=0.0f;
+        widget_controller_point_get_position(showcase_point,&point_x,&point_y);
         on_selector(1,0,NULL);
         ok=ok&&rebuild_page_ui()&&!showcase->switch_widget->on&&
             !layout_base(showcase->switch_widget)->animating;
+        float next_x=0.0f,next_y=0.0f;
+        widget_controller_point_get_position(showcase_point,&next_x,&next_y);
+        ok=ok&&next_x==point_x&&next_y==point_y&&
+            showcase_point->outer_color==theme_color_or("controller_point.outer",theme_get_text_color(TEXT_CONTEXT));
         ok=ok&&check_switch(1);
         on_selector(2,0,NULL);
         ok=ok&&rebuild_page_ui()&&showcase->switch_widget->on&&

@@ -33,9 +33,10 @@ rrect = 4
 animation_time = 180
 
 [controller_point]
-size = 32.0
+size = 20.0
 animation_time = 150
 speed = 600.0 # 左摇杆满偏时每秒移动的逻辑像素
+scroll_speed = 10.0 # 右摇杆满偏时每秒滚动的滚轮单位
 
 [selector]
 item_width = 80.0
