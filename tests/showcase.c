@@ -1561,7 +1561,7 @@ static int check_menu(void){
     widget_menu_enable_at(menu,100.0f,100.0f);
     layout_root_update();
     int ok=menu->enabled&&menu->l.parent==(sublayout_t *)layout_root_get_layout()&&
-        menu->list->direction==0&&menu->horizontal==0;
+        menu->list->direction==0&&menu->horizontal==0&&menu->l.x==100.0f&&menu->l.y==100.0f;
     if(!ok||!menu->list->sons.size){
         return 0;
     }
@@ -1584,6 +1584,7 @@ static int check_menu(void){
     ok=ok&&menu->list->direction==1&&menu->horizontal==1&&
         menu->horizontal_scroll&&menu->left_button->l.enable&&
         menu->right_button->l.enable;
+    ok=ok&&menu->l.x==4.0f&&menu->l.y+menu->l.height<100.0f;
     float before=layout_list_get_slide(menu->list);
     showcase_click(
         menu->right_button->l.x+menu->right_button->l.width/2.0f,
@@ -1591,6 +1592,20 @@ static int check_menu(void){
     ok=ok&&layout_list_get_slide(menu->list)>before;
     widget_menu_disable(menu);
     ok=ok&&!menu->enabled&&menu->l.parent==NULL;
+    widget_menu_t *popup=widget_menu_create();
+    if(!popup||!widget_menu_add_item(popup,"copy",on_menu_item,"复制")){
+        widget_menu_destroy(popup);
+        return 0;
+    }
+    widget_menu_enable_at(popup,150.0f,300.0f);
+    layout_root_update();
+    layout_root_update();
+    ok=ok&&popup->l.x+popup->l.width/2.0f==150.0f&&popup->l.y+popup->l.height==296.0f;
+    widget_menu_set_position(popup,1.0f,1.0f);
+    ok=ok&&popup->l.x==4.0f&&popup->l.y==4.0f;
+    widget_menu_set_position(popup,359.0f,300.0f);
+    ok=ok&&popup->l.x+popup->l.width==356.0f;
+    widget_menu_destroy(popup);
     SDL_SetWindowSize(window,(int)WINDOW_W,(int)WINDOW_H);
     layout_root_update();
     layout_root_update();

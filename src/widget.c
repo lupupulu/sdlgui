@@ -3384,6 +3384,9 @@ static void widget_menu_sync(widget_menu_t *menu){
 
     if(menu->enabled&&root_width>0.0f&&root_height>0.0f){
         const float margin=4.0f;
+        /* 每次从原始触点计算，避免重复布局或菜单宽度变化造成偏移。 */
+        menu->l.x=horizontal?menu->anchor_x-width/2.0f:menu->anchor_x;
+        menu->l.y=horizontal?menu->anchor_y-height-margin:menu->anchor_y;
         if(menu->l.x+width>root_width-margin){
             menu->l.x=root_width-margin-width;
         }
@@ -3747,9 +3750,7 @@ void widget_menu_enable_at(widget_menu_t *menu,float x,float y){
         menu->last_left=sdlgui_get_mouse_left()!=0?1u:0u;
         menu->last_right=sdlgui_get_mouse_right()!=0?1u:0u;
     }
-    menu->l.x=x;
-    menu->l.y=y;
-    widget_menu_sync(menu);
+    widget_menu_set_position(menu,x,y);
 }
 
 void widget_menu_enable(widget_menu_t *menu){
@@ -3782,6 +3783,8 @@ void widget_menu_set_position(widget_menu_t *menu,float x,float y){
     if(menu==NULL){
         return;
     }
+    menu->anchor_x=x;
+    menu->anchor_y=y;
     menu->l.x=x;
     menu->l.y=y;
     widget_menu_sync(menu);

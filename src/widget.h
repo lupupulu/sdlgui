@@ -458,11 +458,12 @@ struct widget_menu_t{
     unsigned vertical_scroll:1;
     unsigned last_left:1;
     unsigned last_right:1;
+    float anchor_x,anchor_y;
 };
 
 /* 右键/操作菜单：创建时不挂接父布局，启用时挂到根布局并显示在指定
  * 位置（不传坐标时使用当前鼠标位置），停用时从根布局摘下。窄布局下
- * 项目横向排列，宽布局下纵向排列。项目文字支持 \\icon 图标标记。 */
+ * 菜单在指定点上方水平居中，项目横排；宽布局以指定点为左上角，项目纵排。项目文字支持 \\icon 图标标记。 */
 widget_menu_t *widget_menu_create(void);
 widget_menu_item_t *widget_menu_add_item(widget_menu_t *menu,const char *text,
     button_callback_func callback);
