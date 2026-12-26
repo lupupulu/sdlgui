@@ -956,7 +956,7 @@ static void input_mouse(void *p){
             }
             sdlgui_current->input_hover=input;
         }
-        if(left&&!input->last_left){
+        if(sdlgui_current->input_left_pressed){
             layout_input_focus(input);
         }
 
@@ -1562,6 +1562,10 @@ static void input_widget_mouse(void *p){
         return;
     }
 
+    /* 拖入时控件可能首次收到按住状态，只有窗口实际按下时才能开始新选区。 */
+    if(pressed&&!sdlgui_current->input_left_pressed){
+        widget->selection.last_left=1;
+    }
     if(pressed&&!widget->selection.last_left&&clear_hit){
         widget->clear_press=1;
     }
@@ -2060,7 +2064,8 @@ widget_input_t *widget_search_input_create(void *parent,float width,align_pos_t 
 
 void layout_input_root_mouse(void){
     int left=sdlgui_get_mouse_left();
-    if(left&&!sdlgui_current->input_last_left&&sdlgui_current->focused_input!=NULL&&
+    sdlgui_current->input_left_pressed=left&&!sdlgui_current->input_last_left;
+    if(sdlgui_current->input_left_pressed&&sdlgui_current->focused_input!=NULL&&
        !input_contains_mouse(&sdlgui_current->focused_input->l)){
         layout_input_blur();
     }

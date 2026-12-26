@@ -273,6 +273,7 @@ void layout_scroll_end(void);
 
 /* 根布局：layout_root_update 读取窗口逻辑尺寸，更新整棵布局树。 */
 void layout_root_resize(int w,int h);
+void layout_root_mouse(void);
 void layout_root_update(void);
 void layout_root_draw(void);
 const layout_t *layout_root_get(void);

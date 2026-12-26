@@ -954,7 +954,13 @@ static int sdlgui_dispatch_event(const SDL_Event *event){
             sdlgui_set_mouse_pos(event->button.x,event->button.y);
             uint8_t button=event->button.button;
             if(button>=SDL_BUTTON_LEFT&&button<=SDL_BUTTON_X2){
-                sdlgui_current->mouse_buttons[button-1]=event->type==SDL_EVENT_MOUSE_BUTTON_DOWN;
+                int down=event->type==SDL_EVENT_MOUSE_BUTTON_DOWN;
+                int changed=sdlgui_current->mouse_buttons[button-1]!=down;
+                sdlgui_current->mouse_buttons[button-1]=down;
+                /* 在下一次移动覆盖按键坐标前派发，保留拖选起点和松开位置。 */
+                if(button==SDL_BUTTON_LEFT&&changed){
+                    layout_root_mouse();
+                }
             }
         }
         break;

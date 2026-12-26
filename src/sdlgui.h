@@ -193,7 +193,7 @@ struct layout_window_t {
 
     layout_input_t *focused_input,*input_hover;
     SDL_Cursor *input_text_cursor;
-    int input_last_left;
+    int input_last_left,input_left_pressed;
     layout_input_t *selected_input; /* 借用，选区可在输入框失焦后保留。 */
     struct draft_selection *focus;
     SDL_Cursor *hand,*ibeam,*hover;

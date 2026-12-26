@@ -113,6 +113,36 @@ int main(void){
     layout_input_set_selection(next,0,2);
     layout_input_select_all(first);
     CHECK(layout_input_has_selection(first)&&!layout_input_has_selection(next));
+    /* 按下后在同一帧滑出，再拖过相邻单元格，焦点应留在起点。 */
+    widget_table_t *table=widget_table_create(
+        root,300,40,ALIGN_POS_TOP_LEFT,ALIGN_SIZE_FIXED,1,2,0,0,1,0,0,0,0
+    );
+    CHECK(table&&widget_table_set_cell(table,0,0,"abcdef"));
+    sdlgui_render_frame();
+    widget_input_t *cell=(widget_input_t *)table->grid->sons[0];
+    SDL_Event button={.button={
+        .type=SDL_EVENT_MOUSE_BUTTON_DOWN,.windowID=id,.button=SDL_BUTTON_LEFT,
+        .x=cell->l.x+10,.y=cell->l.y+20
+    }};
+    CHECK(sdlgui_handle_event(&button));
+    SDL_Event move={.motion={.type=SDL_EVENT_MOUSE_MOTION,.windowID=id,.y=button.button.y}};
+    for(int i=0;i<4;i++){
+        move.motion.x=cell->l.x+cell->l.width+20+i*60;
+        CHECK(sdlgui_handle_event(&move));
+        sdlgui_render_frame();
+        CHECK(widget_input_is_focused(cell)&&cell->box->border_color==table->accent);
+    }
+    button.type=SDL_EVENT_MOUSE_BUTTON_UP;
+    button.button.x=move.motion.x;
+    CHECK(sdlgui_handle_event(&button));
+    sdlgui_render_frame();
+    CHECK(widget_input_is_focused(cell)&&layout_input_has_selection(cell->input));
+    CHECK(cell->box->border_color==table->accent);
+    button.type=SDL_EVENT_MOUSE_BUTTON_DOWN;
+    CHECK(sdlgui_handle_event(&button));
+    sdlgui_render_frame();
+    CHECK(!widget_input_is_focused(cell));
+
     close.window.windowID=id;
     CHECK(!sdlgui_handle_event(&close));
     sdlgui_quit();

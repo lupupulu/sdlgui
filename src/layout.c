@@ -135,6 +135,12 @@ void layout_root_resize(int w,int h){
     }
 }
 
+void layout_root_mouse(void){
+    selection_mouse_frame_begin();
+    layout_mouse(&sdlgui_current->l);
+    sdlgui_consume_wheel();   /* 滚轮增量只在本帧的鼠标遍历中生效 */
+}
+
 void layout_root_update(void){
     if(sdlgui_get_window()==NULL||sdlgui_current->renderer==NULL){
         return;
@@ -156,9 +162,7 @@ void layout_root_update(void){
     }
     layout_root_resize(w,h);
 
-    selection_mouse_frame_begin();
-    layout_mouse(&sdlgui_current->l);
-    sdlgui_consume_wheel();   /* 滚轮增量只在本帧的鼠标遍历中生效 */
+    layout_root_mouse();
     layout_dispatch(&sdlgui_current->l,LAYOUT_EV_UPDATE);
     layout_update_sons((sublayout_t *)&sdlgui_current->l);
     widget_messages_update();
