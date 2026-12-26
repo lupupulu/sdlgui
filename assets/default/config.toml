@@ -42,7 +42,7 @@ scroll_speed = 10.0 # 右摇杆满偏时每秒滚动的滚轮单位
 item_width = 80.0
 rrect = 5.0
 
-[tab]
+[subwindow]
 animation_time = 200
 
 [sidebar]

@@ -259,6 +259,51 @@ void layout_tab_set_slide(layout_tab_t *tab,float offset);
 void layout_tab_set_content_height(layout_tab_t *tab,float height);
 
 
+/* ---- 子窗口：覆盖父布局并可带动画进入/退出 ---- */
+
+typedef enum {
+    LAYOUT_SUBWINDOW_ENTER_FADE=0, /* 渐显 */
+    LAYOUT_SUBWINDOW_ENTER_LEFT,   /* 从父布局左侧滑入 */
+    LAYOUT_SUBWINDOW_ENTER_RIGHT,  /* 从父布局右侧滑入 */
+    LAYOUT_SUBWINDOW_ENTER_TOP,    /* 从父布局上方滑入 */
+    LAYOUT_SUBWINDOW_ENTER_BOTTOM  /* 从父布局下方滑入 */
+}layout_subwindow_enter_t;
+
+typedef enum {
+    LAYOUT_SUBWINDOW_DISMISS_NONE=0,   /* 点击背景不退出 */
+    LAYOUT_SUBWINDOW_DISMISS_ALWAYS=1, /* 点击背景立即禁用该子窗口 */
+    LAYOUT_SUBWINDOW_DISMISS_LAST=2    /* 仅当该子窗口是最后一层时退出 */
+}layout_subwindow_dismiss_t;
+
+struct layout_subwindow_t{
+    layout_rect_t l;        /* 与父布局同大的背景层，负责动画和绘制 */
+    layout_t *content;      /* 实际内容，可自定位置和大小，归子窗口所有 */
+    bbox_t *bbox;           /* 与父布局同大的点击判定框 */
+
+    layout_subwindow_enter_t enter;
+    layout_subwindow_dismiss_t dismiss;
+    float progress;
+    float from;
+    uint64_t duration;
+    unsigned opening:1;
+    unsigned delete_on_close:1;
+    unsigned left_last_state:1;
+    unsigned pressed_inside:1;
+};
+
+/* 创建时隐藏，content 使用 w/h 及 align_pos/align_size 定位在子窗口背景内。
+ * enter 决定进入/退出动画，dismiss 决定点击内容外背景时的行为。
+ * 默认关闭后可复用，临时窗口可设置 delete_on_close。 */
+layout_subwindow_t *layout_subwindow_create(void *parent,layout_subwindow_enter_t enter,
+    layout_subwindow_dismiss_t dismiss,float w,float h,align_pos_t align_pos,align_size_t align_size);
+layout_t *layout_subwindow_get_content(layout_subwindow_t *subwindow);
+void layout_subwindow_set_dismiss(layout_subwindow_t *subwindow,layout_subwindow_dismiss_t dismiss);
+void layout_subwindow_enable(layout_subwindow_t *subwindow);
+void layout_subwindow_disable(layout_subwindow_t *subwindow);
+/* 处理返回操作：关闭当前窗口最后打开的子窗口并返回 1，没有子窗口时返回 0。 */
+int layout_subwindow_back(void);
+
+
 
 
 

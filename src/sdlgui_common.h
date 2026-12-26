@@ -37,6 +37,7 @@ typedef struct layout_button_t layout_button_t;
 typedef struct layout_list_t layout_list_t;
 typedef struct layout_vlist_t layout_vlist_t;
 typedef struct layout_tab_t layout_tab_t;
+typedef struct layout_subwindow_t layout_subwindow_t;
 typedef struct widget_button_t widget_button_t;
 typedef struct widget_switch_t widget_switch_t;
 typedef struct widget_checkbox_t widget_checkbox_t;
@@ -53,7 +54,6 @@ typedef struct widget_item_list_t widget_item_list_t;
 typedef struct widget_message_t widget_message_t;
 typedef struct widget_menu_item_t widget_menu_item_t;
 typedef struct widget_menu_t widget_menu_t;
-typedef struct widget_tab_t widget_tab_t;
 typedef struct widget_table_t widget_table_t;
 typedef struct widget_input_t widget_input_t;
 typedef struct widget_controller_point_t widget_controller_point_t;
@@ -152,6 +152,7 @@ typedef uint32_t layout_type_t;
     X(LAYOUT_VLIST,7,layout_vlist,LAYOUT_DEFAULT,TYPE_END) \
     X(LAYOUT_TAB,8,layout_tab,LAYOUT_DEFAULT,TYPE_END) \
     X(LAYOUT_INPUT,9,layout_input,LAYOUT_DEFAULT,TYPE_END) \
+    X(LAYOUT_SUBWINDOW,10,layout_subwindow,LAYOUT_RECT,LAYOUT_DEFAULT,TYPE_END) \
     X(WIDGET_BUTTON,0x1000,widget_button,LAYOUT_BUTTON,LAYOUT_DEFAULT,TYPE_END) \
     X(WIDGET_SWITCH,0x1001,widget_switch,LAYOUT_BUTTON,LAYOUT_DEFAULT,TYPE_END) \
     X(WIDGET_SELECTOR,0x1002,widget_selector,LAYOUT_LIST,LAYOUT_DEFAULT,TYPE_END) \
@@ -167,7 +168,6 @@ typedef uint32_t layout_type_t;
     X(WIDGET_MENU,0x100c,widget_menu,LAYOUT_DEFAULT,TYPE_END) \
     X(WIDGET_MESSAGE,0x100d,widget_message,LAYOUT_DEFAULT,TYPE_END) \
     X(WIDGET_CHECKBOX,0x100e,widget_checkbox,LAYOUT_BUTTON,LAYOUT_DEFAULT,TYPE_END) \
-    X(WIDGET_TAB,0x100f,widget_tab,LAYOUT_RECT,LAYOUT_DEFAULT,TYPE_END) \
     X(WIDGET_INPUT,0x1010,widget_input,LAYOUT_DEFAULT,TYPE_END) \
     X(WIDGET_TEXTBOX,0x1011,widget_textbox,LAYOUT_DEFAULT,TYPE_END) \
     X(WIDGET_TABLE,0x1012,widget_table,LAYOUT_DEFAULT,TYPE_END) \

@@ -123,34 +123,193 @@ static int check_controller_focus(void){
     return 0;
 }
 
+static void subwindow_click(float x,float y){
+    sdlgui_set_mouse_pos(x,y);
+    layout_root_update();
+    sdlgui_set_mouse_button(1,0,0,0,0);
+    layout_root_update();
+    sdlgui_set_mouse_button(0,0,0,0,0);
+    layout_root_update();
+}
+
+static void subwindow_finish_animation(layout_subwindow_t *subwindow){
+    if(subwindow->l.l.animating){
+        subwindow->l.l.animation_start=SDL_GetTicks()-subwindow->duration-1;
+        layout_root_update();
+    }
+}
+
+static int check_subwindow_enter(layout_t *root,layout_subwindow_enter_t enter,
+    float x,float y){
+    layout_subwindow_t *subwindow=layout_subwindow_create(root,enter,
+        LAYOUT_SUBWINDOW_DISMISS_NONE,80.0f,60.0f,ALIGN_POS_TOP_LEFT,ALIGN_SIZE_FIXED);
+    CHECK(subwindow!=NULL);
+    subwindow->progress=0.5f;
+    layout_dispatch(&subwindow->l.l,LAYOUT_EV_UPDATE);
+    CHECK(SDL_fabsf(subwindow->l.l.x-x)<0.01f&&SDL_fabsf(subwindow->l.l.y-y)<0.01f);
+    CHECK(SDL_fabsf(subwindow->l.l.width-root->width)<0.01f&&
+        SDL_fabsf(subwindow->l.l.height-root->height)<0.01f);
+    CHECK(subwindow->bbox!=NULL&&subwindow->content!=NULL&&
+        subwindow->content->width==80.0f&&subwindow->content->height==60.0f);
+    layout_detach(&subwindow->l.l);
+    layout_delete(&subwindow->l.l);
+    return 0;
+}
+
+static int check_subwindow_directions(layout_t *root){
+    float half_w=root->width*0.5f;
+    float half_h=root->height*0.5f;
+    CHECK(check_subwindow_enter(root,LAYOUT_SUBWINDOW_ENTER_FADE,root->x,root->y)==0);
+    CHECK(check_subwindow_enter(root,LAYOUT_SUBWINDOW_ENTER_LEFT,root->x-half_w,root->y)==0);
+    CHECK(check_subwindow_enter(root,LAYOUT_SUBWINDOW_ENTER_RIGHT,root->x+half_w,root->y)==0);
+    CHECK(check_subwindow_enter(root,LAYOUT_SUBWINDOW_ENTER_TOP,root->x,root->y-half_h)==0);
+    CHECK(check_subwindow_enter(root,LAYOUT_SUBWINDOW_ENTER_BOTTOM,root->x,root->y+half_h)==0);
+    return 0;
+}
+
+static int check_subwindow_dismiss(layout_window_t *window){
+    layout_t *root=layout_root_get_layout();
+    layout_subwindow_t *subwindow=layout_subwindow_create(root,
+        LAYOUT_SUBWINDOW_ENTER_FADE,LAYOUT_SUBWINDOW_DISMISS_NONE,
+        200.0f,150.0f,ALIGN_POS_CENTER,ALIGN_SIZE_FIXED);
+    CHECK(subwindow!=NULL);
+    layout_t *content=layout_subwindow_get_content(subwindow);
+    CHECK(content!=NULL);
+    subwindow->duration=0;
+    layout_subwindow_enable(subwindow);
+    layout_root_update();
+    CHECK(subwindow->opening&&subwindow->l.l.enable&&subwindow->l.l.active);
+    CHECK(SDL_fabsf(content->width-200.0f)<0.5f&&SDL_fabsf(content->height-150.0f)<0.5f);
+    CHECK(!root->enable);
+
+    /* 内容外点击在模式 0 不退出。 */
+    subwindow_click(root->x+2.0f,root->y+2.0f);
+    CHECK(subwindow->opening);
+    /* 模式 1 下点击内容区域也不退出。 */
+    layout_subwindow_set_dismiss(subwindow,LAYOUT_SUBWINDOW_DISMISS_ALWAYS);
+    subwindow_click(content->x+content->width/2.0f,content->y+content->height/2.0f);
+    CHECK(subwindow->opening);
+    /* 模式 1 点击内容外背景立即禁用。 */
+    subwindow_click(root->x+2.0f,root->y+2.0f);
+    CHECK(!subwindow->opening&&!subwindow->l.l.enable&&window->subwindow_count==0);
+    CHECK(root->enable&&root->active);
+    layout_detach(&subwindow->l.l);
+    layout_delete(&subwindow->l.l);
+
+    /* 嵌套时模式 2 只在最后一层响应背景点击。 */
+    layout_subwindow_t *outer=layout_subwindow_create(root,
+        LAYOUT_SUBWINDOW_ENTER_FADE,LAYOUT_SUBWINDOW_DISMISS_LAST,
+        400.0f,300.0f,ALIGN_POS_CENTER,ALIGN_SIZE_FIXED);
+    CHECK(outer!=NULL);
+    outer->duration=0;
+    layout_t *outer_content=layout_subwindow_get_content(outer);
+    layout_subwindow_t *inner=layout_subwindow_create(outer_content,
+        LAYOUT_SUBWINDOW_ENTER_FADE,LAYOUT_SUBWINDOW_DISMISS_ALWAYS,
+        100.0f,80.0f,ALIGN_POS_CENTER,ALIGN_SIZE_FIXED);
+    CHECK(inner!=NULL);
+    inner->duration=0;
+    layout_subwindow_enable(outer);
+    layout_root_update();
+    layout_subwindow_enable(inner);
+    layout_root_update();
+    CHECK(window->subwindow_count==2&&outer->opening&&inner->opening);
+
+    subwindow_click(root->x+2.0f,root->y+2.0f);
+    CHECK(outer->opening);
+    layout_t *inner_content=layout_subwindow_get_content(inner);
+    subwindow_click(inner_content->x+inner_content->width/2.0f,
+        inner_content->y+inner_content->height/2.0f);
+    CHECK(inner->opening);
+    subwindow_click(outer_content->x+2.0f,outer_content->y+2.0f);
+    CHECK(!inner->opening&&outer->opening);
+    subwindow_click(root->x+2.0f,root->y+2.0f);
+    CHECK(!outer->opening&&window->subwindow_count==0&&root->enable);
+    layout_detach(&outer->l.l);
+    layout_delete(&outer->l.l);
+    return 0;
+}
+
+static int check_subwindow_fade(layout_t *root){
+    SDL_Renderer *renderer=sdlgui_get_renderer();
+    layout_subwindow_t *subwindow=layout_subwindow_create(root,
+        LAYOUT_SUBWINDOW_ENTER_FADE,LAYOUT_SUBWINDOW_DISMISS_NONE,
+        80.0f,60.0f,ALIGN_POS_TOP_LEFT,ALIGN_SIZE_FIXED);
+    CHECK(subwindow!=NULL);
+    subwindow->l.l.enable=1;
+    subwindow->progress=0.5f;
+    layout_dispatch(&subwindow->l.l,LAYOUT_EV_UPDATE);
+    subwindow->l.color=0xFF0000FF;
+
+    SDL_Rect sample={(int)(root->x+root->width/2.0f),(int)(root->y+root->height/2.0f),1,1};
+    SDL_SetRenderDrawColor(renderer,0,0,0,255);
+    SDL_RenderClear(renderer);
+    layout_root_draw();
+    SDL_Surface *pixel=SDL_RenderReadPixels(renderer,&sample);
+    Uint8 r=0,g=0,b=0,a=0;
+    CHECK(pixel&&SDL_ReadSurfacePixel(pixel,0,0,&r,&g,&b,&a));
+    SDL_DestroySurface(pixel);
+    CHECK(r>100&&r<160&&g==0&&b==0);
+
+    subwindow->progress=1.0f;
+    layout_dispatch(&subwindow->l.l,LAYOUT_EV_UPDATE);
+    subwindow->l.color=0xFF0000FF;
+    SDL_SetRenderDrawColor(renderer,0,0,0,255);
+    SDL_RenderClear(renderer);
+    layout_root_draw();
+    pixel=SDL_RenderReadPixels(renderer,&sample);
+    CHECK(pixel&&SDL_ReadSurfacePixel(pixel,0,0,&r,&g,&b,&a));
+    SDL_DestroySurface(pixel);
+    CHECK(r==255&&g==0&&b==0);
+    layout_detach(&subwindow->l.l);
+    layout_delete(&subwindow->l.l);
+    return 0;
+}
+
 static int check_window_tabs(layout_window_t *window,SDL_WindowID id){
     CHECK(sdlgui_window_set_current(window));
     layout_input_blur();
-    CHECK(window->tabs==NULL&&window->tab_count==0);
+    CHECK(window->subwindows==NULL&&window->subwindow_count==0);
 
-    widget_tab_t *outer=widget_tab_create(layout_root_get_layout());
+    layout_t *root=layout_root_get_layout();
+    layout_subwindow_t *outer=layout_subwindow_create(root,
+        LAYOUT_SUBWINDOW_ENTER_FADE,LAYOUT_SUBWINDOW_DISMISS_LAST,
+        100.0f,100.0f,ALIGN_POS_TOP_LEFT,ALIGN_SIZE_FILL);
     CHECK(outer!=NULL);
-    widget_tab_t *inner=widget_tab_create(&outer->l.l);
+    layout_subwindow_t *inner=layout_subwindow_create(
+        layout_subwindow_get_content(outer),
+        LAYOUT_SUBWINDOW_ENTER_FADE,LAYOUT_SUBWINDOW_DISMISS_LAST,
+        100.0f,100.0f,ALIGN_POS_TOP_LEFT,ALIGN_SIZE_FILL);
     CHECK(inner!=NULL);
-    widget_tab_enable(outer);
-    CHECK(window->tab_count==1&&window->tabs[0]==outer);
-    widget_tab_enable(inner);
-    CHECK(window->tab_count==2&&window->tabs[0]==outer&&window->tabs[1]==inner);
+    layout_subwindow_enable(outer);
+    CHECK(window->subwindow_count==1&&window->subwindows[0]==outer);
+    layout_subwindow_enable(inner);
+    CHECK(window->subwindow_count==2&&window->subwindows[0]==outer&&
+        window->subwindows[1]==inner);
 
-    /* 中间页面禁用后，后面的页面前移保持紧凑。 */
-    widget_tab_disable(outer);
-    CHECK(window->tab_count==1&&window->tabs[0]==inner);
-    CHECK(window->tabs[1]==NULL);
+    /* 中间子窗口禁用后，后面的子窗口前移保持紧凑。 */
+    layout_subwindow_disable(outer);
+    CHECK(window->subwindow_count==1&&window->subwindows[0]==inner);
+    CHECK(window->subwindows[1]==NULL);
     CHECK(!outer->opening&&inner->opening);
 
-    /* Android 返回键先关闭最后打开的页面。 */
+    /* Android 返回键先关闭最后打开的子窗口。 */
     SDL_Event back={.key={.type=SDL_EVENT_KEY_DOWN,.windowID=id,.key=SDLK_AC_BACK}};
     CHECK(sdlgui_handle_event(&back));
-    CHECK(window->tab_count==0&&!inner->opening);
-    CHECK(window->tabs[0]==NULL);
-    /* 没有页面时，两次返回键才退出窗口。 */
+    CHECK(window->subwindow_count==0&&!inner->opening);
+    CHECK(window->subwindows[0]==NULL);
+    /* 没有子窗口时，两次返回键才退出窗口。 */
     CHECK(sdlgui_handle_event(&back));
     CHECK(!sdlgui_handle_event(&back));
+
+    /* 结束动画并清理，再检查新的子窗口行为。 */
+    subwindow_finish_animation(outer);
+    subwindow_finish_animation(inner);
+    layout_detach(&outer->l.l);
+    layout_delete(&outer->l.l);
+    CHECK(root->enable&&root->active);
+    CHECK(check_subwindow_directions(root)==0);
+    CHECK(check_subwindow_dismiss(window)==0);
+    CHECK(check_subwindow_fade(root)==0);
     return 0;
 }
 

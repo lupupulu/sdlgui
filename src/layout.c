@@ -46,6 +46,8 @@ static int layout_mouse_traversable(const layout_t *l){
 static int layout_tab_event(void *p,layout_event_t ev,...);
 static int layout_list_event(void *p,layout_event_t ev,...);
 static int layout_vlist_event(void *p,layout_event_t ev,...);
+static void layout_sublayout_draw_ex(sublayout_t *sl,int fade);
+static void layout_subwindow_draw_fade(layout_subwindow_t *subwindow);
 
 int layout_default_event(void *p,layout_event_t ev,...){
     if(ev!=LAYOUT_EV_UPDATE){
@@ -187,13 +189,20 @@ static int layout_aligned_outside(const sublayout_t *l){
 }
 
 /* 外侧子布局沿用祖先的裁剪区；普通子布局额外受当前布局边界裁剪。 */
-static void layout_sublayout_draw(sublayout_t *sl){
+static void layout_sublayout_draw_ex(sublayout_t *sl,int fade){
     if(sl==NULL){
         return;
     }
     layout_t *l=(layout_t *)sl;
     if(!layout_traversable(l)){
         return;
+    }
+    if(fade&&layout_is(l,LAYOUT_SUBWINDOW)){
+        layout_subwindow_t *subwindow=(layout_subwindow_t *)l;
+        if(subwindow->enter==LAYOUT_SUBWINDOW_ENTER_FADE&&subwindow->progress<1.0f){
+            layout_subwindow_draw_fade(subwindow);
+            return;
+        }
     }
 
     SDL_Rect old;
@@ -214,12 +223,12 @@ static void layout_sublayout_draw(sublayout_t *sl){
                 if(visible){
                     layout_clip_end(&old,had_clip);
                 }
-                layout_sublayout_draw((sublayout_t *)child);
+                layout_sublayout_draw_ex((sublayout_t *)child,fade);
                 if(visible){
                     visible=layout_clip_begin(l->x,l->y,l->width,l->height,&old,&had_clip);
                 }
             }else if(visible){
-                layout_sublayout_draw((sublayout_t *)child);
+                layout_sublayout_draw_ex((sublayout_t *)child,fade);
             }
         }
     }
@@ -227,6 +236,10 @@ static void layout_sublayout_draw(sublayout_t *sl){
     if(visible){
         layout_clip_end(&old,had_clip);
     }
+}
+
+static void layout_sublayout_draw(sublayout_t *sl){
+    layout_sublayout_draw_ex(sl,1);
 }
 
 void layout_root_draw(void){
@@ -1811,6 +1824,362 @@ int layout_vlist_reset(layout_vlist_t *l,size_t count){
     l->slide=0.0f;
     l->can_be_slided=0;
     return 1;
+}
+
+/* ---- 子窗口：覆盖父布局并带动画进入/退出 ---- */
+
+static float layout_subwindow_ease(float t){
+    t=SDL_clamp(t,0.0f,1.0f);
+    return t*t*(3.0f-2.0f*t);
+}
+
+static void layout_subwindow_place(layout_subwindow_t *subwindow){
+    layout_t *l=&subwindow->l.l;
+    if(l->parent==NULL){
+        return;
+    }
+    layout_t *parent=(layout_t *)l->parent;
+    float remain=1.0f-layout_subwindow_ease(subwindow->progress);
+    l->x=parent->x;
+    l->y=parent->y;
+    switch(subwindow->enter){
+    case LAYOUT_SUBWINDOW_ENTER_LEFT:
+        l->x=parent->x-l->width*remain;
+        break;
+    case LAYOUT_SUBWINDOW_ENTER_RIGHT:
+        l->x=parent->x+l->width*remain;
+        break;
+    case LAYOUT_SUBWINDOW_ENTER_TOP:
+        l->y=parent->y-l->height*remain;
+        break;
+    case LAYOUT_SUBWINDOW_ENTER_BOTTOM:
+        l->y=parent->y+l->height*remain;
+        break;
+    default:
+        break;
+    }
+}
+
+static void layout_subwindow_animation(void *p,uint64_t elapsed){
+    layout_subwindow_t *subwindow=p;
+    layout_t *l=&subwindow->l.l;
+    layout_t *parent=(layout_t *)l->parent;
+    float step=subwindow->duration?(float)elapsed/(float)subwindow->duration:1.0f;
+    subwindow->progress=SDL_clamp(subwindow->from+(subwindow->opening?step:-step),0.0f,1.0f);
+    if(subwindow->progress!=(float)subwindow->opening){
+        return;
+    }
+    layout_set_animation(l,0);
+    if(subwindow->opening){
+        parent->enable=0;
+        l->active=1;
+    }else{
+        l->enable=0;
+        layout_set_overlay(parent,NULL);
+        l->delete_pending=subwindow->delete_on_close;
+    }
+}
+
+static void layout_subwindow_update(void *p){
+    layout_subwindow_t *subwindow=p;
+    layout_t *l=&subwindow->l.l;
+    layout_update(l);
+    layout_subwindow_place(subwindow);
+    subwindow->l.color=theme_get_color("color.1");
+}
+
+/* 子窗口启用时登记到所属窗口，禁用时移除并保持数组紧凑。 */
+static int layout_subwindow_window_add(layout_subwindow_t *subwindow){
+    layout_window_t *window=layout_get_window(subwindow);
+    if(window==NULL){
+        return 0;
+    }
+    for(size_t i=0;i<window->subwindow_count;i++){
+        if(window->subwindows[i]==subwindow){
+            return 1;
+        }
+    }
+    if(window->subwindow_count+2>window->subwindow_capacity){
+        size_t capacity=window->subwindow_capacity?window->subwindow_capacity*2:4;
+        layout_subwindow_t **subwindows=realloc(window->subwindows,capacity*sizeof(*subwindows));
+        if(subwindows==NULL){
+            SDL_OutOfMemory();
+            return 0;
+        }
+        window->subwindows=subwindows;
+        window->subwindow_capacity=capacity;
+    }
+    window->subwindows[window->subwindow_count++]=subwindow;
+    window->subwindows[window->subwindow_count]=NULL;
+    window->back_pressed=0;
+    return 1;
+}
+
+static void layout_subwindow_window_remove(layout_subwindow_t *subwindow){
+    if(subwindow==NULL){
+        return;
+    }
+    layout_window_t *window=layout_get_window(subwindow);
+    if(window==NULL||window->subwindow_count==0){
+        return;
+    }
+    for(size_t i=0;i<window->subwindow_count;i++){
+        if(window->subwindows[i]==subwindow){
+            if(i+1<window->subwindow_count){
+                memmove(&window->subwindows[i],&window->subwindows[i+1],
+                    (window->subwindow_count-i-1)*sizeof(*window->subwindows));
+            }
+            window->subwindow_count--;
+            window->subwindows[window->subwindow_count]=NULL;
+            window->back_pressed=0;
+            return;
+        }
+    }
+}
+
+static int layout_subwindow_is_last(const layout_subwindow_t *subwindow){
+    const layout_window_t *window=layout_get_window(subwindow);
+    return window!=NULL&&window->subwindow_count>0&&
+        window->subwindows[window->subwindow_count-1]==subwindow;
+}
+
+static int layout_subwindow_background_hit(layout_subwindow_t *subwindow,float x,float y){
+    if(subwindow->bbox==NULL||!subwindow->bbox->check(subwindow->bbox,x,y)){
+        return 0;
+    }
+    layout_t *content=subwindow->content;
+    if(content!=NULL){
+        layout_align((sublayout_t *)content);
+        if(x>=content->x&&x<=content->x+content->width&&
+            y>=content->y&&y<=content->y+content->height){
+            return 0;
+        }
+    }
+    return 1;
+}
+
+static void layout_subwindow_mouse(void *p){
+    layout_subwindow_t *subwindow=p;
+    layout_t *l=&subwindow->l.l;
+    layout_update_ancestors((sublayout_t *)l);
+    layout_subwindow_place(subwindow);
+
+    int pressed=sdlgui_get_mouse_left()!=0;
+    int was_pressed=subwindow->left_last_state!=0;
+    int hover=subwindow->dismiss!=LAYOUT_SUBWINDOW_DISMISS_NONE&&
+        layout_subwindow_background_hit(subwindow,sdlgui_get_mouse_x(),sdlgui_get_mouse_y());
+    if(pressed&&!was_pressed){
+        subwindow->pressed_inside=hover?1u:0u;
+    }else if(!pressed&&was_pressed){
+        if(subwindow->pressed_inside&&hover){
+            if(subwindow->dismiss==LAYOUT_SUBWINDOW_DISMISS_ALWAYS||
+                (subwindow->dismiss==LAYOUT_SUBWINDOW_DISMISS_LAST&&layout_subwindow_is_last(subwindow))){
+                layout_subwindow_disable(subwindow);
+            }
+        }
+        subwindow->pressed_inside=0;
+    }
+    subwindow->left_last_state=pressed?1u:0u;
+}
+
+static void layout_subwindow_clear(void *p){
+    layout_subwindow_t *subwindow=p;
+    layout_subwindow_window_remove(subwindow);
+    layout_t *l=&subwindow->l.l;
+    if(l->parent!=NULL&&((layout_t *)l->parent)->overlay==l){
+        layout_set_overlay((layout_t *)l->parent,NULL);
+    }
+    free(subwindow->bbox);
+    subwindow->bbox=NULL;
+}
+
+static void layout_subwindow_draw_fade(layout_subwindow_t *subwindow){
+    SDL_Renderer *renderer=sdlgui_current->renderer;
+    if(renderer==NULL){
+        return;
+    }
+    float t=layout_subwindow_ease(subwindow->progress);
+    if(t<=0.0f){
+        return;
+    }
+    float root_width=layout_root_width();
+    float root_height=layout_root_height();
+    int width=(int)SDL_ceilf(root_width);
+    int height=(int)SDL_ceilf(root_height);
+    if(width<=0||height<=0){
+        return;
+    }
+
+    SDL_Texture *canvas=SDL_CreateTexture(renderer,SDL_PIXELFORMAT_RGBA32,
+        SDL_TEXTUREACCESS_TARGET,width,height);
+    if(canvas==NULL){
+        return;
+    }
+    SDL_SetTextureBlendMode(canvas,SDL_BLENDMODE_BLEND_PREMULTIPLIED);
+    SDL_SetTextureScaleMode(canvas,SDL_SCALEMODE_NEAREST);
+
+    SDL_Texture *previous=SDL_GetRenderTarget(renderer);
+    SDL_Rect old_viewport={0,0,0,0};
+    SDL_GetRenderViewport(renderer,&old_viewport);
+    float old_scale_x=1.0f,old_scale_y=1.0f;
+    SDL_GetRenderScale(renderer,&old_scale_x,&old_scale_y);
+    SDL_Rect old_clip={0,0,0,0};
+    int had_clip=SDL_RenderClipEnabled(renderer)?1:0;
+    if(had_clip&&!SDL_GetRenderClipRect(renderer,&old_clip)){
+        had_clip=0;
+    }
+    float r=0.0f,g=0.0f,b=0.0f,a=0.0f;
+    SDL_GetRenderDrawColorFloat(renderer,&r,&g,&b,&a);
+
+    if(!SDL_SetRenderTarget(renderer,canvas)){
+        SDL_DestroyTexture(canvas);
+        return;
+    }
+    SDL_Rect full={0,0,width,height};
+    SDL_SetRenderViewport(renderer,&full);
+    SDL_SetRenderScale(renderer,1.0f,1.0f);
+    SDL_SetRenderClipRect(renderer,NULL);
+    SDL_SetRenderDrawColor(renderer,0,0,0,0);
+    SDL_RenderClear(renderer);
+    layout_sublayout_draw_ex((sublayout_t *)&subwindow->l.l,0);
+
+    SDL_SetRenderTarget(renderer,previous);
+    SDL_SetRenderViewport(renderer,&old_viewport);
+    SDL_SetRenderScale(renderer,old_scale_x,old_scale_y);
+    SDL_SetRenderClipRect(renderer,had_clip?&old_clip:NULL);
+    SDL_SetRenderDrawColorFloat(renderer,r,g,b,a);
+
+    Uint8 alpha=(Uint8)SDL_clamp((int)SDL_roundf(255.0f*t),0,255);
+    SDL_SetTextureColorMod(canvas,alpha,alpha,alpha);
+    SDL_SetTextureAlphaMod(canvas,alpha);
+    SDL_FRect dst={0.0f,0.0f,root_width,root_height};
+    SDL_RenderTexture(renderer,canvas,NULL,&dst);
+    SDL_DestroyTexture(canvas);
+}
+
+static int layout_subwindow_event(void *p,layout_event_t ev,...){
+    switch(ev){
+    case LAYOUT_EV_DRAW: layout_rect_draw(p);return 0;
+    case LAYOUT_EV_UPDATE: layout_subwindow_update(p);return 0;
+    case LAYOUT_EV_ANIMATE:
+        layout_subwindow_animation(p,SDL_GetTicks()-((layout_t *)p)->animation_start);
+        return 0;
+    case LAYOUT_EV_MOUSE_UPDATE: layout_subwindow_mouse(p);return 0;
+    case LAYOUT_EV_CLEAR: layout_subwindow_clear(p);return 0;
+    default: return LAYOUT_EVENT_UNHANDLED;
+    }
+}
+
+layout_subwindow_t *layout_subwindow_create(void *parent,layout_subwindow_enter_t enter,
+    layout_subwindow_dismiss_t dismiss,float w,float h,align_pos_t align_pos,align_size_t align_size){
+    layout_t *host=parent?(layout_t *)parent:&sdlgui_current->l;
+    layout_subwindow_t *subwindow=(layout_subwindow_t *)layout_create_typed(layout_subwindow_type,
+        sizeof(*subwindow),host,host->width,host->height,layout_subwindow_event,
+        ALIGN_POS(ALIGN_FREE,ALIGN_FREE,0,0),ALIGN_SIZE_FILL
+    );
+    if(subwindow==NULL){
+        return NULL;
+    }
+    subwindow->l.l.enable=0;
+    subwindow->l.l.active=0;
+    subwindow->l.l.draw_last=1;
+    subwindow->l.l.x=host->x;
+    subwindow->l.l.y=host->y;
+    subwindow->l.color=theme_get_color("color.1");
+    subwindow->enter=enter;
+    subwindow->dismiss=dismiss;
+    subwindow->duration=theme_get_time("subwindow.animation_time");
+
+    subwindow->bbox=bbox_create_default(bbox_check_rect,
+        ALIGN_POS(ALIGN_START,ALIGN_START,0,0),ALIGN_SIZE_FILL,host->width,host->height);
+    if(subwindow->bbox==NULL){
+        layout_detach(&subwindow->l.l);
+        layout_delete(&subwindow->l.l);
+        return NULL;
+    }
+    subwindow->bbox->parent=(sublayout_t *)&subwindow->l.l;
+
+    /* 内容作为普通子布局挂到背景层，位置和大小可自由指定。 */
+    subwindow->content=layout_create_typed(layout_type,sizeof(layout_t),
+        &subwindow->l.l,w,h,layout_default_event,align_pos,align_size);
+    if(subwindow->content==NULL){
+        layout_detach(&subwindow->l.l);
+        layout_delete(&subwindow->l.l);
+        return NULL;
+    }
+    return subwindow;
+}
+
+layout_t *layout_subwindow_get_content(layout_subwindow_t *subwindow){
+    return subwindow!=NULL?subwindow->content:NULL;
+}
+
+void layout_subwindow_set_dismiss(layout_subwindow_t *subwindow,layout_subwindow_dismiss_t dismiss){
+    if(subwindow==NULL){
+        return;
+    }
+    subwindow->dismiss=dismiss;
+    subwindow->pressed_inside=0;
+}
+
+void layout_subwindow_enable(layout_subwindow_t *subwindow){
+    if(subwindow==NULL||subwindow->l.l.parent==NULL||subwindow->opening){
+        return;
+    }
+    layout_t *l=&subwindow->l.l;
+    layout_t *parent=(layout_t *)l->parent;
+    if(!layout_set_overlay(parent,l)){
+        return;
+    }
+    if(!layout_subwindow_window_add(subwindow)){
+        layout_set_overlay(parent,NULL);
+        return;
+    }
+    layout_input_blur();
+    l->delete_pending=0;
+    l->enable=1;
+    l->active=0;
+    subwindow->opening=1;
+    subwindow->from=subwindow->progress;
+    layout_set_animation(l,1);
+    layout_subwindow_update(subwindow);
+}
+
+void layout_subwindow_disable(layout_subwindow_t *subwindow){
+    if(subwindow==NULL||!subwindow->opening||subwindow->l.l.parent==NULL){
+        return;
+    }
+    layout_subwindow_window_remove(subwindow);
+    layout_t *l=&subwindow->l.l;
+    layout_t *parent=(layout_t *)l->parent;
+    /* 先露出原页面，待覆盖层完全移出后再交还鼠标。 */
+    parent->enable=1;
+    l->active=0;
+    subwindow->opening=0;
+    subwindow->from=subwindow->progress;
+    layout_input_blur();
+    layout_set_animation(l,1);
+    layout_subwindow_update(subwindow);
+}
+
+int layout_subwindow_back(void){
+    layout_window_t *window=sdlgui_current;
+    while(window!=NULL&&window->subwindow_count>0){
+        layout_subwindow_t *subwindow=window->subwindows[window->subwindow_count-1];
+        if(subwindow==NULL){
+            window->subwindow_count--;
+            window->subwindows[window->subwindow_count]=NULL;
+            window->back_pressed=0;
+            continue;
+        }
+        if(subwindow->opening&&subwindow->l.l.parent!=NULL){
+            layout_subwindow_disable(subwindow);
+            return 1;
+        }
+        /* 异常条目（已关闭或正在等待清理）移除后继续找上一层。 */
+        layout_subwindow_window_remove(subwindow);
+    }
+    return 0;
 }
 
 /* ---- tab layout：整页内容可上下滚动 ---- */

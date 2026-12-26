@@ -522,22 +522,6 @@ void widget_menu_destroy(widget_menu_t *menu);
     WIDGET_MENU_ADD_PICK(__VA_ARGS__,WIDGET_MENU_ADD4,WIDGET_MENU_ADD3)(__VA_ARGS__)
 #endif
 
-/* 创建时隐藏。默认关闭后可复用，临时页面可设置 delete_on_close。 */
-struct widget_tab_t{
-    layout_rect_t l;
-    float progress;
-    float from;
-    uint64_t duration;
-    unsigned opening:1;
-    unsigned delete_on_close:1;
-};
-
-widget_tab_t *widget_tab_create(void *parent);
-void widget_tab_enable(widget_tab_t *tab);
-void widget_tab_disable(widget_tab_t *tab);
-/* 处理返回操作：关闭当前窗口最后启用的页面并返回 1，没有页面时返回 0。 */
-int widget_tab_back(void);
-
 struct widget_table_t{
     layout_t l;
     size_t rows,columns;

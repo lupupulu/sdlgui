@@ -12,12 +12,12 @@ SDLGUI 是一个 C99 界面库，基于 SDL3、SDL3_ttf 和 SDL3_image。
 
 1. `sdlgui.h`：库入口，提供初始化与退出、窗口和渲染器、SDL 事件处理、鼠标状态、逻辑坐标尺寸转换、消息提示和 Android 资源准备。
 2. `sdlgui_common.h` 提供布局与控件类型声明、对齐、事件分派、绘制草稿和命中判定框。
-   `layout.h` 包含该公共头，提供布局挂接、动画、按钮、列表、虚拟列表、滚动页面和标签。
+   `layout.h` 包含该公共头，提供布局挂接、动画、按钮、列表、虚拟列表、滚动页面、标签和子窗口。
    - `layout_dispatch(p,ev)` 对布局和绘制对象使用同一入口，处理成功返回 0，未处理返回 `LAYOUT_EVENT_UNHANDLED`。
    - `layout_create()` 只接收一个事件处理函数，位置和尺寸对齐参数随构造函数传入。
    - 文本对象支持拖选、双击选词、Shift 扩选、复制，以及 HTTP、HTTPS、本地 `file:///` 链接高亮和点击打开。
 3. `theme.h`：加载主题配置和配色切片，按系统亮暗切换，缓存字体和图标，并提供颜色、尺寸、时长、文字颜色和字体族查询。
-4. `widget.h`：主题化控件，包括按钮、开关、复选框、选择器、tabs、侧栏、滑块、进度条、通用行项（开关、按钮、选择器、标签页入口）、行项列表、提示消息、手柄光标和页面切换。
+4. `widget.h`：主题化控件，包括按钮、开关、复选框、选择器、tabs、侧栏、滑块、进度条、通用行项（开关、按钮、选择器、标签页入口）、行项列表、提示消息和手柄光标。
    - `widget_progress_create(parent,200.0f,ALIGN_POS_CENTER,ALIGN_SIZE_FIXED,0.6f)` 创建完成度为 60% 的横向进度条。用 `widget_progress_set_value()` 更新比例，范围为 0 到 1。主题可配置 `progress.height`、`progress.rrect`、`progress.track` 和 `progress.fill`。
    - 安装开始时调用 `widget_progress_set_busy(progress,1)`。进度达到 100% 后，进度条上的斜条纹向右循环滚动，进度回落时自动暂停。安装结束时调用 `widget_progress_set_busy(progress,0)`，保留当前进度。主题项 `progress.animation_time` 指定循环周期，默认 1400 毫秒，设为 0 可禁用动画。
    - `widget_controller_point_create()` 创建手柄光标，默认主题用双层同心圆图标，详见下方“手柄光标”。
@@ -338,6 +338,18 @@ APK 里的 assets 不能直接用 fopen 读取：展示页启动时调用 `sdlgu
 `layout_set_animation(layout,1)` 启动或重启动画，随后更新时会收到 `LAYOUT_EV_ANIMATE`，
 传 0 停止。鼠标、绘制、清理分别使用 `LAYOUT_EV_MOUSE_UPDATE`、`LAYOUT_EV_DRAW`、
 `LAYOUT_EV_CLEAR`。重新挂接和侧栏紧凑模式变化会通知相应子布局 `LAYOUT_EV_PARENT_UPDATE`。
+
+### 子窗口
+
+`layout_subwindow_create()` 创建与父布局同大的覆盖层，内容容器通过
+`layout_subwindow_get_content()` 取得，可按需设置大小和对齐。进入与退出方向由
+`LAYOUT_SUBWINDOW_ENTER_FADE/LEFT/RIGHT/TOP/BOTTOM` 指定。背景上有一个与父布局同大的
+点击判定框，点击内容外背景时的行为由 `layout_subwindow_dismiss_t` 设置：
+`NONE` 不退出，`ALWAYS` 立即禁用该子窗口，`LAST` 仅在该子窗口是最后一层时退出。
+子窗口可用 `layout_subwindow_set_dismiss()` 在运行时切换行为，用
+`layout_subwindow_enable()` / `layout_subwindow_disable()` 打开和关闭，
+`layout_subwindow_back()` 关闭当前窗口最后打开的一层。动画时长读取主题项
+`subwindow.animation_time`。
 
 ### 文本选区和链接
 

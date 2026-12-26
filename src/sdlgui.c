@@ -674,10 +674,10 @@ static void sdlgui_window_clear(void){
         SDL_DestroyWindow(sdlgui_current->owned_window);
         sdlgui_current->owned_window=NULL;
     }
-    free(sdlgui_current->tabs);
-    sdlgui_current->tabs=NULL;
-    sdlgui_current->tab_count=0;
-    sdlgui_current->tab_capacity=0;
+    free(sdlgui_current->subwindows);
+    sdlgui_current->subwindows=NULL;
+    sdlgui_current->subwindow_count=0;
+    sdlgui_current->subwindow_capacity=0;
     sdlgui_current->back_pressed=0;
     sdlgui_current->back_press_time=0;
     sdlgui_current->renderer=NULL;
@@ -963,7 +963,7 @@ static int sdlgui_dispatch_event(const SDL_Event *event){
     case SDL_EVENT_KEY_DOWN:
         /* Android 返回键：先关闭最后打开的页面，没有页面时按两次才退出。 */
         if(event->key.key==SDLK_AC_BACK){
-            if(widget_tab_back()){
+            if(layout_subwindow_back()){
                 return 1;
             }
             uint64_t now=SDL_GetTicks();

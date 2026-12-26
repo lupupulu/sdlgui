@@ -92,7 +92,7 @@ const theme_number_rule_t theme_number_rules[]={
     {.key="checkbox.animation_time",.fallback=180.0,.kind=THEME_TIME},
     {.key="selector.item_width",.fallback=80.0,.kind=THEME_SIZE},
     {.key="selector.rrect",.related_key="button.rrect",.fallback=0.0,.kind=THEME_RADIUS},
-    {.key="tab.animation_time",.fallback=240.0,.kind=THEME_TIME},
+    {.key="subwindow.animation_time",.fallback=240.0,.kind=THEME_TIME},
     {.key="sidebar.width",.fallback=192.0,.kind=THEME_SIZE},
     {.key="sidebar.animation_time",.fallback=180.0,.kind=THEME_TIME},
     {.key="message.max_width_offset",.fallback=0.9,.kind=THEME_SIZE},

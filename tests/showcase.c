@@ -62,7 +62,7 @@ typedef struct {
     layout_label_t *item_section;
     widget_item_list_t *item_list;
     widget_item_t *item_tab_row;
-    widget_tab_t *item_tab;
+    layout_subwindow_t *item_tab;
     layout_label_t *item_tab_title;
     widget_button_t *item_tab_back;
 
@@ -272,7 +272,7 @@ static void on_item_tab(int status,void *data){
     }
     showcase_t *view=data;
     if(view!=NULL&&view->item_tab!=NULL){
-        widget_tab_enable(view->item_tab);
+        layout_subwindow_enable(view->item_tab);
     }
 }
 
@@ -300,7 +300,7 @@ static void on_item_tab_back(int status,void *data){
     if(status!=BUTTON_STATUS_TRIGGER){
         return;
     }
-    widget_tab_disable((widget_tab_t *)data);
+    layout_subwindow_disable((layout_subwindow_t *)data);
 }
 
 static layout_t *showcase_vlist_item(size_t index,void *data){
@@ -781,9 +781,11 @@ static int build_page(void){
         ALIGN_POS_LEFT,subtitle_font,"列表可以滚动（手机上是整页滚动）。",
         theme_get_text_color(TEXT_SUBTITLE));
 
-    view->item_tab=widget_tab_create(layout_root_get_layout());
+    view->item_tab=layout_subwindow_create(layout_root_get_layout(),
+        LAYOUT_SUBWINDOW_ENTER_FADE,LAYOUT_SUBWINDOW_DISMISS_LAST,
+        100.0f,100.0f,ALIGN_POS_CENTER,ALIGN_SIZE_OFFSET(-48.0f,-48.0f));
     if(view->item_tab!=NULL){
-        layout_t *page=&view->item_tab->l.l;
+        layout_t *page=layout_subwindow_get_content(view->item_tab);
         view->item_tab_title=layout_label_create(page,100.0f,40.0f,
             ALIGN_POS(ALIGN_START,ALIGN_START,24.0f,76.0f),
             ALIGN_SIZE(ALIGN_OFFSET,ALIGN_FIXED,-48.0f,0.0f),
@@ -1630,13 +1632,13 @@ static void showcase_click(float x,float y){
     sdlgui_render_frame();
 }
 
-static void showcase_finish_tab_animation(widget_tab_t *tab){
+static void showcase_finish_tab_animation(layout_subwindow_t *tab){
     tab->l.l.animation_start=SDL_GetTicks()-tab->duration-1;
     layout_root_update();
 }
 
 static int check_item_tab(void){
-    widget_tab_t *tab=showcase->item_tab;
+    layout_subwindow_t *tab=showcase->item_tab;
     if(tab==NULL||tab->opening||tab->l.l.enable){
         return 0;
     }
