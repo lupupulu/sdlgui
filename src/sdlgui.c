@@ -46,6 +46,9 @@
 #define TRUE  1
 #define FALSE 0
 
+/* Android 返回键连续两次按下的有效间隔，第一次仅提示等待退出。 */
+#define SDLGUI_BACK_EXIT_INTERVAL 2000
+
 /* ---- 路径工具：主题/资源搜索用 ---- */
 
 static char *sdlgui_join_path(const char *left,const char *right){
@@ -660,6 +663,12 @@ static void sdlgui_window_clear(void){
         SDL_DestroyWindow(sdlgui_current->owned_window);
         sdlgui_current->owned_window=NULL;
     }
+    free(sdlgui_current->tabs);
+    sdlgui_current->tabs=NULL;
+    sdlgui_current->tab_count=0;
+    sdlgui_current->tab_capacity=0;
+    sdlgui_current->back_pressed=0;
+    sdlgui_current->back_press_time=0;
     sdlgui_current->renderer=NULL;
     sdlgui_current->window=NULL;
 }
@@ -932,6 +941,7 @@ static int sdlgui_dispatch_event(const SDL_Event *event){
         memset(sdlgui_current->mouse_buttons,0,sizeof(sdlgui_current->mouse_buttons));
         layout_scroll_end();
         sdlgui_current->selection_handle_drag=0;
+        sdlgui_current->back_pressed=0;
         break;
     case SDL_EVENT_WINDOW_MOUSE_LEAVE:
         sdlgui_set_mouse_pos(-1,-1);
@@ -940,12 +950,20 @@ static int sdlgui_dispatch_event(const SDL_Event *event){
     case SDL_EVENT_QUIT:
         return 0;
     case SDL_EVENT_KEY_DOWN:
-        /* Android 返回键：有覆盖页面时先返回上一页，否则退出应用。 */
+        /* Android 返回键：先关闭最后打开的页面，没有页面时按两次才退出。 */
         if(event->key.key==SDLK_AC_BACK){
             if(widget_tab_back()){
                 return 1;
             }
-            return 0;
+            uint64_t now=SDL_GetTicks();
+            if(sdlgui_current->back_pressed&&
+                now-sdlgui_current->back_press_time<=SDLGUI_BACK_EXIT_INTERVAL){
+                sdlgui_current->back_pressed=0;
+                return 0;
+            }
+            sdlgui_current->back_pressed=1;
+            sdlgui_current->back_press_time=now;
+            return 1;
         }
         break;
     case SDL_EVENT_WINDOW_RESIZED:

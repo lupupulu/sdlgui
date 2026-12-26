@@ -535,7 +535,7 @@ struct widget_tab_t{
 widget_tab_t *widget_tab_create(void *parent);
 void widget_tab_enable(widget_tab_t *tab);
 void widget_tab_disable(widget_tab_t *tab);
-/* 处理返回操作：存在覆盖页时关闭它并返回 1，否则返回 0。 */
+/* 处理返回操作：关闭当前窗口最后启用的页面并返回 1，没有页面时返回 0。 */
 int widget_tab_back(void);
 
 struct widget_table_t{

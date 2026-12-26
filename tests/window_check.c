@@ -97,6 +97,37 @@ static int check_controller_focus(void){
     return 0;
 }
 
+static int check_window_tabs(layout_window_t *window,SDL_WindowID id){
+    CHECK(sdlgui_window_set_current(window));
+    layout_input_blur();
+    CHECK(window->tabs==NULL&&window->tab_count==0);
+
+    widget_tab_t *outer=widget_tab_create(layout_root_get_layout());
+    CHECK(outer!=NULL);
+    widget_tab_t *inner=widget_tab_create(&outer->l.l);
+    CHECK(inner!=NULL);
+    widget_tab_enable(outer);
+    CHECK(window->tab_count==1&&window->tabs[0]==outer);
+    widget_tab_enable(inner);
+    CHECK(window->tab_count==2&&window->tabs[0]==outer&&window->tabs[1]==inner);
+
+    /* 中间页面禁用后，后面的页面前移保持紧凑。 */
+    widget_tab_disable(outer);
+    CHECK(window->tab_count==1&&window->tabs[0]==inner);
+    CHECK(window->tabs[1]==NULL);
+    CHECK(!outer->opening&&inner->opening);
+
+    /* Android 返回键先关闭最后打开的页面。 */
+    SDL_Event back={.key={.type=SDL_EVENT_KEY_DOWN,.windowID=id,.key=SDLK_AC_BACK}};
+    CHECK(sdlgui_handle_event(&back));
+    CHECK(window->tab_count==0&&!inner->opening);
+    CHECK(window->tabs[0]==NULL);
+    /* 没有页面时，两次返回键才退出窗口。 */
+    CHECK(sdlgui_handle_event(&back));
+    CHECK(!sdlgui_handle_event(&back));
+    return 0;
+}
+
 int main(void){
     sdlgui_init("main",900,400,NULL,"");
     layout_window_t *main_window=sdlgui_window_main();
@@ -217,6 +248,7 @@ int main(void){
     CHECK(!widget_input_is_focused(cell));
 
     CHECK(check_controller_focus()==0);
+    CHECK(check_window_tabs(sdlgui_window_main(),id)==0);
     close.window.windowID=id;
     CHECK(!sdlgui_handle_event(&close));
     sdlgui_quit();

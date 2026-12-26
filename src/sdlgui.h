@@ -211,6 +211,10 @@ struct layout_window_t {
         struct icon_pair *arr;
         size_t size,real;
     } icon_cache;
+    widget_tab_t **tabs; /* 窗口内已启用的覆盖页面，末尾是最后打开的一页。 */
+    size_t tab_count,tab_capacity;
+    int back_pressed; /* Android 返回键已按过一次，等待第二次确认退出。 */
+    uint64_t back_press_time;
 };
 
 extern layout_window_t *sdlgui_current;

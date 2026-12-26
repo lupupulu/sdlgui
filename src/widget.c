@@ -28,6 +28,7 @@
 #include "input.h"
 #include "CDS/darray.h"
 #include <stdlib.h>
+#include <string.h>
 #include <math.h>
 
 #undef widget_menu_enable
@@ -4166,12 +4167,61 @@ static void widget_tab_update(void *p){
     tab->l.color=theme_get_color("color.1");
 }
 
+/* 页面启用时登记到所属窗口，禁用时移除并保持数组紧凑。 */
+static int widget_tab_window_add(widget_tab_t *tab){
+    layout_window_t *window=layout_get_window(tab);
+    if(window==NULL){
+        return 0;
+    }
+    for(size_t i=0;i<window->tab_count;i++){
+        if(window->tabs[i]==tab){
+            return 1;
+        }
+    }
+    if(window->tab_count+2>window->tab_capacity){
+        size_t capacity=window->tab_capacity?window->tab_capacity*2:4;
+        widget_tab_t **tabs=realloc(window->tabs,capacity*sizeof(*tabs));
+        if(tabs==NULL){
+            SDL_OutOfMemory();
+            return 0;
+        }
+        window->tabs=tabs;
+        window->tab_capacity=capacity;
+    }
+    window->tabs[window->tab_count++]=tab;
+    window->tabs[window->tab_count]=NULL;
+    window->back_pressed=0;
+    return 1;
+}
+
+static void widget_tab_window_remove(widget_tab_t *tab){
+    layout_window_t *window=layout_get_window(tab);
+    if(window==NULL||window->tab_count==0){
+        return;
+    }
+    for(size_t i=0;i<window->tab_count;i++){
+        if(window->tabs[i]==tab){
+            if(i+1<window->tab_count){
+                memmove(&window->tabs[i],&window->tabs[i+1],
+                    (window->tab_count-i-1)*sizeof(*window->tabs));
+            }
+            window->tab_count--;
+            window->tabs[window->tab_count]=NULL;
+            window->back_pressed=0;
+            return;
+        }
+    }
+}
+
 static int widget_tab_event(void *p,layout_event_t ev,...){
     switch(ev){
     case LAYOUT_EV_DRAW: layout_rect_draw(p);return 0;
     case LAYOUT_EV_UPDATE: widget_tab_update(p);return 0;
     case LAYOUT_EV_ANIMATE:
         widget_tab_animation(p,SDL_GetTicks()-((layout_t *)p)->animation_start);
+        return 0;
+    case LAYOUT_EV_CLEAR:
+        widget_tab_window_remove(p);
         return 0;
     default: return LAYOUT_EVENT_UNHANDLED;
     }
@@ -4201,6 +4251,10 @@ void widget_tab_enable(widget_tab_t *tab){
     if(!layout_set_overlay(parent,l)){
         return;
     }
+    if(!widget_tab_window_add(tab)){
+        layout_set_overlay(parent,NULL);
+        return;
+    }
     layout_input_blur();
     l->delete_pending=0;
     l->enable=1;
@@ -4215,6 +4269,7 @@ void widget_tab_disable(widget_tab_t *tab){
     if(!tab||!tab->opening||!tab->l.l.parent){
         return;
     }
+    widget_tab_window_remove(tab);
     layout_t *l=&tab->l.l;
     layout_t *parent=(layout_t *)l->parent;
     /* 先露出原页面，待覆盖层完全移出后再交还鼠标。 */
@@ -4227,31 +4282,18 @@ void widget_tab_disable(widget_tab_t *tab){
     widget_tab_update(tab);
 }
 
-static widget_tab_t *widget_tab_find_overlay(layout_t *l){
-    if(l==NULL){
-        return NULL;
-    }
-    if(l->overlay!=NULL&&layout_is(l->overlay,WIDGET_TAB)){
-        return (widget_tab_t *)l->overlay;
-    }
-    for(size_t i=0;i<l->son_size;i++){
-        widget_tab_t *tab=widget_tab_find_overlay(l->sons[i]);
-        if(tab!=NULL){
-            return tab;
-        }
-    }
-    return NULL;
-}
-
 int widget_tab_back(void){
-    widget_tab_t *tab=widget_tab_find_overlay(layout_root_get_layout());
-    if(tab==NULL){
-        return 0;
+    layout_window_t *window=sdlgui_current;
+    while(window!=NULL&&window->tab_count>0){
+        widget_tab_t *tab=window->tabs[window->tab_count-1];
+        if(tab!=NULL&&tab->opening&&tab->l.l.parent!=NULL){
+            widget_tab_disable(tab);
+            return 1;
+        }
+        /* 异常条目（已关闭或正在等待清理）移除后继续找上一个页面。 */
+        widget_tab_window_remove(tab);
     }
-    if(tab->opening){
-        widget_tab_disable(tab);
-    }
-    return 1;
+    return 0;
 }
 
 /* 表头占用网格的首行或首列，交叉处始终留空。 */
