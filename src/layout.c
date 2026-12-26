@@ -572,6 +572,14 @@ int layout_scroll_drag(float delta){
     if(target==NULL||delta==0.0f){
         return 0;
     }
+    /* 滚动前在原位置取消按压，避免移出可见区的卡片保留按下状态。 */
+    if(sdlgui_get_mouse_left()){
+        float x=sdlgui_get_mouse_x(),y=sdlgui_get_mouse_y();
+        sdlgui_set_mouse_pos(-1,-1);
+        sdlgui_set_mouse_button(0,0,0,0,0);
+        layout_root_mouse();
+        sdlgui_set_mouse_pos(x,y);
+    }
     if(layout_is(target,WIDGET_TEXTBOX)){
         widget_slider_t *slider=((widget_textbox_t *)target)->slider;
         widget_slider_set(slider,slider->offset+delta);

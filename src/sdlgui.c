@@ -944,11 +944,33 @@ static int sdlgui_dispatch_event(const SDL_Event *event){
             }
             sdlgui_current->touch_last_y=event->tfinger.y;
         }else if(event->type==SDL_EVENT_FINGER_UP||event->type==SDL_EVENT_FINGER_CANCELED){
+            if(event->type==SDL_EVENT_FINGER_CANCELED){
+                sdlgui_set_mouse_pos(-1,-1);
+                sdlgui_set_mouse_button(0,0,0,0,0);
+                layout_root_mouse();
+            }
             layout_scroll_end();
             sdlgui_current->touch_active=0;
             sdlgui_current->touch_moved=0;
             sdlgui_current->selection_handle_drag=0;
         }
+    }
+    /* 触屏没有悬停帧，短按的两个事件也可能在同一帧到达。 */
+    if((event->type==SDL_EVENT_MOUSE_BUTTON_DOWN||event->type==SDL_EVENT_MOUSE_BUTTON_UP)&&
+        event->button.which==SDL_TOUCH_MOUSEID&&event->button.button==SDL_BUTTON_LEFT&&
+        sdlgui_get_window()&&event->button.windowID==SDL_GetWindowID(sdlgui_get_window())){
+        float x=event->button.x,y=event->button.y;
+        if(event->type==SDL_EVENT_MOUSE_BUTTON_DOWN){
+            sdlgui_set_mouse_pos(x,y);
+            layout_root_mouse();
+            sdlgui_set_mouse_button(1,0,0,0,0);
+            layout_root_mouse();
+        }else{
+            sdlgui_set_mouse_pos(x,y);
+            sdlgui_set_mouse_button(0,0,0,0,0);
+            layout_root_mouse();
+        }
+        return 1;
     }
 #endif
 
