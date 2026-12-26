@@ -1204,8 +1204,9 @@ void layout_list_clear(void *p){
     if(l==NULL){
         return;
     }
-    for(size_t i=0;i<l->sons.size;i++){
-        layout_delete(l->sons.arr[i]);
+    /* 后一项借用前一项作为对齐父节点，输入框析构时仍须沿父链查找窗口。 */
+    for(size_t i=l->sons.size;i>0;i--){
+        layout_delete(l->sons.arr[i-1]);
     }
     da_clear(&l->sons);
     l->i=0;
