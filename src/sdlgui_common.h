@@ -179,6 +179,7 @@ typedef uint32_t layout_type_t;
     X(DRAFT_RRECT_PART,0x2003,draft_rrect_part,TYPE_END) \
     X(DRAFT_TEXT,0x2004,draft_text,TYPE_END) \
     X(DRAFT_TEXTURE,0x2005,draft_texture,TYPE_END) \
+    X(DRAFT_LINE,0x2007,draft_line,TYPE_END) \
     X(DRAFT_ICON_TEXT,0x2006,draft_icon_text,TYPE_END) \
     X(BBOX_DEFAULT,0x3000,bbox_default,TYPE_END) \
     X(BBOX_TRIANGLE,0x3001,bbox_triangle,BBOX_DEFAULT,TYPE_END) \
@@ -256,6 +257,15 @@ typedef enum {
 
 /* status 是 button_status_t；只在状态变化时调用 */
 typedef void(*button_callback_func)(int status,void *data);
+
+/* 从 (x,y) 到 (x+width,y+height)，水平或垂直线允许一个分量为零。 */
+typedef struct {
+    SUBLAYOUT_DEF
+    uint32_t color;
+}draft_line_t;
+
+draft_line_t *draft_create_line(align_pos_t align_pos,align_size_t align_size,float w,float h,uint32_t color);
+void draft_draw_line(void *p);
 
 typedef struct {
     SUBLAYOUT_DEF
@@ -377,6 +387,9 @@ typedef struct {
 /* 用用户已有的纹理创建 draft；draft 不接管所有权，clear 时不会销毁 tex。 */
 draft_texture_t *draft_create_texture(align_pos_t align_pos,align_size_t align_size,SDL_Texture *tex,float w,float h);
 /* 图片版本自己创建纹理，clear 时自动销毁。 */
+draft_texture_t *draft_texture_from_file(align_pos_t align_pos,align_size_t align_size,const char *path,float w,float h);
+draft_texture_t *draft_texture_from_memory(align_pos_t align_pos,align_size_t align_size,const void *data,size_t size,float w,float h);
+/* 兼容旧的图片创建接口。 */
 draft_texture_t *draft_create_picture_from_memory(align_pos_t align_pos,align_size_t align_size,const char *file,size_t size,float w,float h);
 draft_texture_t *draft_create_picture(align_pos_t align_pos,align_size_t align_size,const char *path,float w,float h);
 /* 图标 + 文字合成：context 里的 \name 替换为对应图标，\\ 输出一个反斜杠，

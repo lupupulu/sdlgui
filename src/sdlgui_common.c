@@ -444,6 +444,45 @@ static int draft_texture_event(void *p,layout_event_t ev,...){
     }
 }
 
+static int draft_line_event(void *p,layout_event_t ev,...){
+    switch(ev){
+    case LAYOUT_EV_DRAW: draft_draw_line(p);return 0;
+    case LAYOUT_EV_UPDATE: draft_update_layout(p);return 0;
+    default: return LAYOUT_EVENT_UNHANDLED;
+    }
+}
+
+draft_line_t *draft_create_line(align_pos_t align_pos,align_size_t align_size,float w,float h,uint32_t color){
+    draft_line_t *d=calloc(1,sizeof(*d));
+    if(!d){
+        return NULL;
+    }
+    d->type=draft_line_type;
+    d->event=draft_line_event;
+    d->align_pos=align_pos;
+    d->align_size=align_size;
+    d->width=w;
+    d->height=h;
+    d->color=color;
+    return d;
+}
+
+void draft_draw_line(void *p){
+    draft_line_t *d=p;
+    SDL_Renderer *renderer=sdlgui_get_renderer();
+    if(!d||!renderer){
+        return;
+    }
+    draft_update_layout(DRAFT_SUBLAYOUT(d));
+    SDL_Color old;
+    if(!SDL_GetRenderDrawColor(renderer,&old.r,&old.g,&old.b,&old.a)){
+        return;
+    }
+    draft_set_draw_color(d->color);
+    SDL_RenderLine(renderer,d->x,d->y,d->x+d->width,d->y+d->height);
+    SDL_SetRenderDrawColor(renderer,old.r,old.g,old.b,old.a);
+}
+
 static int draft_triangle_event(void *p,layout_event_t ev,...){
     switch(ev){
     case LAYOUT_EV_DRAW: draft_draw_triangle(p);return 0;
@@ -1251,7 +1290,7 @@ draft_texture_t *draft_create_texture(align_pos_t align_pos,align_size_t align_s
     return d;
 }
 
-/* 图片加载路径自己创建纹理，也由自己释放，所以不经过 draft_create_texture。 */
+/* 图片加载路径自己创建纹理，也由自己释放，创建成功后接管纹理。 */
 static draft_texture_t *draft_create_texture_from_surface(align_pos_t align_pos,align_size_t align_size,SDL_Surface *surface,float w,float h){
     if(surface==NULL){
         return NULL;
@@ -1267,32 +1306,20 @@ static draft_texture_t *draft_create_texture_from_surface(align_pos_t align_pos,
         return NULL;
     }
 
-    draft_texture_t *d=calloc(1,sizeof(*d));
-    if(d==NULL){
+    draft_texture_t *d=draft_create_texture(align_pos,align_size,tex,w,h);
+    if(!d){
         SDL_DestroyTexture(tex);
         return NULL;
     }
-    d->type=draft_texture_type;
-    d->event=draft_texture_event;
-    d->parent=NULL;
-    d->align_pos=align_pos;
-    d->align_size=align_size;
-    d->tex=tex;
-    d->owns_texture=1;   /* 图片路径创建的纹理由 draft 释放 */
-
-    if(!draft_texture_size(tex,w,h,&d->width,&d->height)){
-        SDL_DestroyTexture(tex);
-        free(d);
-        return NULL;
-    }
+    d->owns_texture=1;
     return d;
 }
 
-draft_texture_t *draft_create_picture_from_memory(align_pos_t align_pos,align_size_t align_size,const char *file,size_t size,float w,float h){
-    if(file==NULL||size==0){
+draft_texture_t *draft_texture_from_memory(align_pos_t align_pos,align_size_t align_size,const void *data,size_t size,float w,float h){
+    if(data==NULL||size==0){
         return NULL;
     }
-    SDL_IOStream *io=SDL_IOFromConstMem(file,size);
+    SDL_IOStream *io=SDL_IOFromConstMem(data,size);
     if(io==NULL){
         return NULL;
     }
@@ -1300,12 +1327,20 @@ draft_texture_t *draft_create_picture_from_memory(align_pos_t align_pos,align_si
     return draft_create_texture_from_surface(align_pos,align_size,surface,w,h);
 }
 
-draft_texture_t *draft_create_picture(align_pos_t align_pos,align_size_t align_size,const char *path,float w,float h){
+draft_texture_t *draft_texture_from_file(align_pos_t align_pos,align_size_t align_size,const char *path,float w,float h){
     if(path==NULL){
         return NULL;
     }
     SDL_Surface *surface=IMG_Load(path);
     return draft_create_texture_from_surface(align_pos,align_size,surface,w,h);
+}
+
+draft_texture_t *draft_create_picture_from_memory(align_pos_t align_pos,align_size_t align_size,const char *file,size_t size,float w,float h){
+    return draft_texture_from_memory(align_pos,align_size,file,size,w,h);
+}
+
+draft_texture_t *draft_create_picture(align_pos_t align_pos,align_size_t align_size,const char *path,float w,float h){
+    return draft_texture_from_file(align_pos,align_size,path,w,h);
 }
 
 /* ---- 图标 + 文字 ---- */

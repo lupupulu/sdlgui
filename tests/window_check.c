@@ -2,6 +2,7 @@
 #include <SDL3/SDL.h>
 #include "sdlgui.h"
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #define CHECK(expr) do{ \
@@ -45,6 +46,22 @@ int main(void){
     layout_window_t *main_window=sdlgui_window_main();
     layout_t *root=layout_root_get_layout();
     CHECK(layout_base(main_window)==root&&layout_is(root,LAYOUT_WINDOW));
+    draft_line_t *line=draft_create_line(ALIGN_POS_FREE,ALIGN_SIZE_FIXED,12,0,0xff0000ff);
+    CHECK(line&&layout_is(line,DRAFT_LINE));
+    line->event(line,LAYOUT_EV_DRAW);
+    SDL_Rect sample={2,0,1,1};
+    SDL_Surface *pixel=SDL_RenderReadPixels(sdlgui_get_renderer(),&sample);
+    Uint8 r,g,b,a;
+    CHECK(pixel&&SDL_ReadSurfacePixel(pixel,0,0,&r,&g,&b,&a)&&r==255&&g==0&&b==0);
+    SDL_DestroySurface(pixel);
+    free(line);
+    static const char svg[]="<svg xmlns='http://www.w3.org/2000/svg' width='8' height='4'><rect width='8' height='4'/></svg>";
+    draft_texture_t *picture=draft_texture_from_memory(ALIGN_POS_FREE,ALIGN_SIZE_FIXED,svg,sizeof(svg)-1,16,0);
+    CHECK(picture&&picture->owns_texture&&picture->width==16&&picture->height==8);
+    draft_texture_clear(picture);
+    CHECK(!picture->tex);
+    free(picture);
+    CHECK(!draft_texture_from_memory(ALIGN_POS_FREE,ALIGN_SIZE_FIXED,NULL,0,0,0));
     SDL_WindowID id=SDL_GetWindowID(sdlgui_get_window());
     SDL_Texture *icon=theme_obtain_icon("missing",16);
     CHECK(icon&&SDL_GetRendererFromTexture(icon)==sdlgui_get_renderer());
