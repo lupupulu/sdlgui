@@ -65,6 +65,7 @@ typedef struct {
     widget_item_list_t *item_list;
     widget_item_t *item_tab_row;
     layout_subwindow_t *item_tab;
+    layout_rect_t *item_tab_background;
     layout_label_t *item_tab_title;
     widget_button_t *item_tab_back;
 
@@ -142,7 +143,7 @@ static void on_button(int status,void *data){
 
 static void on_close_window(int status,void *data){
     (void)status;
-    vwindow_close((vwindow_t *)data);
+    sdlgui_window_close((layout_window_t *)data);
 }
 
 static void on_text_window(vwindow_text_t *window,int confirm){
@@ -189,19 +190,17 @@ static void on_open_window(int status,void *data){
     (void)status;
     (void)data;
     layout_window_t *previous=sdlgui_window_current();
-    vwindow_t *window=vwindow_create(sizeof(vwindow_t),layout_root_get_layout(),
-        "SDLGUI 文本阅读",SDLGUI_DEFAULT_WINDOW_FLAG,300,210,
-        LAYOUT_SUBWINDOW_ENTER_FADE,LAYOUT_SUBWINDOW_DISMISS_LAST,
-        500.0f,320.0f,ALIGN_POS_TOP_LEFT,ALIGN_SIZE_FILL
+    layout_window_t *window=sdlgui_window_create(
+        "SDLGUI 文本阅读",500,320,SDLGUI_DEFAULT_WINDOW_FLAG
     );
-    if(!window||!vwindow_set_current(window)){
-        vwindow_close(window);
+    if(!window||!sdlgui_window_set_current(window)){
+        sdlgui_window_close(window);
         sdlgui_message_fmt("无法打开新窗口：%s",SDL_GetError());
         return;
     }
 
     sdlgui_set_min_window_size(300,210);
-    layout_t *root=vwindow_root(window);
+    layout_t *root=layout_root_get_layout();
     root->name="showcase-window";
     TTF_Font *font=theme_obtain_font(theme_get_font(TEXT_TITLE),theme_get_text_size(TEXT_TITLE));
     layout_label_t *title=layout_label_create(
@@ -227,7 +226,7 @@ static void on_open_window(int status,void *data){
     );
     sdlgui_window_set_current(previous);
     if(!title||!box||!close){
-        vwindow_close(window);
+        sdlgui_window_close(window);
         sdlgui_message("无法创建子窗口控件");
         return;
     }
@@ -831,6 +830,8 @@ static int build_page(void){
         100.0f,100.0f,ALIGN_POS_CENTER,ALIGN_SIZE_OFFSET(-48.0f,-48.0f));
     if(view->item_tab!=NULL){
         layout_t *page=layout_subwindow_get_content(view->item_tab);
+        view->item_tab_background=layout_rect_create(page,100.0f,100.0f,
+            ALIGN_POS_TOP_LEFT,ALIGN_SIZE_FILL,theme_get_color("color.1"));
         view->item_tab_title=layout_label_create(page,100.0f,40.0f,
             ALIGN_POS(ALIGN_START,ALIGN_START,24.0f,76.0f),
             ALIGN_SIZE(ALIGN_OFFSET,ALIGN_FIXED,-48.0f,0.0f),
@@ -875,6 +876,7 @@ static int build_page(void){
     SHOWCASE_FAILED(view->item_list);
     SHOWCASE_FAILED(view->item_tab_row);
     SHOWCASE_FAILED(view->item_tab);
+    SHOWCASE_FAILED(view->item_tab_background);
     SHOWCASE_FAILED(view->item_tab_title);
     SHOWCASE_FAILED(view->item_tab_back);
     SHOWCASE_FAILED(view->vlist_section);
@@ -1735,6 +1737,11 @@ static int check_item_tab(void){
         return 0;
     }
     showcase_finish_tab_animation(tab);
+    layout_t *page=layout_subwindow_get_content(tab);
+    if(page==NULL||page->son_size==0||page->sons[0]!=&showcase->item_tab_background->l||
+       showcase->item_tab_background->color!=theme_get_color("color.1")){
+        return 0;
+    }
     if(layout_vlist_get_generated(showcase->vlist)==0||
        layout_vlist_get_generated(showcase->vlist)>VLIST_MAX_GENERATED){
         return 0;
