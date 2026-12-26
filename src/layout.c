@@ -130,7 +130,10 @@ void layout_root_resize(int w,int h){
     }
     sdlgui_current->l.width=w;
     sdlgui_current->l.height=h;
-    layout_window_mode_t next=w>=sdlgui_current->wide_width?LAYOUT_WINDOW_WIDE:LAYOUT_WINDOW_NARROW;
+    layout_window_mode_t next=sdlgui_current->forced_window_mode;
+    if(next==LAYOUT_WINDOW_AUTO){
+        next=w>=sdlgui_current->wide_width?LAYOUT_WINDOW_WIDE:LAYOUT_WINDOW_NARROW;
+    }
     if(next!=sdlgui_current->window_mode){
         sdlgui_current->window_mode=next;
         layout_walk(&sdlgui_current->l,layout_broadcast_mode,0,NULL);
@@ -259,31 +262,35 @@ void layout_rect_draw(void *p){
         (uint8_t)((rect->color>>8)&0xFF),
         (uint8_t)(rect->color&0xFF));
     SDL_RenderFillRect(sdlgui_current->renderer,&box);
+    if((rect->border_color&0xFFu)!=0){
+        SDL_SetRenderDrawColor(sdlgui_current->renderer,
+            (uint8_t)((rect->border_color>>24)&0xFF),
+            (uint8_t)((rect->border_color>>16)&0xFF),
+            (uint8_t)((rect->border_color>>8)&0xFF),
+            (uint8_t)(rect->border_color&0xFF));
+        SDL_RenderRect(sdlgui_current->renderer,&box);
+    }
 }
 
 void *layout_create(size_t siz,layout_t *parent,float w,float h,layout_event_func event,align_pos_t align_pos,align_size_t align_size){
     return layout_create_typed(layout_type,siz,parent,w,h,event,align_pos,align_size);
 }
 
-void *layout_create_typed(const layout_type_t *type,size_t siz,layout_t *parent,float w,float h,layout_event_func event,align_pos_t align_pos,align_size_t align_size){
-    if(siz<sizeof(layout_t)){
+static void *layout_init_typed(const layout_type_t *type,void *memory,size_t siz,int need_free,
+    layout_t *parent,float w,float h,layout_event_func event,align_pos_t align_pos,align_size_t align_size){
+    if(memory==NULL||siz<sizeof(layout_t)){
         return NULL;
     }
     if(parent&&(!parent->son_resizable||parent->window_id!=sdlgui_current->l.window_id)){
         return NULL;
     }
 
-    layout_t *new=malloc(siz);
-    if(new==NULL){
-        return NULL;
-    }
-
+    layout_t *new=memory;
     memset(new,0,siz);
 
     if(parent){
         layout_t **sons=realloc(parent->sons,(parent->son_size+1)*sizeof(layout_t*));
         if(sons==NULL){
-            free(new);
             return NULL;
         }
         parent->sons=sons;
@@ -296,7 +303,7 @@ void *layout_create_typed(const layout_type_t *type,size_t siz,layout_t *parent,
     new->enable=1;         // 新建的布局默认启用
     new->active=1;
     new->son_resizable=1;  // sons 数组是 realloc 出来的，可以继续增删、需要 free
-    new->need_free=1;      // 本结构体是 malloc 出来的，layout_delete 时要 free
+    new->need_free=need_free;
     new->align_pos=align_pos;
     new->align_size=align_size;
     new->parent=(sublayout_t*)parent;   /* layout_t 与 sublayout_t 前缀相同，可互转 */
@@ -304,6 +311,21 @@ void *layout_create_typed(const layout_type_t *type,size_t siz,layout_t *parent,
     new->height=h;
     new->event=event?event:layout_default_event;
 
+    return new;
+}
+
+void *layout_create_typed(const layout_type_t *type,size_t siz,layout_t *parent,float w,float h,layout_event_func event,align_pos_t align_pos,align_size_t align_size){
+    if(siz<sizeof(layout_t)){
+        return NULL;
+    }
+    layout_t *new=malloc(siz);
+    if(new==NULL){
+        return NULL;
+    }
+    if(layout_init_typed(type,new,siz,1,parent,w,h,event,align_pos,align_size)==NULL){
+        free(new);
+        return NULL;
+    }
     return new;
 }
 
@@ -1871,7 +1893,7 @@ static void layout_subwindow_animation(void *p,uint64_t elapsed){
     }
     layout_set_animation(l,0);
     if(subwindow->opening){
-        parent->enable=0;
+        /* 子窗口是透明覆盖层，保留父布局及其页面继续绘制；鼠标仍由 overlay 独占。 */
         l->active=1;
     }else{
         l->enable=0;
@@ -1880,9 +1902,30 @@ static void layout_subwindow_animation(void *p,uint64_t elapsed){
     }
 }
 
+/* 子布局必须挂在第二层 content 上；更新时把误挂到背景层的子布局移进去。 */
+static void layout_subwindow_adopt(layout_subwindow_t *subwindow){
+    layout_t *root=&subwindow->l.l;
+    layout_t *content=subwindow->content;
+    if(content==NULL){
+        return;
+    }
+    for(size_t i=0;i<root->son_size;){
+        layout_t *child=root->sons[i];
+        if(child==content){
+            i++;
+            continue;
+        }
+        if(layout_attach(child,content)){
+            continue;
+        }
+        i++;
+    }
+}
+
 static void layout_subwindow_update(void *p){
     layout_subwindow_t *subwindow=p;
     layout_t *l=&subwindow->l.l;
+    layout_subwindow_adopt(subwindow);
     layout_update(l);
     layout_subwindow_place(subwindow);
     subwindow->l.color=theme_get_color("color.1");
@@ -2059,7 +2102,7 @@ static void layout_subwindow_draw_fade(layout_subwindow_t *subwindow){
 
 static int layout_subwindow_event(void *p,layout_event_t ev,...){
     switch(ev){
-    case LAYOUT_EV_DRAW: layout_rect_draw(p);return 0;
+    case LAYOUT_EV_DRAW: return 0;
     case LAYOUT_EV_UPDATE: layout_subwindow_update(p);return 0;
     case LAYOUT_EV_ANIMATE:
         layout_subwindow_animation(p,SDL_GetTicks()-((layout_t *)p)->animation_start);
@@ -2070,16 +2113,9 @@ static int layout_subwindow_event(void *p,layout_event_t ev,...){
     }
 }
 
-layout_subwindow_t *layout_subwindow_create(void *parent,layout_subwindow_enter_t enter,
-    layout_subwindow_dismiss_t dismiss,float w,float h,align_pos_t align_pos,align_size_t align_size){
-    layout_t *host=parent?(layout_t *)parent:&sdlgui_current->l;
-    layout_subwindow_t *subwindow=(layout_subwindow_t *)layout_create_typed(layout_subwindow_type,
-        sizeof(*subwindow),host,host->width,host->height,layout_subwindow_event,
-        ALIGN_POS(ALIGN_FREE,ALIGN_FREE,0,0),ALIGN_SIZE_FILL
-    );
-    if(subwindow==NULL){
-        return NULL;
-    }
+static int layout_subwindow_init(layout_subwindow_t *subwindow,layout_t *host,
+    layout_subwindow_enter_t enter,layout_subwindow_dismiss_t dismiss,uint64_t duration,
+    float w,float h,align_pos_t align_pos,align_size_t align_size){
     subwindow->l.l.enable=0;
     subwindow->l.l.active=0;
     subwindow->l.l.draw_last=1;
@@ -2088,21 +2124,59 @@ layout_subwindow_t *layout_subwindow_create(void *parent,layout_subwindow_enter_
     subwindow->l.color=theme_get_color("color.1");
     subwindow->enter=enter;
     subwindow->dismiss=dismiss;
-    subwindow->duration=theme_get_time("subwindow.animation_time");
+    subwindow->duration=duration;
 
     subwindow->bbox=bbox_create_default(bbox_check_rect,
         ALIGN_POS(ALIGN_START,ALIGN_START,0,0),ALIGN_SIZE_FILL,host->width,host->height);
     if(subwindow->bbox==NULL){
+        return 0;
+    }
+    subwindow->bbox->parent=(sublayout_t *)&subwindow->l.l;
+
+    /* 内容作为第二层子布局挂到背景层，位置和大小可自由指定；
+     * 子窗口本身不绘制背景，只渲染内容层里的控件。 */
+    subwindow->content=(layout_t *)layout_create_typed(layout_type,sizeof(layout_t),
+        &subwindow->l.l,w,h,layout_default_event,align_pos,align_size);
+    if(subwindow->content==NULL){
+        return 0;
+    }
+    return 1;
+}
+
+layout_subwindow_t *layout_subwindow_create(void *parent,layout_subwindow_enter_t enter,
+    layout_subwindow_dismiss_t dismiss,uint64_t duration,
+    float w,float h,align_pos_t align_pos,align_size_t align_size){
+    layout_t *host=parent?(layout_t *)parent:&sdlgui_current->l;
+    layout_subwindow_t *subwindow=(layout_subwindow_t *)layout_create_typed(layout_subwindow_type,
+        sizeof(*subwindow),host,host->width,host->height,layout_subwindow_event,
+        ALIGN_POS(ALIGN_FREE,ALIGN_FREE,0,0),ALIGN_SIZE_FILL
+    );
+    if(subwindow==NULL){
+        return NULL;
+    }
+    if(!layout_subwindow_init(subwindow,host,enter,dismiss,duration,w,h,align_pos,align_size)){
         layout_detach(&subwindow->l.l);
         layout_delete(&subwindow->l.l);
         return NULL;
     }
-    subwindow->bbox->parent=(sublayout_t *)&subwindow->l.l;
+    return subwindow;
+}
 
-    /* 内容作为普通子布局挂到背景层，位置和大小可自由指定。 */
-    subwindow->content=layout_create_typed(layout_type,sizeof(layout_t),
-        &subwindow->l.l,w,h,layout_default_event,align_pos,align_size);
-    if(subwindow->content==NULL){
+layout_subwindow_t *layout_subwindow_create_in(void *storage,size_t size,void *parent,
+    layout_subwindow_enter_t enter,layout_subwindow_dismiss_t dismiss,uint64_t duration,
+    float w,float h,align_pos_t align_pos,align_size_t align_size){
+    if(storage==NULL||size<sizeof(layout_subwindow_t)){
+        return NULL;
+    }
+    layout_t *host=parent?(layout_t *)parent:&sdlgui_current->l;
+    layout_subwindow_t *subwindow=(layout_subwindow_t *)layout_init_typed(layout_subwindow_type,
+        storage,size,0,host,host->width,host->height,layout_subwindow_event,
+        ALIGN_POS(ALIGN_FREE,ALIGN_FREE,0,0),ALIGN_SIZE_FILL
+    );
+    if(subwindow==NULL){
+        return NULL;
+    }
+    if(!layout_subwindow_init(subwindow,host,enter,dismiss,duration,w,h,align_pos,align_size)){
         layout_detach(&subwindow->l.l);
         layout_delete(&subwindow->l.l);
         return NULL;
@@ -2506,5 +2580,6 @@ void layout_quit(void){
     layout_delete(&sdlgui_current->l);
     sdlgui_current->l.son_size=0;
     sdlgui_current->window_mode=LAYOUT_WINDOW_NARROW;
+    sdlgui_current->forced_window_mode=LAYOUT_WINDOW_AUTO;
     sdlgui_current->wide_width=LAYOUT_DEFAULT_WIDE_WIDTH;
 }

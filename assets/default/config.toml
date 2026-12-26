@@ -32,6 +32,9 @@ size = 16
 rrect = 4
 animation_time = 180
 
+[checkbox_text]
+gap = 8.0
+
 [controller_point]
 size = 20.0
 animation_time = 150
@@ -41,9 +44,6 @@ scroll_speed = 10.0 # 右摇杆满偏时每秒滚动的滚轮单位
 [selector]
 item_width = 80.0
 rrect = 5.0
-
-[subwindow]
-animation_time = 200
 
 [sidebar]
 width = 192.0 # 侧栏首次展开时的宽度

@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: LGPL-3.0-or-later */
 #include <SDL3/SDL.h>
 #include "sdlgui.h"
+#include "vwindow.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -15,6 +16,22 @@
 enum { PROBE_TYPE=TYPE_USER };
 static const layout_type_t probe_type[]={PROBE_TYPE,LAYOUT_DEFAULT,TYPE_END};
 static int updates,clears;
+
+typedef struct {
+    int confirm;
+    int checked;
+}vwindow_text_result_t;
+
+static void on_vwindow_text_result(vwindow_text_t *view,int confirm){
+    vwindow_text_result_t *result=view->data;
+    result->confirm=confirm;
+    result->checked=view->checkbox!=NULL&&view->checkbox->on;
+}
+
+static void on_vwindow_message_box(vwindow_message_box_t *view,int confirm){
+    int *result=view->data;
+    *result=confirm;
+}
 
 static int probe_event(void *p,layout_event_t ev,...){
     if(layout_get_window(p)!=sdlgui_window_current()){
@@ -142,10 +159,17 @@ static void subwindow_finish_animation(layout_subwindow_t *subwindow){
 static int check_subwindow_enter(layout_t *root,layout_subwindow_enter_t enter,
     float x,float y){
     layout_subwindow_t *subwindow=layout_subwindow_create(root,enter,
-        LAYOUT_SUBWINDOW_DISMISS_NONE,80.0f,60.0f,ALIGN_POS_TOP_LEFT,ALIGN_SIZE_FIXED);
-    CHECK(subwindow!=NULL);
+        LAYOUT_SUBWINDOW_DISMISS_NONE,321,80.0f,60.0f,ALIGN_POS_TOP_LEFT,ALIGN_SIZE_FIXED);
+    CHECK(subwindow!=NULL&&subwindow->duration==321);
+    /* 误挂到第一层的子布局在更新时转入第二层内容布局。 */
+    layout_rect_t *misplaced=layout_rect_create(&subwindow->l.l,10.0f,10.0f,
+        ALIGN_POS_TOP_LEFT,ALIGN_SIZE_FIXED,0xFFFFFFFF);
+    CHECK(misplaced!=NULL);
     subwindow->progress=0.5f;
     layout_dispatch(&subwindow->l.l,LAYOUT_EV_UPDATE);
+    CHECK(misplaced->l.parent==(sublayout_t *)subwindow->content);
+    CHECK(subwindow->l.l.son_size==1&&subwindow->l.l.sons[0]==subwindow->content&&
+        subwindow->content->son_size==1);
     CHECK(SDL_fabsf(subwindow->l.l.x-x)<0.01f&&SDL_fabsf(subwindow->l.l.y-y)<0.01f);
     CHECK(SDL_fabsf(subwindow->l.l.width-root->width)<0.01f&&
         SDL_fabsf(subwindow->l.l.height-root->height)<0.01f);
@@ -170,7 +194,7 @@ static int check_subwindow_directions(layout_t *root){
 static int check_subwindow_dismiss(layout_window_t *window){
     layout_t *root=layout_root_get_layout();
     layout_subwindow_t *subwindow=layout_subwindow_create(root,
-        LAYOUT_SUBWINDOW_ENTER_FADE,LAYOUT_SUBWINDOW_DISMISS_NONE,
+        LAYOUT_SUBWINDOW_ENTER_FADE,LAYOUT_SUBWINDOW_DISMISS_NONE,240,
         200.0f,150.0f,ALIGN_POS_CENTER,ALIGN_SIZE_FIXED);
     CHECK(subwindow!=NULL);
     layout_t *content=layout_subwindow_get_content(subwindow);
@@ -180,7 +204,7 @@ static int check_subwindow_dismiss(layout_window_t *window){
     layout_root_update();
     CHECK(subwindow->opening&&subwindow->l.l.enable&&subwindow->l.l.active);
     CHECK(SDL_fabsf(content->width-200.0f)<0.5f&&SDL_fabsf(content->height-150.0f)<0.5f);
-    CHECK(!root->enable);
+    CHECK(root->enable&&!root->active);
 
     /* 内容外点击在模式 0 不退出。 */
     subwindow_click(root->x+2.0f,root->y+2.0f);
@@ -198,13 +222,13 @@ static int check_subwindow_dismiss(layout_window_t *window){
 
     /* 嵌套时模式 2 只在最后一层响应背景点击。 */
     layout_subwindow_t *outer=layout_subwindow_create(root,
-        LAYOUT_SUBWINDOW_ENTER_FADE,LAYOUT_SUBWINDOW_DISMISS_LAST,
+        LAYOUT_SUBWINDOW_ENTER_FADE,LAYOUT_SUBWINDOW_DISMISS_LAST,240,
         400.0f,300.0f,ALIGN_POS_CENTER,ALIGN_SIZE_FIXED);
     CHECK(outer!=NULL);
     outer->duration=0;
     layout_t *outer_content=layout_subwindow_get_content(outer);
     layout_subwindow_t *inner=layout_subwindow_create(outer_content,
-        LAYOUT_SUBWINDOW_ENTER_FADE,LAYOUT_SUBWINDOW_DISMISS_ALWAYS,
+        LAYOUT_SUBWINDOW_ENTER_FADE,LAYOUT_SUBWINDOW_DISMISS_ALWAYS,240,
         100.0f,80.0f,ALIGN_POS_CENTER,ALIGN_SIZE_FIXED);
     CHECK(inner!=NULL);
     inner->duration=0;
@@ -232,15 +256,29 @@ static int check_subwindow_dismiss(layout_window_t *window){
 static int check_subwindow_fade(layout_t *root){
     SDL_Renderer *renderer=sdlgui_get_renderer();
     layout_subwindow_t *subwindow=layout_subwindow_create(root,
-        LAYOUT_SUBWINDOW_ENTER_FADE,LAYOUT_SUBWINDOW_DISMISS_NONE,
+        LAYOUT_SUBWINDOW_ENTER_FADE,LAYOUT_SUBWINDOW_DISMISS_NONE,240,
         80.0f,60.0f,ALIGN_POS_TOP_LEFT,ALIGN_SIZE_FIXED);
     CHECK(subwindow!=NULL);
+    int *saved=calloc(root->son_size,sizeof(int));
+    CHECK(saved!=NULL);
+    for(size_t i=0;i<root->son_size;i++){
+        saved[i]=root->sons[i]->enable;
+        if(root->sons[i]!=(layout_t *)subwindow){
+            root->sons[i]->enable=0;
+        }
+    }
+    layout_rect_t *fill=layout_rect_create(subwindow->content,80.0f,60.0f,
+        ALIGN_POS_TOP_LEFT,ALIGN_SIZE_FILL,0xFF0000FF);
+    CHECK(fill!=NULL);
     subwindow->l.l.enable=1;
     subwindow->progress=0.5f;
     layout_dispatch(&subwindow->l.l,LAYOUT_EV_UPDATE);
-    subwindow->l.color=0xFF0000FF;
 
-    SDL_Rect sample={(int)(root->x+root->width/2.0f),(int)(root->y+root->height/2.0f),1,1};
+    layout_t *content=subwindow->content;
+    SDL_Rect sample={(int)(content->x+content->width/2.0f),
+        (int)(content->y+content->height/2.0f),1,1};
+    SDL_Rect outside={(int)(root->x+root->width/2.0f),
+        (int)(root->y+root->height/2.0f),1,1};
     SDL_SetRenderDrawColor(renderer,0,0,0,255);
     SDL_RenderClear(renderer);
     layout_root_draw();
@@ -249,10 +287,13 @@ static int check_subwindow_fade(layout_t *root){
     CHECK(pixel&&SDL_ReadSurfacePixel(pixel,0,0,&r,&g,&b,&a));
     SDL_DestroySurface(pixel);
     CHECK(r>100&&r<160&&g==0&&b==0);
+    pixel=SDL_RenderReadPixels(renderer,&outside);
+    CHECK(pixel&&SDL_ReadSurfacePixel(pixel,0,0,&r,&g,&b,&a));
+    SDL_DestroySurface(pixel);
+    CHECK(r==0&&g==0&&b==0);
 
     subwindow->progress=1.0f;
     layout_dispatch(&subwindow->l.l,LAYOUT_EV_UPDATE);
-    subwindow->l.color=0xFF0000FF;
     SDL_SetRenderDrawColor(renderer,0,0,0,255);
     SDL_RenderClear(renderer);
     layout_root_draw();
@@ -260,6 +301,10 @@ static int check_subwindow_fade(layout_t *root){
     CHECK(pixel&&SDL_ReadSurfacePixel(pixel,0,0,&r,&g,&b,&a));
     SDL_DestroySurface(pixel);
     CHECK(r==255&&g==0&&b==0);
+    for(size_t i=0;i<root->son_size;i++){
+        root->sons[i]->enable=(unsigned)saved[i];
+    }
+    free(saved);
     layout_detach(&subwindow->l.l);
     layout_delete(&subwindow->l.l);
     return 0;
@@ -272,12 +317,12 @@ static int check_window_tabs(layout_window_t *window,SDL_WindowID id){
 
     layout_t *root=layout_root_get_layout();
     layout_subwindow_t *outer=layout_subwindow_create(root,
-        LAYOUT_SUBWINDOW_ENTER_FADE,LAYOUT_SUBWINDOW_DISMISS_LAST,
+        LAYOUT_SUBWINDOW_ENTER_FADE,LAYOUT_SUBWINDOW_DISMISS_LAST,240,
         100.0f,100.0f,ALIGN_POS_TOP_LEFT,ALIGN_SIZE_FILL);
     CHECK(outer!=NULL);
     layout_subwindow_t *inner=layout_subwindow_create(
         layout_subwindow_get_content(outer),
-        LAYOUT_SUBWINDOW_ENTER_FADE,LAYOUT_SUBWINDOW_DISMISS_LAST,
+        LAYOUT_SUBWINDOW_ENTER_FADE,LAYOUT_SUBWINDOW_DISMISS_LAST,240,
         100.0f,100.0f,ALIGN_POS_TOP_LEFT,ALIGN_SIZE_FILL);
     CHECK(inner!=NULL);
     layout_subwindow_enable(outer);
@@ -310,6 +355,192 @@ static int check_window_tabs(layout_window_t *window,SDL_WindowID id){
     CHECK(check_subwindow_directions(root)==0);
     CHECK(check_subwindow_dismiss(window)==0);
     CHECK(check_subwindow_fade(root)==0);
+    return 0;
+}
+
+static int check_vwindow(layout_window_t *main,SDL_WindowID id){
+    CHECK(sdlgui_window_set_current(main));
+
+    /* 宽模式创建独立窗口。 */
+    vwindow_t *wide=vwindow_create(sizeof(vwindow_t),layout_root_get_layout(),
+        "vwindow",SDL_WINDOW_HIDDEN,280,180,
+        LAYOUT_SUBWINDOW_ENTER_FADE,LAYOUT_SUBWINDOW_DISMISS_LAST,
+        320.0f,200.0f,ALIGN_POS_CENTER,ALIGN_SIZE_FIXED);
+    CHECK(wide!=NULL);
+    CHECK(!vwindow_is_embedded(wide));
+    layout_window_t *window=vwindow_window(wide);
+    CHECK(window==(layout_window_t *)wide&&layout_is(wide,LAYOUT_WINDOW));
+    CHECK(window->owned_storage&&window->l.window_id!=id);
+    int min_width=0,min_height=0;
+    SDL_GetWindowMinimumSize(window->window,&min_width,&min_height);
+    CHECK(min_width==280&&min_height==180);
+    CHECK(vwindow_root(wide)==sdlgui_window_root(window));
+    CHECK(vwindow_set_current(wide));
+    layout_root_update();
+    CHECK(layout_root_width()==320.0f&&layout_root_height()==200.0f);
+    SDL_WindowID wide_id=SDL_GetWindowID(sdlgui_get_window());
+    CHECK(sdlgui_window_find(wide_id)==window);
+    vwindow_close(wide);
+    sdlgui_render_frame();
+    CHECK(sdlgui_window_find(wide_id)==NULL);
+    CHECK(sdlgui_window_current()==main);
+
+    /* 宽模式文本窗口：带复选框，确认时带回勾选状态。 */
+    vwindow_text_result_t result={.confirm=-1};
+    vwindow_text_t *text=vwindow_text_create(layout_root_get_layout(),"vwindow text",
+        "正文内容","记住选择","取消","安装",on_vwindow_text_result,&result);
+    CHECK(text!=NULL);
+    CHECK(!vwindow_is_embedded(&text->l)&&layout_is(text,LAYOUT_WINDOW));
+    CHECK(text->background!=NULL&&text->textbox!=NULL&&text->checkbox!=NULL&&
+        text->checkbox_text!=NULL&&text->cancel!=NULL&&text->confirm!=NULL);
+    CHECK(vwindow_root(&text->l)==sdlgui_window_root((layout_window_t *)text));
+    CHECK(vwindow_set_current(&text->l));
+    layout_window_t *text_window=vwindow_window(&text->l);
+    CHECK(text_window!=NULL&&text_window->forced_window_mode==LAYOUT_WINDOW_WIDE);
+    layout_root_update();
+    CHECK(layout_root_width()==VWINDOW_TEXT_DEFAULT_WIDTH&&
+        layout_root_height()==VWINDOW_TEXT_DEFAULT_HEIGHT&&
+        layout_window_mode()==LAYOUT_WINDOW_WIDE);
+    layout_t *toggle=(layout_t *)text->checkbox->l.l.parent;
+    CHECK(layout_is(toggle,WIDGET_CHECKBOX_TEXT)&&
+        toggle->y+toggle->height<=layout_base(text->cancel)->y);
+    SDL_SetWindowSize(sdlgui_get_window(),320,200);
+    layout_root_update();
+    CHECK(layout_window_mode()==LAYOUT_WINDOW_WIDE);
+    SDL_SetWindowSize(sdlgui_get_window(),
+        (int)VWINDOW_TEXT_DEFAULT_WIDTH,(int)VWINDOW_TEXT_DEFAULT_HEIGHT);
+    layout_root_update();
+    SDL_WindowID text_id=SDL_GetWindowID(sdlgui_get_window());
+    sdlgui_render_frame();
+    subwindow_click(text->checkbox_text->x+text->checkbox_text->width/2.0f,
+        text->checkbox_text->y+text->checkbox_text->height/2.0f);
+    CHECK(text->checkbox->on);
+    layout_t *confirm=layout_base(text->confirm);
+    subwindow_click(confirm->x+confirm->width/2.0f,confirm->y+confirm->height/2.0f);
+    CHECK(result.confirm==1&&result.checked==1);
+    sdlgui_render_frame();
+    CHECK(sdlgui_window_find(text_id)==NULL);
+    CHECK(sdlgui_window_current()==main);
+
+    /* 宽模式基础消息框：单条消息和取消/确认按钮。 */
+    int box_result=-1;
+    vwindow_message_box_t *box=vwindow_message_box_create(layout_root_get_layout(),
+        "vwindow message","消息内容","取消","确认",on_vwindow_message_box,&box_result);
+    CHECK(box!=NULL);
+    CHECK(!vwindow_is_embedded(&box->l)&&layout_is(box,LAYOUT_WINDOW));
+    CHECK(box->background!=NULL&&box->background->border_color!=0&&
+        box->message!=NULL&&box->cancel!=NULL&&box->confirm!=NULL);
+    CHECK(vwindow_root(&box->l)==sdlgui_window_root((layout_window_t *)box));
+    CHECK(vwindow_set_current(&box->l));
+    layout_window_t *box_window=vwindow_window(&box->l);
+    CHECK(box_window!=NULL&&box_window->forced_window_mode==LAYOUT_WINDOW_WIDE);
+    layout_root_update();
+    CHECK(layout_root_width()==VWINDOW_MESSAGE_BOX_DEFAULT_WIDTH&&
+        layout_root_height()==VWINDOW_MESSAGE_BOX_DEFAULT_HEIGHT&&
+        layout_window_mode()==LAYOUT_WINDOW_WIDE);
+    CHECK((SDL_GetWindowFlags(sdlgui_get_window())&SDL_WINDOW_RESIZABLE)==0);
+    SDL_GetWindowMinimumSize(sdlgui_get_window(),&min_width,&min_height);
+    CHECK(min_width==(int)VWINDOW_MESSAGE_BOX_DEFAULT_WIDTH&&
+        min_height==(int)VWINDOW_MESSAGE_BOX_DEFAULT_HEIGHT);
+    SDL_WindowID box_id=SDL_GetWindowID(sdlgui_get_window());
+    layout_t *box_confirm=layout_base(box->confirm);
+    subwindow_click(box_confirm->x+box_confirm->width/2.0f,
+        box_confirm->y+box_confirm->height/2.0f);
+    CHECK(box_result==1);
+    sdlgui_render_frame();
+    CHECK(sdlgui_window_find(box_id)==NULL);
+    CHECK(sdlgui_window_current()==main);
+
+    /* 窄模式在主窗口根布局上创建内嵌子窗口。 */
+    layout_window_t *narrow=sdlgui_window_create("narrow",320,200,SDL_WINDOW_HIDDEN);
+    CHECK(narrow!=NULL);
+    SDL_WindowID narrow_id=narrow->l.window_id;
+    CHECK(sdlgui_window_set_current(narrow)&&narrow->window_mode==LAYOUT_WINDOW_NARROW);
+    narrow->forced_window_mode=LAYOUT_WINDOW_WIDE;
+    layout_root_update();
+    CHECK(layout_window_mode()==LAYOUT_WINDOW_WIDE);
+    narrow->forced_window_mode=LAYOUT_WINDOW_NARROW;
+    layout_root_update();
+    CHECK(layout_window_mode()==LAYOUT_WINDOW_NARROW);
+    narrow->forced_window_mode=LAYOUT_WINDOW_AUTO;
+    layout_root_update();
+    CHECK(layout_window_mode()==LAYOUT_WINDOW_NARROW);
+    CHECK(sdlgui_window_set_current(main));
+    vwindow_t *embedded=vwindow_create(sizeof(vwindow_t),sdlgui_window_root(narrow),
+        "narrow vwindow",0,0,0,LAYOUT_SUBWINDOW_ENTER_FADE,LAYOUT_SUBWINDOW_DISMISS_LAST,
+        200.0f,150.0f,ALIGN_POS_CENTER,ALIGN_SIZE_FIXED);
+    CHECK(embedded!=NULL);
+    CHECK(vwindow_is_embedded(embedded));
+    layout_subwindow_t *subwindow=(layout_subwindow_t *)embedded;
+    CHECK(layout_is(embedded,LAYOUT_SUBWINDOW)&&layout_is(embedded,LAYOUT_RECT));
+    CHECK(vwindow_window(embedded)==narrow);
+    CHECK(vwindow_root(embedded)==layout_subwindow_get_content(subwindow));
+    CHECK(narrow->subwindow_count==1&&narrow->subwindows[0]==subwindow);
+    CHECK(subwindow->opening);
+    CHECK(vwindow_set_current(embedded));
+    layout_root_update();
+    layout_t *content=vwindow_root(embedded);
+    CHECK(content!=NULL&&SDL_fabsf(content->width-200.0f)<0.5f&&
+        SDL_fabsf(content->height-150.0f)<0.5f);
+    subwindow->duration=0;
+    vwindow_close(embedded);
+    layout_root_update();
+    CHECK(!subwindow->opening&&!subwindow->l.l.enable&&narrow->subwindow_count==0);
+
+    /* 窄模式文本窗口：从下向上进入，checkbox 传 NULL 时不创建。 */
+    result=(vwindow_text_result_t){.confirm=-1};
+    vwindow_text_t *narrow_text=vwindow_text_create(sdlgui_window_root(narrow),
+        "narrow text","正文内容",NULL,"取消","确认",
+        on_vwindow_text_result,&result);
+    CHECK(narrow_text!=NULL);
+    CHECK(vwindow_is_embedded(&narrow_text->l));
+    CHECK(narrow_text->textbox!=NULL&&narrow_text->checkbox==NULL&&
+        narrow_text->checkbox_text==NULL&&
+        narrow_text->cancel!=NULL&&narrow_text->confirm!=NULL);
+    layout_subwindow_t *text_subwindow=(layout_subwindow_t *)narrow_text;
+    CHECK(text_subwindow->enter==LAYOUT_SUBWINDOW_ENTER_BOTTOM);
+    CHECK(vwindow_root(&narrow_text->l)==
+        layout_subwindow_get_content(text_subwindow));
+    CHECK(vwindow_set_current(&narrow_text->l));
+    text_subwindow->duration=0;
+    layout_root_update();
+    layout_t *narrow_confirm=layout_base(narrow_text->confirm);
+    subwindow_click(narrow_confirm->x+narrow_confirm->width/2.0f,
+        narrow_confirm->y+narrow_confirm->height/2.0f);
+    CHECK(result.confirm==1&&result.checked==0);
+    layout_root_update();
+    CHECK(!text_subwindow->opening&&!text_subwindow->l.l.enable&&
+        narrow->subwindow_count==0);
+
+    /* 窄模式基础消息框从下向上进入，取消按钮返回 0。 */
+    box_result=-1;
+    vwindow_message_box_t *narrow_box=vwindow_message_box_create(
+        sdlgui_window_root(narrow),"narrow message","消息内容","取消","确认",
+        on_vwindow_message_box,&box_result);
+    CHECK(narrow_box!=NULL&&vwindow_is_embedded(&narrow_box->l));
+    CHECK(narrow_box->background!=NULL&&narrow_box->message!=NULL&&
+        narrow_box->cancel!=NULL&&narrow_box->confirm!=NULL);
+    layout_subwindow_t *box_subwindow=(layout_subwindow_t *)narrow_box;
+    CHECK(box_subwindow->enter==LAYOUT_SUBWINDOW_ENTER_BOTTOM);
+    CHECK(box_subwindow->duration==0);
+    CHECK(vwindow_set_current(&narrow_box->l));
+    layout_root_update();
+    layout_t *narrow_box_root=vwindow_root(&narrow_box->l);
+    CHECK(narrow_box_root!=NULL&&
+        SDL_fabsf(narrow_box_root->width-narrow->l.width*0.85f)<0.5f&&
+        narrow_box_root->height>layout_base(narrow_box->confirm)->height);
+    layout_t *narrow_cancel=layout_base(narrow_box->cancel);
+    subwindow_click(narrow_cancel->x+narrow_cancel->width/2.0f,
+        narrow_cancel->y+narrow_cancel->height/2.0f);
+    CHECK(box_result==0);
+    layout_root_update();
+    CHECK(!box_subwindow->opening&&!box_subwindow->l.l.enable&&
+        narrow->subwindow_count==0);
+
+    sdlgui_window_close(narrow);
+    sdlgui_render_frame();
+    CHECK(sdlgui_window_find(narrow_id)==NULL);
+    CHECK(sdlgui_window_set_current(main));
     return 0;
 }
 
@@ -433,6 +664,7 @@ int main(void){
     CHECK(!widget_input_is_focused(cell));
 
     CHECK(check_controller_focus()==0);
+    CHECK(check_vwindow(sdlgui_window_main(),id)==0);
     CHECK(check_window_tabs(sdlgui_window_main(),id)==0);
     close.window.windowID=id;
     CHECK(!sdlgui_handle_event(&close));

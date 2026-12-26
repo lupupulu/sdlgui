@@ -30,6 +30,9 @@
 #include "widget.h"
 #include "input.h"
 
+/* sdlgui_init() 单窗口以及需要默认样式的新窗口使用的窗口标志。 */
+#define SDLGUI_DEFAULT_WINDOW_FLAG (SDL_WINDOW_RESIZABLE|SDL_WINDOW_HIGH_PIXEL_DENSITY)
+
 /* 主题搜索路径的兜底值，统一先用户目录、后全局目录。仅 DEBUG 自动加入
  * 可执行文件相对的 assets、../assets 和 themes；设置 SDLGUI_THEME_PATH 环境变量会完全覆盖。 */
 #ifndef SDLGUI_THEME_PATH
@@ -79,6 +82,10 @@ int sdlgui_init_video(void);
 /* 初始化后可创建附加窗口。创建不切换上下文，关闭请求在帧末回收。
  * 在主线程构建布局前选中所属窗口，事件与绘制结束时自动恢复原上下文。 */
 layout_window_t *sdlgui_window_create(const char *title,int width,int height,SDL_WindowFlags flags);
+/* 在调用方提供的 layout_window_t 存储中创建独立窗口，供 vwindow 使用。
+ * 窗口关闭后会在帧末释放其布局，但不会释放该存储；需要由窗口系统回收时
+ * 将返回窗口的 owned_storage 设为 1。 */
+int sdlgui_window_create_in(layout_window_t *storage,const char *title,int width,int height,SDL_WindowFlags flags);
 layout_window_t *sdlgui_window_main(void);
 layout_window_t *sdlgui_window_current(void);
 layout_window_t *sdlgui_window_find(SDL_WindowID id);
@@ -180,11 +187,12 @@ struct layout_window_t {
     SDL_Renderer *renderer;
     SDL_Window *owned_window;
     SDL_Renderer *owned_renderer;
-    int embedded,rendering,closing;
+    int embedded,rendering,closing,owned_storage;
     float ui_scale;
     int ui_scale_locked,logical_width,logical_height;
     int wide_width;
     layout_window_mode_t window_mode;
+    layout_window_mode_t forced_window_mode; /* AUTO 自动按宽度判断，否则强制宽/窄 */
     layout_t *scroll_gesture_target;
     float mouse_pos[2],mouse_wheel[2];
     int mouse_buttons[5];

@@ -17,6 +17,7 @@
 #include <string.h>
 #include "sdlgui.h"
 #include "sdlgui_i18n.h"
+#include "vwindow.h"
 
 #ifdef SDL_PLATFORM_ANDROID
 /* 由 build/android_assets.c 生成，清单来自 assets 目录 */
@@ -41,10 +42,11 @@ typedef struct {
     layout_label_t *button_section;
     widget_button_t *window_button;
     widget_button_t *subtitle_button;
+    widget_button_t *text_window_button;
+    widget_button_t *message_box_button;
 
     layout_label_t *checkbox_section;
-    widget_checkbox_t *checkbox;
-    layout_label_t *checkbox_label;
+    widget_checkbox_text_t *checkbox_text;
     widget_switch_t *switch_widget;
     layout_label_t *switch_label;
 
@@ -140,25 +142,66 @@ static void on_button(int status,void *data){
 
 static void on_close_window(int status,void *data){
     (void)status;
+    vwindow_close((vwindow_t *)data);
+}
+
+static void on_text_window(vwindow_text_t *window,int confirm){
+    if(showcase_messages){
+        sdlgui_message_fmt("文本确认窗口：%s%s",confirm?"确认":"取消",
+            window!=NULL&&window->checkbox!=NULL&&window->checkbox->on?"（已勾选）":"");
+    }
+}
+
+static void on_text_window_open(int status,void *data){
+    if(status!=BUTTON_STATUS_TRIGGER){
+        return;
+    }
     (void)data;
-    sdlgui_window_close(sdlgui_window_current());
+    vwindow_text_t *window=vwindow_text_create(layout_root_get_layout(),
+        "文本确认",
+        "这是一个文本确认窗口。\n\n可以滚动和选择文字。",
+        "记住这个选择","取消","确认",on_text_window,NULL);
+    if(window==NULL){
+        sdlgui_message_fmt("无法打开文本确认窗口：%s",SDL_GetError());
+    }
+}
+
+static void on_message_box(vwindow_message_box_t *window,int confirm){
+    (void)window;
+    if(showcase_messages){
+        sdlgui_message_fmt("消息框：%s",confirm?"确认":"取消");
+    }
+}
+
+static void on_message_box_open(int status,void *data){
+    if(status!=BUTTON_STATUS_TRIGGER){
+        return;
+    }
+    (void)data;
+    vwindow_message_box_t *box=vwindow_message_box_create(layout_root_get_layout(),
+        "消息框","这是一个基础消息框。","取消","确认",on_message_box,NULL);
+    if(box==NULL){
+        sdlgui_message_fmt("无法打开消息框：%s",SDL_GetError());
+    }
 }
 
 static void on_open_window(int status,void *data){
     (void)status;
     (void)data;
     layout_window_t *previous=sdlgui_window_current();
-    layout_window_t *window=sdlgui_window_create(
-        "SDLGUI 文本阅读",500,320,SDL_WINDOW_RESIZABLE|SDL_WINDOW_HIGH_PIXEL_DENSITY
+    vwindow_t *window=vwindow_create(sizeof(vwindow_t),layout_root_get_layout(),
+        "SDLGUI 文本阅读",SDLGUI_DEFAULT_WINDOW_FLAG,300,210,
+        LAYOUT_SUBWINDOW_ENTER_FADE,LAYOUT_SUBWINDOW_DISMISS_LAST,
+        500.0f,320.0f,ALIGN_POS_TOP_LEFT,ALIGN_SIZE_FILL
     );
-    if(!window||!sdlgui_window_set_current(window)){
-        sdlgui_window_close(window);
+    if(!window||!vwindow_set_current(window)){
+        vwindow_close(window);
         sdlgui_message_fmt("无法打开新窗口：%s",SDL_GetError());
         return;
     }
 
     sdlgui_set_min_window_size(300,210);
-    layout_t *root=layout_root_get_layout();
+    layout_t *root=vwindow_root(window);
     root->name="showcase-window";
     TTF_Font *font=theme_obtain_font(theme_get_font(TEXT_TITLE),theme_get_text_size(TEXT_TITLE));
     layout_label_t *title=layout_label_create(
@@ -180,11 +223,11 @@ static void on_open_window(int status,void *data){
     );
     widget_button_t *close=widget_button_create(
         root,150,ALIGN_POS(ALIGN_CENTER,ALIGN_END,0,-16),ALIGN_SIZE_FIXED,
-        "关闭窗口",on_close_window,NULL
+        "关闭窗口",on_close_window,window
     );
     sdlgui_window_set_current(previous);
     if(!title||!box||!close){
-        sdlgui_window_close(window);
+        vwindow_close(window);
         sdlgui_message("无法创建子窗口控件");
         return;
     }
@@ -406,17 +449,17 @@ static void showcase_layout(void *p){
     /* 按钮 */
     set_label_box(view->button_section,x,y,left_w,22.0f);
     y+=24.0f;
-    float normal_w=wide?150.0f:SDL_min(150.0f,(left_w-gap)*0.45f);
-    float subtitle_w=wide?190.0f:SDL_min(190.0f,left_w-gap-normal_w);
-    set_box(layout_base(view->window_button),x,y,normal_w,32.0f);
-    set_box(layout_base(view->subtitle_button),x+normal_w+gap,y,subtitle_w,32.0f);
+    float button_w=(left_w-gap*3.0f)/4.0f;
+    set_box(layout_base(view->window_button),x,y,button_w,32.0f);
+    set_box(layout_base(view->subtitle_button),x+button_w+gap,y,button_w,32.0f);
+    set_box(layout_base(view->text_window_button),x+(button_w+gap)*2.0f,y,button_w,32.0f);
+    set_box(layout_base(view->message_box_button),x+(button_w+gap)*3.0f,y,button_w,32.0f);
     y+=32.0f+14.0f;
 
     /* 复选框与开关 */
     set_label_box(view->checkbox_section,x,y,left_w,22.0f);
     y+=26.0f;
-    set_box(layout_base(view->checkbox),x,y+2.0f,18.0f,18.0f);
-    set_label_box(view->checkbox_label,x+26.0f,y,SDL_max(80.0f,left_w-26.0f),22.0f);
+    set_box(&view->checkbox_text->l.l,x,y,left_w,24.0f);
     y+=26.0f;
     float switch_w=layout_base(view->switch_widget)->width;
     float switch_h=layout_base(view->switch_widget)->height;
@@ -624,16 +667,18 @@ static int build_page(void){
     view->button_section=layout_label_create(parent,100.0f,22.0f,ALIGN_POS_FREE,ALIGN_SIZE_FIXED,
         ALIGN_POS_LEFT,subtitle_font,"按钮",theme_get_text_color(TEXT_TITLE));
     view->window_button=widget_button_create(parent,150.0f,ALIGN_POS_FREE,ALIGN_SIZE_FIXED,
-        "打开新窗口",on_open_window,NULL);
+        "新窗口",on_open_window,NULL);
     view->subtitle_button=widget_button_create_subtitle(parent,190.0f,ALIGN_POS_FREE,ALIGN_SIZE_FIXED,
-        "副标题按钮",on_button,"副标题按钮被点击");
+        "副标题",on_button,"副标题按钮被点击");
+    view->text_window_button=widget_button_create(parent,190.0f,ALIGN_POS_FREE,ALIGN_SIZE_FIXED,
+        "文本确认",on_text_window_open,NULL);
+    view->message_box_button=widget_button_create(parent,190.0f,ALIGN_POS_FREE,ALIGN_SIZE_FIXED,
+        "消息框",on_message_box_open,NULL);
 
     view->checkbox_section=layout_label_create(parent,100.0f,22.0f,ALIGN_POS_FREE,ALIGN_SIZE_FIXED,
         ALIGN_POS_LEFT,subtitle_font,"复选框与消息开关",theme_get_text_color(TEXT_TITLE));
-    view->checkbox=widget_checkbox_create(parent,ALIGN_POS_FREE,ALIGN_SIZE_FIXED,
-        on_checkbox,NULL);
-    view->checkbox_label=layout_label_create(parent,100.0f,22.0f,ALIGN_POS_FREE,ALIGN_SIZE_FIXED,
-        ALIGN_POS_LEFT,body_font,"启用选项",theme_get_text_color(TEXT_CONTEXT));
+    view->checkbox_text=widget_checkbox_text_create(parent,ALIGN_POS_FREE,ALIGN_SIZE_FIXED,
+        "启用选项",on_checkbox,NULL);
     view->switch_widget=widget_switch_create(parent,ALIGN_POS_FREE,ALIGN_SIZE_FIXED,
         on_switch,NULL);
     view->switch_label=layout_label_create(parent,100.0f,22.0f,ALIGN_POS_FREE,ALIGN_SIZE_FIXED,
@@ -782,7 +827,7 @@ static int build_page(void){
         theme_get_text_color(TEXT_SUBTITLE));
 
     view->item_tab=layout_subwindow_create(layout_root_get_layout(),
-        LAYOUT_SUBWINDOW_ENTER_FADE,LAYOUT_SUBWINDOW_DISMISS_LAST,
+        LAYOUT_SUBWINDOW_ENTER_FADE,LAYOUT_SUBWINDOW_DISMISS_LAST,240,
         100.0f,100.0f,ALIGN_POS_CENTER,ALIGN_SIZE_OFFSET(-48.0f,-48.0f));
     if(view->item_tab!=NULL){
         layout_t *page=layout_subwindow_get_content(view->item_tab);
@@ -811,9 +856,10 @@ static int build_page(void){
     SHOWCASE_FAILED(view->button_section);
     SHOWCASE_FAILED(view->window_button);
     SHOWCASE_FAILED(view->subtitle_button);
+    SHOWCASE_FAILED(view->text_window_button);
+    SHOWCASE_FAILED(view->message_box_button);
     SHOWCASE_FAILED(view->checkbox_section);
-    SHOWCASE_FAILED(view->checkbox);
-    SHOWCASE_FAILED(view->checkbox_label);
+    SHOWCASE_FAILED(view->checkbox_text);
     SHOWCASE_FAILED(view->switch_widget);
     SHOWCASE_FAILED(view->switch_label);
     SHOWCASE_FAILED(view->progress);
@@ -851,7 +897,7 @@ static int rebuild_page_ui(void){
         return 0;
     }
     int on=showcase->switch_widget->on;
-    int checked=showcase->checkbox->on;
+    int checked=showcase->checkbox_text->checkbox->on;
     if(showcase->menu!=NULL){
         widget_menu_destroy(showcase->menu);
         showcase->menu=NULL;
@@ -869,7 +915,7 @@ static int rebuild_page_ui(void){
     showcase_point_theme();
     showcase_messages=on;
     set_switch_immediate(showcase->switch_widget,on);
-    widget_checkbox_set(showcase->checkbox,checked);
+    widget_checkbox_text_set(showcase->checkbox_text,checked);
     layout_root_update();
     return 1;
 }
@@ -1298,17 +1344,22 @@ static int check_button_layout(layout_button_t *button,layout_type_t type){
 }
 
 static int check_button_widgets(void){
-    widget_checkbox_t *cb=showcase->checkbox;
+    widget_checkbox_text_t *cb=showcase->checkbox_text;
     if(!check_button_layout(&showcase->window_button->l,WIDGET_BUTTON)||
         !check_button_layout(&showcase->switch_widget->l,WIDGET_SWITCH)||
-        !check_button_layout(&cb->l,WIDGET_CHECKBOX)){
+        !cb||!layout_is(&cb->l.l,WIDGET_CHECKBOX_TEXT)||
+        !layout_is(&cb->l.l,LAYOUT_BUTTON)||!layout_is(&cb->l.l,LAYOUT_DEFAULT)||
+        cb->checkbox==NULL||!layout_is(&cb->checkbox->l,WIDGET_CHECKBOX)||cb->text==NULL){
         return 0;
     }
 
-    /* 复选框拖出后松开不切换，再次点击仍能正常触发。 */
-    layout_t *l=layout_base(cb);
-    int before=cb->on;
-    sdlgui_set_mouse_pos(l->x+l->width/2,l->y+l->height/2);
+    /* 文本区域按下后拖出再松开不切换，再次点击文本仍能切换复选框。 */
+    layout_t *l=layout_base(&cb->l);
+    sdlgui_render_frame();
+    int before=cb->checkbox->on;
+    float x=cb->text->x+cb->text->width/2.0f;
+    float y=l->y+l->height/2.0f;
+    sdlgui_set_mouse_pos(x,y);
     sdlgui_render_frame();
     sdlgui_set_mouse_button(1,0,0,0,0);
     sdlgui_render_frame();
@@ -1316,12 +1367,17 @@ static int check_button_widgets(void){
     sdlgui_render_frame();
     sdlgui_set_mouse_button(0,0,0,0,0);
     sdlgui_render_frame();
-    if(cb->on!=before){
+    if(cb->checkbox->on!=before){
         return 0;
     }
-    check_click(l);
-    int changed=cb->on!=before;
-    widget_checkbox_set(cb,before);
+    sdlgui_set_mouse_pos(x,y);
+    sdlgui_render_frame();
+    sdlgui_set_mouse_button(1,0,0,0,0);
+    sdlgui_render_frame();
+    sdlgui_set_mouse_button(0,0,0,0,0);
+    sdlgui_render_frame();
+    int changed=cb->checkbox->on!=before;
+    widget_checkbox_text_set(cb,before);
     return changed;
 }
 

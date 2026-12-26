@@ -17,14 +17,15 @@ SDLGUI 是一个 C99 界面库，基于 SDL3、SDL3_ttf 和 SDL3_image。
    - `layout_create()` 只接收一个事件处理函数，位置和尺寸对齐参数随构造函数传入。
    - 文本对象支持拖选、双击选词、Shift 扩选、复制，以及 HTTP、HTTPS、本地 `file:///` 链接高亮和点击打开。
 3. `theme.h`：加载主题配置和配色切片，按系统亮暗切换，缓存字体和图标，并提供颜色、尺寸、时长、文字颜色和字体族查询。
-4. `widget.h`：主题化控件，包括按钮、开关、复选框、选择器、tabs、侧栏、滑块、进度条、通用行项（开关、按钮、选择器、标签页入口）、行项列表、提示消息和手柄光标。
+4. `widget.h`：主题化控件，包括按钮、开关、复选框、带右侧文本的复选框、选择器、tabs、侧栏、滑块、进度条、通用行项（开关、按钮、选择器、标签页入口）、行项列表、提示消息和手柄光标。
    - `widget_progress_create(parent,200.0f,ALIGN_POS_CENTER,ALIGN_SIZE_FIXED,0.6f)` 创建完成度为 60% 的横向进度条。用 `widget_progress_set_value()` 更新比例，范围为 0 到 1。主题可配置 `progress.height`、`progress.rrect`、`progress.track` 和 `progress.fill`。
    - 安装开始时调用 `widget_progress_set_busy(progress,1)`。进度达到 100% 后，进度条上的斜条纹向右循环滚动，进度回落时自动暂停。安装结束时调用 `widget_progress_set_busy(progress,0)`，保留当前进度。主题项 `progress.animation_time` 指定循环周期，默认 1400 毫秒，设为 0 可禁用动画。
    - `widget_controller_point_create()` 创建手柄光标，默认主题用双层同心圆图标，详见下方“手柄光标”。
 5. `input.h`：输入框布局和输入框控件，支持文本编辑、选区、复制剪切、横向滚动、占位文字、左侧图标、清除按钮和输入法候选窗定位。
 6. `selection.h`：输入框和普通文本共用的选择手势、选词、剪贴板复制和选区绘制。
-7. 内置资源：嵌入默认字体、缺省图标和 CDS。CDS 是库的内部依赖，公开头文件不包含 CDS 头文件；Linux/macOS 动态库隐藏 CDS 符号，不导出 `confc_*`、`ini_*` 等内部接口。
-8. `sdlgui_i18n.h`：独立管理 gettext 域名、locale 和翻译目录查找，不随窗口或主题加载自动启用。
+7. `vwindow.h`：按宿主窗口的宽窄模式创建内嵌子窗口或独立窗口。
+8. 内置资源：嵌入默认字体、缺省图标和 CDS。CDS 是库的内部依赖，公开头文件不包含 CDS 头文件；Linux/macOS 动态库隐藏 CDS 符号，不导出 `confc_*`、`ini_*` 等内部接口。
+9. `sdlgui_i18n.h`：独立管理 gettext 域名、locale 和翻译目录查找，不随窗口或主题加载自动启用。
 
 ## 安装及使用
 
@@ -341,15 +342,44 @@ APK 里的 assets 不能直接用 fopen 读取：展示页启动时调用 `sdlgu
 
 ### 子窗口
 
-`layout_subwindow_create()` 创建与父布局同大的覆盖层，内容容器通过
-`layout_subwindow_get_content()` 取得，可按需设置大小和对齐。进入与退出方向由
-`LAYOUT_SUBWINDOW_ENTER_FADE/LEFT/RIGHT/TOP/BOTTOM` 指定。背景上有一个与父布局同大的
-点击判定框，点击内容外背景时的行为由 `layout_subwindow_dismiss_t` 设置：
+`layout_subwindow_create()` 创建与父布局同大的覆盖层和与父布局同大的点击判定框，
+创建时通过 `duration` 参数指定进入/退出动画时长（毫秒）。第一层只负责动画和判定，
+子窗口本身不绘制不透明背景，只渲染第二层内容容器里的控件；打开期间父布局及其页面
+继续绘制和更新，只有鼠标由子窗口独占，因此不会遮蔽下面的页面。
+实际内容可通过 `layout_subwindow_get_content()` 取得并按需设置大小和对齐；更新时误挂在
+第一层的子布局会移入第二层内容容器再更新。进入与退出方向由
+`LAYOUT_SUBWINDOW_ENTER_FADE/LEFT/RIGHT/TOP/BOTTOM` 指定。点击内容外背景时的行为由
+`layout_subwindow_dismiss_t` 设置：
 `NONE` 不退出，`ALWAYS` 立即禁用该子窗口，`LAST` 仅在该子窗口是最后一层时退出。
 子窗口可用 `layout_subwindow_set_dismiss()` 在运行时切换行为，用
 `layout_subwindow_enable()` / `layout_subwindow_disable()` 打开和关闭，
-`layout_subwindow_back()` 关闭当前窗口最后打开的一层。动画时长读取主题项
-`subwindow.animation_time`。
+`layout_subwindow_back()` 关闭当前窗口最后打开的一层。
+
+### 虚拟窗口
+
+`vwindow.h` 提供跨宽窄布局的窗口封装。`vwindow_create()` 分配 `siz` 字节（至少
+`sizeof(vwindow_t)`），接受宽模式独立窗口的最小宽度/高度参数，并从 `parent` 节点找到所属窗口选择形态：窄模式在宿主根布局上挂接
+并打开内嵌子窗口，宽模式创建一个新的独立窗口。宽模式使用 `title`、`flags` 和取整后的
+`w/h` 尺寸；窄模式使用 `w/h`、`align_pos`、`align_size` 创建子窗口内容，并用
+`enter`/`dismiss` 控制动画和背景点击行为。创建后不会切换当前窗口，先调用
+`vwindow_set_current()` 或 `sdlgui_window_set_current(vwindow_window())`，再用
+`vwindow_root()` 取得内容根布局。`vwindow_is_embedded()` 区分两种形态，
+`vwindow_close()` 关闭当前虚拟窗口。
+
+`vwindow_text_create()` 创建带背景、可滚动文本框、取消/确认按钮和可选复选框的文本确认窗口。
+第一个参数是 `parent` 节点，函数从它找到所属窗口和根布局。窄模式的内嵌子窗口从下向上滑入；
+宽模式新建独立窗口，尺寸使用 `VWINDOW_TEXT_DEFAULT_WIDTH/HEIGHT`（默认 480×640 竖版），窗口标志使用
+`SDLGUI_DEFAULT_WINDOW_FLAG`，并把新窗口的 `forced_window_mode` 设为宽模式以强制宽样式。
+`checkbox` 为 `NULL` 时不创建复选框，否则使用 `widget_checkbox_text_t` 创建可点击整行的复选框和右侧标签。
+复选框放在按钮行上方，避免与按钮冲突。
+确认或取消按钮触发时调用 `callback(window,confirm)`（`confirm` 为 1 表示确认、0 表示取消），
+随后自动关闭窗口；回调内可通过 `window->checkbox->on` 读取勾选状态、通过 `window->data`
+读取用户数据。
+
+`vwindow_message_box_create()` 提供类似 Windows 的基础消息框：显示一条可换行、可选择的
+消息和取消/确认按钮，没有复选框。窗口形态、动画方向和宽模式强制宽样式与
+`vwindow_text_create()` 相同，默认固定尺寸为 240×80（不可调整大小）。触发按钮后先关闭窗口，
+再回调 `callback(window,confirm)`，可通过 `window->data` 读取用户数据。
 
 ### 文本选区和链接
 
@@ -378,6 +408,9 @@ text->url_ctrl_jump=1;
 
 窗口逻辑宽度达到 808 点时使用宽模式，低于该值时使用窄模式。Android 按屏幕密度换算为 dp。
 应用可调用 `layout_set_wide_width(720)` 调整分界值，传入 0 恢复默认值，下一次根布局更新时生效。
+`layout_window_t.forced_window_mode` 可强制指定窗口模式：`LAYOUT_WINDOW_AUTO`（默认按宽度判断）、
+`LAYOUT_WINDOW_NARROW` 或 `LAYOUT_WINDOW_WIDE`。`SDLGUI_DEFAULT_WINDOW_FLAG` 是单窗口
+`sdlgui_init()` 使用的默认窗口标志，`sdlgui_window_create()` 等接口可传入该值。
 
 新建或重新挂接页面时，先用 `layout_window_mode()` 读取当前模式。模式变化时，
 根布局在处理鼠标和更新布局之前，向整棵布局树广播一次 `LAYOUT_EV_WINDOW_MODE_CHANGED`。

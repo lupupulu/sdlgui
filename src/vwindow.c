@@ -1,0 +1,434 @@
+/*
+ * Copyright (C) 2026 Zhang Cw
+ *
+ * This file is part of pacman-gui.
+ *
+ * pacman-gui is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Lesser General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * pacman-gui is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU Lesser General Public License for more details.
+ *
+ * You should have received a copy of the GNU Lesser General Public License
+ * along with pacman-gui.  If not, see <https://www.gnu.org/licenses/>.
+ *
+ * SPDX-License-Identifier: LGPL-3.0-or-later
+ */
+
+#include <stdlib.h>
+#include <string.h>
+#include <SDL3/SDL.h>
+#include "vwindow.h"
+#include "sdlgui_i18n.h"
+
+#define VWINDOW_SUBWINDOW_ANIMATION_TIME 240
+
+static int vwindow_embedded(const vwindow_t *vwindow){
+    return layout_is(vwindow,LAYOUT_SUBWINDOW);
+}
+
+static layout_window_t *vwindow_parent_window(void *parent){
+    if(parent==NULL){
+        return sdlgui_window_current();
+    }
+    if(layout_is(parent,LAYOUT_WINDOW)){
+        return (layout_window_t *)parent;
+    }
+    return layout_get_window(parent);
+}
+
+static int vwindow_init(layout_window_t *owner,vwindow_t *vwindow,const char *title,SDL_WindowFlags flags,
+    int min_width,int min_height,
+    layout_subwindow_enter_t enter,layout_subwindow_dismiss_t dismiss,
+    float w,float h,align_pos_t align_pos,align_size_t align_size){
+    if(owner==NULL){
+        SDL_SetError(_("VWindow host window not found"));
+        return 0;
+    }
+    if(!(w>0.0f)||!(h>0.0f)){
+        SDL_SetError(_("VWindow requires a positive size"));
+        return 0;
+    }
+    memset(vwindow,0,sizeof(*vwindow));
+
+    if(owner->window_mode==LAYOUT_WINDOW_NARROW){
+        layout_window_t *previous=sdlgui_window_current();
+        if(!sdlgui_window_set_current(owner)){
+            return 0;
+        }
+        layout_subwindow_t *subwindow=layout_subwindow_create_in(&vwindow->subwindow,
+            sizeof(*vwindow),sdlgui_window_root(owner),enter,dismiss,
+            VWINDOW_SUBWINDOW_ANIMATION_TIME,w,h,align_pos,align_size
+        );
+        if(subwindow==NULL){
+            sdlgui_window_set_current(previous);
+            return 0;
+        }
+        layout_subwindow_enable(subwindow);
+        if(!subwindow->opening){
+            layout_detach(&subwindow->l.l);
+            layout_delete(&subwindow->l.l);
+            SDL_SetError(_("VWindow host layout is already covered"));
+            sdlgui_window_set_current(previous);
+            return 0;
+        }
+        subwindow->l.l.need_free=1;
+        sdlgui_window_set_current(previous);
+        return 1;
+    }
+
+    layout_window_t *window=&vwindow->window;
+    if(!sdlgui_window_create_in(window,title?title:"",
+        (int)SDL_roundf(w),(int)SDL_roundf(h),flags)){
+        return 0;
+    }
+    if(min_width>0||min_height>0){
+#ifndef SDL_PLATFORM_ANDROID
+        SDL_SetWindowMinimumSize(window->window,
+            min_width>0?min_width:0,min_height>0?min_height:0);
+#endif
+    }
+    window->owned_storage=1;
+    return 1;
+}
+
+vwindow_t *vwindow_create(size_t siz,void *parent,const char *title,SDL_WindowFlags flags,
+    int min_width,int min_height,
+    layout_subwindow_enter_t enter,layout_subwindow_dismiss_t dismiss,
+    float w,float h,align_pos_t align_pos,align_size_t align_size){
+    if(siz<sizeof(vwindow_t)){
+        SDL_SetError(_("VWindow size is too small"));
+        return NULL;
+    }
+    layout_window_t *owner=vwindow_parent_window(parent);
+    vwindow_t *vwindow=calloc(1,siz);
+    if(vwindow==NULL){
+        SDL_OutOfMemory();
+        return NULL;
+    }
+    if(!vwindow_init(owner,vwindow,title,flags,min_width,min_height,
+        enter,dismiss,w,h,align_pos,align_size)){
+        free(vwindow);
+        return NULL;
+    }
+    return vwindow;
+}
+
+int vwindow_is_embedded(const vwindow_t *vwindow){
+    return vwindow_embedded(vwindow);
+}
+
+layout_window_t *vwindow_window(vwindow_t *vwindow){
+    if(vwindow==NULL){
+        return NULL;
+    }
+    if(layout_is(vwindow,LAYOUT_WINDOW)){
+        return (layout_window_t *)vwindow;
+    }
+    if(vwindow_embedded(vwindow)){
+        return layout_get_window(vwindow);
+    }
+    return NULL;
+}
+
+layout_t *vwindow_root(vwindow_t *vwindow){
+    if(vwindow==NULL){
+        return NULL;
+    }
+    if(vwindow_embedded(vwindow)){
+        return layout_subwindow_get_content((layout_subwindow_t *)vwindow);
+    }
+    if(layout_is(vwindow,LAYOUT_WINDOW)){
+        return sdlgui_window_root((layout_window_t *)vwindow);
+    }
+    return NULL;
+}
+
+int vwindow_set_current(vwindow_t *vwindow){
+    layout_window_t *window=vwindow_window(vwindow);
+    return window!=NULL?sdlgui_window_set_current(window):0;
+}
+
+void vwindow_set_dismiss(vwindow_t *vwindow,layout_subwindow_dismiss_t dismiss){
+    if(vwindow!=NULL&&vwindow_embedded(vwindow)){
+        layout_subwindow_set_dismiss((layout_subwindow_t *)vwindow,dismiss);
+    }
+}
+
+void vwindow_close(vwindow_t *vwindow){
+    if(vwindow==NULL){
+        return;
+    }
+    if(vwindow_embedded(vwindow)){
+        layout_subwindow_disable((layout_subwindow_t *)vwindow);
+    }else if(layout_is(vwindow,LAYOUT_WINDOW)){
+        sdlgui_window_close((layout_window_t *)vwindow);
+    }
+}
+
+/* 尚未交给用户前放弃对象：内嵌子窗口立即释放，独立窗口请求帧末回收。 */
+static void vwindow_discard(vwindow_t *vwindow){
+    if(vwindow==NULL){
+        return;
+    }
+    if(vwindow_embedded(vwindow)){
+        layout_t *l=(layout_t *)vwindow;
+        layout_detach(l);
+        layout_delete(l);
+    }else if(layout_is(vwindow,LAYOUT_WINDOW)){
+        sdlgui_window_close((layout_window_t *)vwindow);
+    }
+}
+
+static void vwindow_text_activate(vwindow_text_t *view,int confirm){
+    if(view==NULL){
+        return;
+    }
+    vwindow_text_callback_func callback=view->callback;
+    view->callback=NULL;
+    vwindow_close(&view->l);
+    if(callback!=NULL){
+        callback(view,confirm);
+    }
+}
+
+static void vwindow_text_cancel_click(int status,void *data){
+    if(status==BUTTON_STATUS_TRIGGER){
+        vwindow_text_activate((vwindow_text_t *)data,0);
+    }
+}
+
+static void vwindow_text_confirm_click(int status,void *data){
+    if(status==BUTTON_STATUS_TRIGGER){
+        vwindow_text_activate((vwindow_text_t *)data,1);
+    }
+}
+
+vwindow_text_t *vwindow_text_create(void *parent,const char *title,
+    const char *text,const char *checkbox,const char *cancel_text,const char *confirm_text,
+    vwindow_text_callback_func callback,void *data){
+    /* 窄模式的内容从下向上滑入；确认窗口不允许点背景直接关闭。 */
+    vwindow_text_t *view=(vwindow_text_t *)vwindow_create(sizeof(*view),parent,title,
+        SDLGUI_DEFAULT_WINDOW_FLAG,0,0,LAYOUT_SUBWINDOW_ENTER_BOTTOM,
+        LAYOUT_SUBWINDOW_DISMISS_NONE,VWINDOW_TEXT_DEFAULT_WIDTH,
+        VWINDOW_TEXT_DEFAULT_HEIGHT,ALIGN_POS_TOP_LEFT,ALIGN_SIZE_FILL);
+    if(view==NULL){
+        return NULL;
+    }
+    view->callback=callback;
+    view->data=data;
+
+    layout_window_t *previous=sdlgui_window_current();
+    layout_window_t *window=vwindow_window(&view->l);
+    layout_t *root=vwindow_root(&view->l);
+    if(window==NULL||root==NULL||!sdlgui_window_set_current(window)){
+        vwindow_discard(&view->l);
+        return NULL;
+    }
+    if(!vwindow_is_embedded(&view->l)){
+        window->forced_window_mode=LAYOUT_WINDOW_WIDE;
+        layout_root_resize((int)layout_root_width(),(int)layout_root_height());
+    }
+
+    view->background=layout_rect_create(root,
+        VWINDOW_TEXT_DEFAULT_WIDTH,VWINDOW_TEXT_DEFAULT_HEIGHT,
+        ALIGN_POS_TOP_LEFT,ALIGN_SIZE_FILL,theme_get_color("color.1"));
+    if(view->background==NULL){
+        sdlgui_window_set_current(previous);
+        vwindow_discard(&view->l);
+        return NULL;
+    }
+    view->cancel=widget_button_create(root,140.0f,
+        ALIGN_POS(ALIGN_END,ALIGN_END,-172.0f,-14.0f),ALIGN_SIZE_FIXED,
+        cancel_text,vwindow_text_cancel_click,view
+    );
+    view->confirm=widget_button_create(root,140.0f,
+        ALIGN_POS(ALIGN_END,ALIGN_END,-16.0f,-14.0f),ALIGN_SIZE_FIXED,
+        confirm_text,vwindow_text_confirm_click,view
+    );
+    if(view->cancel==NULL||view->confirm==NULL){
+        sdlgui_window_set_current(previous);
+        vwindow_discard(&view->l);
+        return NULL;
+    }
+
+    float button_height=layout_base(view->cancel)->height;
+    float reserved=72.0f;
+    if(checkbox!=NULL){
+        widget_checkbox_text_t *toggle=widget_checkbox_text_create(root,
+            ALIGN_POS(ALIGN_START,ALIGN_END,24.0f,-(14.0f+button_height+8.0f)),
+            ALIGN_SIZE_FIXED,checkbox,NULL,NULL
+        );
+        if(toggle==NULL){
+            sdlgui_window_set_current(previous);
+            vwindow_discard(&view->l);
+            return NULL;
+        }
+        reserved=14.0f+button_height+8.0f+
+            layout_base(&toggle->l)->height+12.0f;
+        view->checkbox=toggle->checkbox;
+        view->checkbox_text=toggle->text;
+    }
+    view->textbox=widget_textbox_create(root,
+        SDL_max(1.0f,VWINDOW_TEXT_DEFAULT_WIDTH-32.0f),
+        SDL_max(1.0f,VWINDOW_TEXT_DEFAULT_HEIGHT-reserved-12.0f),
+        ALIGN_POS(ALIGN_CENTER,ALIGN_START,0.0f,12.0f),
+        ALIGN_SIZE_OFFSET(-32.0f,-(reserved+12.0f)),text
+    );
+    if(view->textbox==NULL){
+        sdlgui_window_set_current(previous);
+        vwindow_discard(&view->l);
+        return NULL;
+    }
+    sdlgui_window_set_current(previous);
+    return view;
+}
+
+static float vwindow_message_measure(TTF_Font *font,const char *message,float width){
+    if(message==NULL||message[0]=='\0'||font==NULL){
+        return font!=NULL&&TTF_GetFontHeight(font)>0?(float)TTF_GetFontHeight(font):1.0f;
+    }
+    draft_text_t *text=draft_create_text(ALIGN_POS_TOP_LEFT,ALIGN_SIZE_FIXED,font,
+        (char *)message,width,0.0f,theme_get_text_color(TEXT_CONTEXT));
+    float height=text!=NULL?text->height:0.0f;
+    if(text!=NULL){
+        draft_text_clear(text);
+        free(text);
+    }
+    if(height<=0.0f&&font!=NULL&&TTF_GetFontHeight(font)>0){
+        height=(float)TTF_GetFontHeight(font);
+    }
+    return SDL_max(1.0f,height);
+}
+
+static void vwindow_message_box_activate(vwindow_message_box_t *view,int confirm){
+    if(view==NULL){
+        return;
+    }
+    vwindow_message_box_callback_func callback=view->callback;
+    view->callback=NULL;
+    vwindow_close(&view->l);
+    if(callback!=NULL){
+        callback(view,confirm);
+    }
+}
+
+static void vwindow_message_box_cancel_click(int status,void *data){
+    if(status==BUTTON_STATUS_TRIGGER){
+        vwindow_message_box_activate((vwindow_message_box_t *)data,0);
+    }
+}
+
+static void vwindow_message_box_confirm_click(int status,void *data){
+    if(status==BUTTON_STATUS_TRIGGER){
+        vwindow_message_box_activate((vwindow_message_box_t *)data,1);
+    }
+}
+
+vwindow_message_box_t *vwindow_message_box_create(void *parent,const char *title,
+    const char *message,const char *cancel_text,const char *confirm_text,
+    vwindow_message_box_callback_func callback,void *data){
+    /* 消息框固定大小：沿用默认标志，但不设置可调整大小。 */
+    SDL_WindowFlags flags=SDLGUI_DEFAULT_WINDOW_FLAG&~SDL_WINDOW_RESIZABLE;
+    vwindow_message_box_t *view=(vwindow_message_box_t *)vwindow_create(sizeof(*view),
+        parent,title,flags,
+        (int)VWINDOW_MESSAGE_BOX_DEFAULT_WIDTH,(int)VWINDOW_MESSAGE_BOX_DEFAULT_HEIGHT,
+        LAYOUT_SUBWINDOW_ENTER_BOTTOM,LAYOUT_SUBWINDOW_DISMISS_NONE,
+        VWINDOW_MESSAGE_BOX_DEFAULT_WIDTH,VWINDOW_MESSAGE_BOX_DEFAULT_HEIGHT,
+        ALIGN_POS_TOP_LEFT,ALIGN_SIZE_FILL);
+    if(view==NULL){
+        return NULL;
+    }
+    view->callback=callback;
+    view->data=data;
+
+    layout_window_t *previous=sdlgui_window_current();
+    layout_window_t *window=vwindow_window(&view->l);
+    layout_t *root=vwindow_root(&view->l);
+    if(window==NULL||root==NULL||!sdlgui_window_set_current(window)){
+        vwindow_discard(&view->l);
+        return NULL;
+    }
+    if(!vwindow_is_embedded(&view->l)){
+        window->forced_window_mode=LAYOUT_WINDOW_WIDE;
+        layout_root_resize((int)layout_root_width(),(int)layout_root_height());
+    }
+
+    view->background=layout_rect_create(root,
+        VWINDOW_MESSAGE_BOX_DEFAULT_WIDTH,VWINDOW_MESSAGE_BOX_DEFAULT_HEIGHT,
+        ALIGN_POS_TOP_LEFT,ALIGN_SIZE_FILL,theme_get_color("color.1"));
+    if(view->background==NULL){
+        sdlgui_window_set_current(previous);
+        vwindow_discard(&view->l);
+        return NULL;
+    }
+    view->background->border_color=theme_color_or("button.border",
+        theme_get_color("divider"));
+    float margin=16.0f;
+    float gap=8.0f;
+    float bottom=10.0f;
+    float label_y=8.0f;
+    float label_width=SDL_max(1.0f,VWINDOW_MESSAGE_BOX_DEFAULT_WIDTH-margin*2.0f);
+    float label_height=1.0f;
+    float button_width=1.0f;
+    TTF_Font *font=theme_obtain_font(theme_get_font(TEXT_CONTEXT),
+        theme_get_text_size(TEXT_CONTEXT));
+    if(vwindow_is_embedded(&view->l)){
+        layout_subwindow_t *subwindow=(layout_subwindow_t *)&view->l;
+        subwindow->duration=0;
+        float top=12.0f;
+        bottom=12.0f;
+        float button_height=theme_get_size("button.height");
+        if(button_height<1.0f){
+            button_height=1.0f;
+        }
+        float content_width=layout_root_width()*0.85f;
+        label_width=SDL_max(1.0f,content_width-margin*2.0f);
+        label_y=top;
+        label_height=vwindow_message_measure(font,message,label_width);
+        float content_height=top+label_height+gap+button_height+bottom;
+        root->align_pos=ALIGN_POS_CENTER;
+        root->align_size=ALIGN_SIZE(ALIGN_SCALE,ALIGN_FIXED,0.85f,content_height);
+        layout_align((sublayout_t *)root);
+        button_width=SDL_min(140.0f,
+            (content_width-margin*2.0f-gap)/2.0f);
+    }else{
+        float button_height=theme_get_size("button.height");
+        if(button_height<1.0f){
+            button_height=1.0f;
+        }
+        float reserved=8.0f+button_height+bottom+6.0f;
+        label_height=SDL_max(1.0f,VWINDOW_MESSAGE_BOX_DEFAULT_HEIGHT-reserved);
+        button_width=SDL_min(140.0f,
+            (VWINDOW_MESSAGE_BOX_DEFAULT_WIDTH-margin*2.0f-gap)/2.0f);
+    }
+    if(button_width<1.0f){
+        button_width=1.0f;
+    }
+    view->message=layout_label_create(root,label_width,label_height,
+        ALIGN_POS(ALIGN_START,ALIGN_START,margin,label_y),
+        ALIGN_SIZE(ALIGN_OFFSET,ALIGN_FIXED,-margin*2.0f,label_height),
+        ALIGN_POS_TOP_LEFT,font,message,theme_get_text_color(TEXT_CONTEXT)
+    );
+    if(view->message!=NULL){
+        view->message->text.selectable=1;
+    }
+    view->cancel=widget_button_create(root,button_width,
+        ALIGN_POS(ALIGN_END,ALIGN_END,-(margin+button_width+gap),-bottom),
+        ALIGN_SIZE_FIXED,cancel_text,vwindow_message_box_cancel_click,view
+    );
+    view->confirm=widget_button_create(root,button_width,
+        ALIGN_POS(ALIGN_END,ALIGN_END,-margin,-bottom),ALIGN_SIZE_FIXED,
+        confirm_text,vwindow_message_box_confirm_click,view
+    );
+    sdlgui_window_set_current(previous);
+    if(view->message==NULL||view->cancel==NULL||view->confirm==NULL){
+        vwindow_discard(&view->l);
+        return NULL;
+    }
+    return view;
+}

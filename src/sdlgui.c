@@ -497,7 +497,7 @@ int sdlgui_create_window(const char *title,int width,int height){
         return SDL_SetError(_("Initialize SDLGUI video before creating a window"));
     }
     if(!SDL_CreateWindowAndRenderer(title,width,height,
-        SDL_WINDOW_RESIZABLE|SDL_WINDOW_HIGH_PIXEL_DENSITY,&sdlgui_current->owned_window,&sdlgui_current->owned_renderer)){
+        SDLGUI_DEFAULT_WINDOW_FLAG,&sdlgui_current->owned_window,&sdlgui_current->owned_renderer)){
         return 0;
     }
     sdlgui_current->window=sdlgui_current->owned_window;
@@ -611,7 +611,8 @@ void sdlgui_init(const char *title,int width,int height,const char *iconpath,con
 /* 主窗口静态存储，兼容初始化前的布局操作。附加窗口按创建顺序的逆序回收。 */
 #define WINDOW_INITIALIZER { \
     .l={.type=layout_window_type,.son_resizable=1,.enable=1,.active=1,.event=layout_default_event}, \
-    .ui_scale=1.0f,.wide_width=LAYOUT_DEFAULT_WIDE_WIDTH \
+    .ui_scale=1.0f,.wide_width=LAYOUT_DEFAULT_WIDE_WIDTH, \
+    .forced_window_mode=LAYOUT_WINDOW_AUTO \
 }
 static layout_window_t main_window=WINDOW_INITIALIZER;
 layout_window_t *sdlgui_current=&main_window;
@@ -684,6 +685,38 @@ static void sdlgui_window_clear(void){
     sdlgui_current->window=NULL;
 }
 
+static int sdlgui_window_init(layout_window_t *w,const char *title,int width,int height,SDL_WindowFlags flags){
+    if(!gui_ready||main_window.embedded){
+        SDL_SetError(_("Initialize a standalone SDLGUI window first"));
+        return 0;
+    }
+    *w=(layout_window_t)WINDOW_INITIALIZER;
+    if(!SDL_CreateWindowAndRenderer(title,width,height,flags,&w->owned_window,&w->owned_renderer)){
+        return 0;
+    }
+    w->window=w->owned_window;
+    w->renderer=w->owned_renderer;
+    layout_window_t *previous=sdlgui_current;
+    sdlgui_current=w;
+    if(!sdlgui_init_layout()){
+        sdlgui_window_clear();
+        sdlgui_current=previous;
+        return 0;
+    }
+    w->ui_scale_locked=1;
+    sdlgui_current=previous;
+    w->next=main_window.next;
+    main_window.next=w;
+    return 1;
+}
+
+int sdlgui_window_create_in(layout_window_t *storage,const char *title,int width,int height,SDL_WindowFlags flags){
+    if(storage==NULL){
+        return SDL_SetError(_("Window storage is required"));
+    }
+    return sdlgui_window_init(storage,title,width,height,flags);
+}
+
 layout_window_t *sdlgui_window_create(const char *title,int width,int height,SDL_WindowFlags flags){
     if(!gui_ready||main_window.embedded){
         SDL_SetError(_("Initialize a standalone SDLGUI window first"));
@@ -694,25 +727,11 @@ layout_window_t *sdlgui_window_create(const char *title,int width,int height,SDL
         SDL_OutOfMemory();
         return NULL;
     }
-    *w=(layout_window_t)WINDOW_INITIALIZER;
-    if(!SDL_CreateWindowAndRenderer(title,width,height,flags,&w->owned_window,&w->owned_renderer)){
+    if(!sdlgui_window_init(w,title,width,height,flags)){
         free(w);
         return NULL;
     }
-    w->window=w->owned_window;
-    w->renderer=w->owned_renderer;
-    layout_window_t *previous=sdlgui_current;
-    sdlgui_current=w;
-    if(!sdlgui_init_layout()){
-        sdlgui_window_clear();
-        sdlgui_current=previous;
-        free(w);
-        return NULL;
-    }
-    w->ui_scale_locked=1;
-    sdlgui_current=previous;
-    w->next=main_window.next;
-    main_window.next=w;
+    w->owned_storage=1;
     return w;
 }
 
@@ -738,7 +757,9 @@ static void sdlgui_collect_windows(int all){
         sdlgui_current=w;
         sdlgui_window_clear();
         sdlgui_current=previous;
-        free(w);
+        if(w->owned_storage){
+            free(w);
+        }
     }
 }
 

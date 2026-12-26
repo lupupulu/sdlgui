@@ -56,6 +56,7 @@ void layout_mouse(void *l);  /* 调用子布局的 mouse，并递归遍历子布
 struct layout_rect_t{
     layout_t l;
     uint32_t color;
+    uint32_t border_color; /* alpha 为 0 时不绘制边框 */
 }; // 测试用矩形布局
 void layout_rect_draw(void *l);
 layout_rect_t *layout_rect_create(void *parent,float w,float h,align_pos_t align_pos,align_size_t align_size,uint32_t color);
@@ -292,10 +293,17 @@ struct layout_subwindow_t{
 };
 
 /* 创建时隐藏，content 使用 w/h 及 align_pos/align_size 定位在子窗口背景内。
- * enter 决定进入/退出动画，dismiss 决定点击内容外背景时的行为。
- * 默认关闭后可复用，临时窗口可设置 delete_on_close。 */
+ * enter 决定进入/退出动画，dismiss 决定点击内容外背景时的行为，duration 是
+ * 进入/退出动画时长（毫秒，0 为立即完成）。默认关闭后可复用，临时窗口可设置
+ * delete_on_close。 */
 layout_subwindow_t *layout_subwindow_create(void *parent,layout_subwindow_enter_t enter,
-    layout_subwindow_dismiss_t dismiss,float w,float h,align_pos_t align_pos,align_size_t align_size);
+    layout_subwindow_dismiss_t dismiss,uint64_t duration,
+    float w,float h,align_pos_t align_pos,align_size_t align_size);
+/* 在调用方提供的对齐存储中初始化子窗口，用于 vwindow 等固定地址封装。
+ * storage 至少容纳 layout_subwindow_t；不接管存储，失败时不释放它。 */
+layout_subwindow_t *layout_subwindow_create_in(void *storage,size_t size,void *parent,
+    layout_subwindow_enter_t enter,layout_subwindow_dismiss_t dismiss,uint64_t duration,
+    float w,float h,align_pos_t align_pos,align_size_t align_size);
 layout_t *layout_subwindow_get_content(layout_subwindow_t *subwindow);
 void layout_subwindow_set_dismiss(layout_subwindow_t *subwindow,layout_subwindow_dismiss_t dismiss);
 void layout_subwindow_enable(layout_subwindow_t *subwindow);

@@ -38,9 +38,13 @@ typedef struct layout_list_t layout_list_t;
 typedef struct layout_vlist_t layout_vlist_t;
 typedef struct layout_tab_t layout_tab_t;
 typedef struct layout_subwindow_t layout_subwindow_t;
+typedef union vwindow_t vwindow_t;
+typedef struct vwindow_text_t vwindow_text_t;
+typedef struct vwindow_message_box_t vwindow_message_box_t;
 typedef struct widget_button_t widget_button_t;
 typedef struct widget_switch_t widget_switch_t;
 typedef struct widget_checkbox_t widget_checkbox_t;
+typedef struct widget_checkbox_text_t widget_checkbox_text_t;
 typedef struct widget_selector_t widget_selector_t;
 typedef struct widget_tabs_t widget_tabs_t;
 typedef struct widget_sidebar_item_t widget_sidebar_item_t;
@@ -122,6 +126,7 @@ typedef enum {
 }layout_event_t;
 
 typedef enum {
+    LAYOUT_WINDOW_AUTO=-1,
     LAYOUT_WINDOW_NARROW,
     LAYOUT_WINDOW_WIDE
 }layout_window_mode_t;
@@ -172,6 +177,7 @@ typedef uint32_t layout_type_t;
     X(WIDGET_TEXTBOX,0x1011,widget_textbox,LAYOUT_DEFAULT,TYPE_END) \
     X(WIDGET_TABLE,0x1012,widget_table,LAYOUT_DEFAULT,TYPE_END) \
     X(WIDGET_CONTROLLER_POINT,0x1013,widget_controller_point,LAYOUT_DEFAULT,TYPE_END) \
+    X(WIDGET_CHECKBOX_TEXT,0x1014,widget_checkbox_text,LAYOUT_BUTTON,LAYOUT_DEFAULT,TYPE_END) \
     X(INPUT_PLACEHOLDER,0x1100,input_placeholder,LAYOUT_DEFAULT,TYPE_END) \
     X(INPUT_OVERLAY,0x1101,input_overlay,LAYOUT_DEFAULT,TYPE_END) \
     X(SELECTION_OVERLAY,0x1102,selection_overlay,LAYOUT_DEFAULT,TYPE_END) \

@@ -126,6 +126,24 @@ widget_checkbox_t *widget_checkbox_create(void *parent,align_pos_t align_pos,ali
 void widget_checkbox_set(widget_checkbox_t *checkbox,int on);
 int widget_checkbox_set_text(widget_checkbox_t *checkbox,const char *text);
 
+/* 左侧复选框加右侧文本，整个区域都可点击切换复选框。
+ * 复选框是内部子布局；text 支持 draft_create_icon_with_text() 的 \icon 标记，
+ * 传 NULL 或空串时只显示复选框。回调只在点击切换时调用。 */
+struct widget_checkbox_text_t{
+    layout_button_t l;
+    widget_checkbox_t *checkbox;
+    draft_texture_t *text;
+    float gap;
+    widget_switch_callback_func callback;
+    void *data;
+};
+
+widget_checkbox_text_t *widget_checkbox_text_create(void *parent,align_pos_t align_pos,align_size_t align_size,
+    const char *text,widget_switch_callback_func callback,void *data);
+/* 程序设置不会触发点击回调；文字会复制，传 NULL 可清除。 */
+void widget_checkbox_text_set(widget_checkbox_text_t *widget,int on);
+int widget_checkbox_text_set_text(widget_checkbox_text_t *widget,const char *text);
+
 
 typedef void (*widget_selector_callback_func)(size_t now,size_t from,void *data);
 struct widget_selector_t{

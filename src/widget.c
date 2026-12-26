@@ -4136,6 +4136,138 @@ fail:
     return NULL;
 }
 
+/* ---- 复选框加右侧文本 ---- */
+
+static void widget_checkbox_text_clear(void *p){
+    widget_checkbox_text_t *widget=p;
+    if(widget->text!=NULL){
+        draft_texture_clear(widget->text);
+        free(widget->text);
+        widget->text=NULL;
+    }
+}
+
+/* 文本自然宽度决定固定尺寸模式的整体大小；填充/偏移模式仍由父布局计算。
+ * 文本始终从复选框右侧 gap 处开始并垂直居中。 */
+static void widget_checkbox_text_sync(widget_checkbox_text_t *widget){
+    float side=widget->checkbox!=NULL?widget->checkbox->size:0.0f;
+    float width=side;
+    float height=side;
+    if(widget->text!=NULL){
+        width+=widget->gap+widget->text->width;
+        height=SDL_max(height,widget->text->height);
+        widget->text->align_pos=ALIGN_POS(ALIGN_START,ALIGN_CENTER,side+widget->gap,0.0f);
+        widget->text->align_size=ALIGN_SIZE_FIXED;
+    }
+    if(widget->l.l.align_size.width==ALIGN_FIXED){
+        widget->l.l.width=width;
+    }
+    if(widget->l.l.align_size.height==ALIGN_FIXED){
+        widget->l.l.height=height;
+    }
+}
+
+static void widget_checkbox_text_draw(void *p){
+    widget_checkbox_text_t *widget=p;
+    if(widget->text!=NULL){
+        draft_draw_texture(widget->text);
+    }
+}
+
+static void widget_checkbox_text_click(int status,void *data){
+    widget_checkbox_text_t *widget=data;
+    if(status!=BUTTON_STATUS_TRIGGER||widget->checkbox==NULL){
+        return;
+    }
+    widget_checkbox_set(widget->checkbox,!widget->checkbox->on);
+    if(widget->callback!=NULL){
+        widget->callback(widget->checkbox->on,widget->data);
+    }
+}
+
+static int widget_checkbox_text_event(void *p,layout_event_t ev,...){
+    switch(ev){
+    case LAYOUT_EV_DRAW: widget_checkbox_text_draw(p);return 0;
+    case LAYOUT_EV_CLEAR: widget_checkbox_text_clear(p);break;
+    default: break;
+    }
+    return layout_button_event(p,ev);
+}
+
+int widget_checkbox_text_set_text(widget_checkbox_text_t *widget,const char *text){
+    if(widget==NULL){
+        return 0;
+    }
+    draft_texture_t *label=NULL;
+    if(text!=NULL&&text[0]!='\0'){
+        TTF_Font *font=theme_obtain_font(theme_get_font(TEXT_CONTEXT),
+            theme_get_text_size(TEXT_CONTEXT));
+        if(font==NULL){
+            return 0;
+        }
+        label=draft_create_icon_with_text(ALIGN_POS(ALIGN_START,ALIGN_CENTER,0.0f,0.0f),
+            ALIGN_SIZE_FIXED,font,(char *)text,0.0f,0.0f,theme_get_text_color(TEXT_CONTEXT));
+        if(label==NULL){
+            return 0;
+        }
+        label->parent=(sublayout_t *)&widget->l.l;
+    }
+    if(widget->text!=NULL){
+        draft_texture_clear(widget->text);
+        free(widget->text);
+    }
+    widget->text=label;
+    widget_checkbox_text_sync(widget);
+    return 1;
+}
+
+void widget_checkbox_text_set(widget_checkbox_text_t *widget,int on){
+    if(widget!=NULL&&widget->checkbox!=NULL){
+        widget_checkbox_set(widget->checkbox,on);
+    }
+}
+
+widget_checkbox_text_t *widget_checkbox_text_create(void *parent,align_pos_t align_pos,align_size_t align_size,
+    const char *text,widget_switch_callback_func callback,void *data){
+    float size=theme_get_size("checkbox.size");
+    widget_checkbox_text_t *widget=layout_create_typed(widget_checkbox_text_type,
+        sizeof(*widget),parent,size,size,widget_checkbox_text_event,align_pos,align_size
+    );
+    if(widget==NULL){
+        return NULL;
+    }
+    widget->gap=theme_get_size("checkbox_text.gap");
+    if(widget->gap<=0.0f){
+        widget->gap=8.0f;
+    }
+    widget->callback=callback;
+    widget->data=data;
+    widget->checkbox=widget_checkbox_create(&widget->l.l,
+        ALIGN_POS(ALIGN_START,ALIGN_CENTER,0.0f,0.0f),ALIGN_SIZE_FIXED,NULL,NULL
+    );
+    if(widget->checkbox==NULL){
+        goto fail;
+    }
+    /* 整个区域由外层按钮处理，内部复选框只负责显示和动画。 */
+    widget->checkbox->controllable=0;
+    widget->checkbox->l.l.active=0;
+    if(!widget_checkbox_text_set_text(widget,text)){
+        goto fail;
+    }
+    bbox_default_t *bbox=bbox_create_default(bbox_check_rect,ALIGN_POS_CENTER,ALIGN_SIZE_FILL,size,size);
+    if(bbox==NULL||!layout_button_init(&widget->l,widget_checkbox_text_click,widget,(bbox_t *)bbox)){
+        free(bbox);
+        goto fail;
+    }
+    widget->l.need_bounce=2;
+    return widget;
+
+fail:
+    layout_detach(layout_base(widget));
+    layout_delete(layout_base(widget));
+    return NULL;
+}
+
 /* 表头占用网格的首行或首列，交叉处始终留空。 */
 static widget_input_t *table_at(const widget_table_t *table,size_t y,size_t x){
     size_t stride=table->columns+table->vertical_header;
