@@ -68,7 +68,7 @@ SHARED_RPATH := -Wl,-rpath,'$$ORIGIN'
 endif
 
 .PHONY: all shared prepare-cds test check clean android install uninstall package archlinux
-all: build/libsdlgui.a
+all: build/libsdlgui.a build/sdlgui-theme-check
 shared: $(SHARED_LIB)
 
 prepare-cds:
@@ -158,6 +158,10 @@ build/locale-check: tests/locale_check.c src/sdlgui_i18n.c build/.mode
 build/theme-check: tests/theme_check.c build/libsdlgui.a
 	$(CC) $(LDFLAGS) $(CPPFLAGS) $(CFLAGS) $< build/libsdlgui.a -o $@ $(LDLIBS)
 
+# 主题检查工具：报告主题位置、可用性和字体路径。
+build/sdlgui-theme-check: src/sdlgui_theme_check/main.c build/libsdlgui.a
+	$(CC) $(LDFLAGS) $(CPPFLAGS) $(CFLAGS) $< build/libsdlgui.a -o $@ $(LDLIBS)
+
 build/embedded-check: tests/embedded_check.c build/libsdlgui.a
 	$(CC) $(LDFLAGS) $(CPPFLAGS) $(CFLAGS) $< build/libsdlgui.a -o $@ $(LDLIBS)
 
@@ -169,7 +173,7 @@ build/window-check: tests/window_check.c build/libsdlgui.a
 
 # 自动检查使用固定样例，交互展示页遵循构建模式。
 check: export SDLGUI_THEME_PATH := $(CURDIR)/assets
-check: build/window-check build/showcase build/showcase-shared build/locale-check build/theme-check build/embedded-check build/vlist-check
+check: build/window-check build/showcase build/showcase-shared build/locale-check build/theme-check build/sdlgui-theme-check build/embedded-check build/vlist-check
 	SDL_VIDEODRIVER=dummy SDL_RENDER_DRIVER=software ./build/embedded-check
 	SDL_VIDEODRIVER=dummy SDL_RENDER_DRIVER=software ./build/window-check
 	./build/theme-check
@@ -185,4 +189,4 @@ test: build/showcase
 clean:
 	rm -rf build
 
--include $(OBJS:.o=.d) build/showcase.d build/showcase-shared.d build/locale-check.d build/theme-check.d build/embedded-check.d build/vlist-check.d build/window-check.d
+-include $(OBJS:.o=.d) build/showcase.d build/showcase-shared.d build/locale-check.d build/theme-check.d build/sdlgui-theme-check.d build/embedded-check.d build/vlist-check.d build/window-check.d

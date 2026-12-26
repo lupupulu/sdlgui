@@ -70,6 +70,7 @@ typedef struct {
     confc_array_t *text_sizes;   /* 借用主配置的字号数组 */
 
     char *icon_path;
+    char *config_path;   /* 主配置文件路径；内置主题为 NULL */
 }theme_t;
 
 static theme_t theme;
@@ -235,6 +236,7 @@ static void theme_free(theme_t *th){
     }
     free(th->fonts);
     free(th->icon_path);
+    free(th->config_path);
     *th=(theme_t){0};
 }
 
@@ -467,6 +469,10 @@ static theme_slice_t *theme_find_slice(theme_slice_t *slices,size_t count,const 
     return NULL;
 }
 
+const char *theme_get_config_path(void){
+    return theme.config_path;
+}
+
 void theme_set(const char *path,const char *file){
     char *found=confc_find_path(path,file);
     if(found==NULL){
@@ -478,8 +484,8 @@ void theme_set(const char *path,const char *file){
     /* 校验整套配置后再替换当前主题；失败时只回收新配置。 */
     theme_t tmp={0};
     char *dir=theme_dirname(found);
+    tmp.config_path=found;
     tmp.config.doc=confc_load(found);
-    free(found);
     toml_init_cache(&tmp.config.cache,64,0);
     if(dir==NULL||tmp.config.doc.root==NULL){
         SDL_LogError(SDL_LOG_CATEGORY_APPLICATION,_("theme_set: failed to load %s"),file);
@@ -1193,31 +1199,58 @@ static void theme_font_parse_name(font_desc_t *desc,char *name){
     desc->family=name;
 }
 
+/* 解析 :style=... 并归一化字重和样式；spec 返回需要释放的副本。 */
+static int theme_font_prepare(font_desc_t *desc,char **spec){
+    *spec=NULL;
+    if(desc->family!=NULL&&strchr(desc->family,':')!=NULL){
+        *spec=theme_dup_string(desc->family);
+        if(*spec==NULL){
+            return 0;
+        }
+        theme_font_parse_name(desc,*spec);
+    }
+    if(desc->weight==0){
+        desc->weight=FONT_WEIGHT_NORMAL;
+    }
+    if((desc->style&TTF_STYLE_BOLD)&&desc->weight<FONT_WEIGHT_BOLD){
+        desc->weight=FONT_WEIGHT_BOLD;
+    }
+    if(desc->weight>=FONT_WEIGHT_BOLD){
+        desc->style|=TTF_STYLE_BOLD;
+    }
+    return 1;
+}
+
 TTF_Font *theme_obtain_font_desc(const font_desc_t *request){
     if(request==NULL||request->weight<0||request->weight>1000){
         return NULL;
     }
     font_desc_t desc=*request;
     char *spec=NULL;
-    if(desc.family!=NULL&&strchr(desc.family,':')!=NULL){
-        spec=theme_dup_string(desc.family);
-        if(spec==NULL){
-            return NULL;
-        }
-        theme_font_parse_name(&desc,spec);
-    }
-    if(desc.weight==0){
-        desc.weight=FONT_WEIGHT_NORMAL;
-    }
-    if((desc.style&TTF_STYLE_BOLD)&&desc.weight<FONT_WEIGHT_BOLD){
-        desc.weight=FONT_WEIGHT_BOLD;
-    }
-    if(desc.weight>=FONT_WEIGHT_BOLD){
-        desc.style|=TTF_STYLE_BOLD;
+    if(!theme_font_prepare(&desc,&spec)){
+        return NULL;
     }
     TTF_Font *font=theme_font_resolve(desc);
     free(spec);
     return font;
+}
+
+char *theme_find_font(const char *name,int *index,TTF_FontStyleFlags *matched){
+    if(name==NULL||name[0]=='\0'){
+        return NULL;
+    }
+    font_desc_t desc={.family=name};
+    char *spec=NULL;
+    if(!theme_font_prepare(&desc,&spec)){
+        return NULL;
+    }
+    TTF_FontStyleFlags local=0;
+    char *path=sdlgui_font_lookup(&desc,index,&local);
+    if(matched!=NULL){
+        *matched=local;
+    }
+    free(spec);
+    return path;
 }
 
 TTF_Font *theme_obtain_font(const char *name,float ptsize){

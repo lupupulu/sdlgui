@@ -98,6 +98,10 @@ int sdlgui_set_window_icon(const char *iconpath);
 /* 独立的主题加载入口：theme.toml 映射 -> 加载主题配置 -> 应用切片和配色设置。
  * sdlgui_init_theme() 已执行此步骤。仅当需要重新加载外部配置时单独调用。 */
 void sdlgui_theme_init(const char *theme);
+/* 按 sdlgui_theme_init() 的搜索路径和映射规则查找主题主配置，返回 malloc 路径。
+ * theme 为 NULL 或空串时按 theme.toml 的 default 查找；找不到返回 NULL。
+ * 只定位文件，不加载主题。 */
+char *sdlgui_theme_find_config(const char *theme);
 void sdlgui_quit(void);
 
 /* 在 UI 线程调用。消息写入 stdout，并在窗口底部短暂显示。

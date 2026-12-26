@@ -368,21 +368,31 @@ static const char *sdlgui_theme_search_path(char **owned){
 /* theme.toml 里保存 theme 名到实际主题目录名的映射。 */
 static const char default_theme_name[]="default";
 
-static void sdlgui_load_theme_config(const char *theme_path,const char *name){
+/* 读取 theme.toml 映射并查找主配置；index 返回 theme.toml 文档（调用方 unload）。 */
+static char *sdlgui_locate_theme(const char *theme_path,const char *theme,confc_t *index){
+    char *file=confc_find_path(theme_path,"theme.toml");
+    if(file!=NULL){
+        *index=confc_load(file);
+        free(file);
+    }
+    const char *key=theme!=NULL&&theme[0]!='\0'?theme:default_theme_name;
+    const char *mapped=confc_take_string(confc_find(index->root,key));
+    const char *name=mapped!=NULL&&mapped[0]!='\0'?mapped:key;
     char *found=sdlgui_find_theme_config(theme_path,name);
     if(found==NULL&&strcmp(name,default_theme_name)!=0){
         found=sdlgui_find_theme_config(theme_path,default_theme_name);
     }
-    if(found==NULL){
-        return;   /* 保持内置主题 */
-    }
+    return found;
+}
 
-    if(found[0]=='/'){
-        theme_set(NULL,found);
-    }else{
-        theme_set(".",found);
-    }
-    free(found);
+char *sdlgui_theme_find_config(const char *theme){
+    char *owned=NULL;
+    const char *theme_path=sdlgui_theme_search_path(&owned);
+    confc_t config={0};
+    char *found=sdlgui_locate_theme(theme_path,theme,&config);
+    confc_unload(&config);
+    free(owned);
+    return found;
 }
 
 /* 独立的主题加载：先查 theme.toml 映射，再按主题名加载配置并应用切片设置。 */
@@ -390,15 +400,16 @@ void sdlgui_theme_init(const char *theme){
     char *owned=NULL;
     const char *theme_path=sdlgui_theme_search_path(&owned);
 
-    char *file=confc_find_path(theme_path,"theme.toml");
     confc_t config={0};
-    if(file!=NULL){
-        config=confc_load(file);
-        free(file);
+    char *found=sdlgui_locate_theme(theme_path,theme,&config);
+    if(found!=NULL){
+        if(found[0]=='/'){
+            theme_set(NULL,found);
+        }else{
+            theme_set(".",found);
+        }
+        free(found);
     }
-    const char *key=theme!=NULL&&theme[0]!='\0'?theme:default_theme_name;
-    const char *mapped=confc_take_string(confc_find(config.root,key));
-    sdlgui_load_theme_config(theme_path,mapped!=NULL&&mapped[0]!='\0'?mapped:key);
 
     confc_type_t *slice=confc_find(config.root,"slice");
     const char *name=confc_take_string(slice);

@@ -46,6 +46,10 @@ void theme_window_clear(void);
 /* 读取主题配置和切片；失败时保留当前主题。需在 theme_init() 之后调用。 */
 void theme_set(const char *path,const char *file);
 void theme_apply_preferences(const char *name,int cover);
+/* 当前外部主题的主配置文件路径；使用内置主题时为 NULL。
+ * 加载失败会保留原主题，路径随原主题保持不变。
+ * 返回的指针借用主题状态，更换主题或 theme_quit() 后失效。 */
+const char *theme_get_config_path(void);
 
 /* 按切片名切换当前配色；成功返回 1，找不到返回 0。 */
 int theme_select_slice(const char *name);
@@ -91,6 +95,9 @@ typedef struct {
 TTF_Font *theme_obtain_font(const char *name,float ptsize);
 TTF_Font *theme_obtain_font_ex(const char *name,float ptsize,TTF_FontStyleFlags style);
 TTF_Font *theme_obtain_font_desc(const font_desc_t *desc);
+/* 按 theme_obtain_font() 相同的名称和样式规则解析实际字体文件。
+ * 成功返回 malloc 路径，index/matched 同 sdlgui_font_lookup()；找不到返回 NULL。 */
+char *theme_find_font(const char *name,int *index,TTF_FontStyleFlags *matched);
 
 /* 按图标文件和逻辑边长取图标。file 可以是绝对路径、相对路径或图标名：
  * 图标名相对主题的 icon_path 查找，无扩展名时优先 .svg 再试 .png。

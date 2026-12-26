@@ -221,6 +221,20 @@ widget_controller_point_t *point=widget_controller_point_create(
 
 `--theme` 后省略名称也会使用内置主题。可与 `--check` 组合，参数顺序不限。
 
+## 主题检查工具
+
+`make build/sdlgui-theme-check` 编译主题检查工具，用于确认当前主题的配置文件位置、
+是否可用，以及主题引用的字体文件和实际路径。`--theme` 与展示页一致，`--path` 等价于
+设置 `SDLGUI_THEME_PATH`：
+
+```sh
+./build/sdlgui-theme-check
+./build/sdlgui-theme-check --theme default --path assets
+./build/sdlgui-theme-check --theme ""  # 检查内置主题
+```
+
+主题配置版本不是当前支持的最高版本时输出警告；主题不可用或字体无法解析时返回非零。
+
 ## 主题
 
 默认示例位于 `assets/`；`make install` 会把它安装到 `/etc/sdlgui`。各平台的默认搜索路径统一先用户目录、后全局目录，例如 Linux 依次为 `~/.local/share/sdlgui`、`~/.config/sdlgui`、`/etc/sdlgui`、`/usr/share/sdlgui`。环境变量 `SDLGUI_THEME_PATH` 可覆盖搜索目录，Windows 用分号分隔，其他平台用冒号。入口 `theme.toml` 映射主题名，`slice` 省略时跟随系统，指定无效切片时取主题 `config.toml` 的 `default`。开启 `system_cover` 可使用系统配色。切片文件按后缀由 CDS 的 `confc_load` 读取。
