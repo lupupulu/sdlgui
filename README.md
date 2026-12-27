@@ -244,7 +244,7 @@ widget_controller_point_t *point=widget_controller_point_create(
 
 没有加载外部主题时，SDLGUI 使用 [src/theme_data.c](src/theme_data.c) 中的内置主题。它参考 Windows 95 的银灰色控件、白色内容区、深蓝色选中项和直角边框，只有 `light` 一个切片。系统切换到深色模式时仍显示亮色，调用 `theme_select_slice("dark")` 返回 0。
 
-随库安装的 [assets/default](assets/default) 主题参考 KDE Breeze，提供 `light` 和 `dark` 两个切片，可跟随系统切换。修改内置主题不会改写这些文件。手柄光标使用主题图标 `controller_outer` 和 `controller_inner`，默认主题为同心圆；尺寸、移动/滚动速度、动画和颜色分别读取 `controller_point.size/speed/scroll_speed/animation_time` 与切片中的 `controller_point.outer/inner/confirm`。
+随库安装的 [assets/default](assets/default) 主题参考 KDE Breeze，提供 `light` 和 `dark` 两个切片，可跟随系统切换。修改内置主题不会改写这些文件。手柄光标使用主题图标 `controller_outer` 和 `controller_inner`，默认主题为同心圆；尺寸、移动/滚动速度、动画和颜色分别读取 `controller_point.size/speed/scroll_speed/animation_time` 与切片中的 `controller_point.outer/inner/confirm`。文本确认窗口的默认和最小尺寸读取 `vwindow_confirm.default_width/default_height/min_width/min_height`。
 
 ### 版本和缺失字段
 
@@ -366,10 +366,11 @@ APK 里的 assets 不能直接用 fopen 读取：展示页启动时调用 `sdlgu
 `vwindow_root()` 取得内容根布局。`vwindow_is_embedded()` 区分两种形态，
 `vwindow_close()` 关闭当前虚拟窗口。
 
-`vwindow_text_create()` 创建带背景、可滚动文本框、取消/确认按钮和可选复选框的文本确认窗口。
+`vwindow_confirm_create()` 创建带背景、可滚动文本框、取消/确认按钮和可选复选框的文本确认窗口。
 第一个参数是 `parent` 节点，函数从它找到所属窗口和根布局。窄模式的内嵌子窗口从下向上滑入；
-宽模式新建独立窗口，尺寸使用 `VWINDOW_TEXT_DEFAULT_WIDTH/HEIGHT`（默认 480×640 竖版），窗口标志使用
-`SDLGUI_DEFAULT_WINDOW_FLAG`，并把新窗口的 `forced_window_mode` 设为宽模式以强制宽样式。
+宽模式新建独立窗口，默认和最小尺寸读取主题 `[vwindow_confirm]` 的
+`default_width/default_height` 与 `min_width/min_height`（缺省为 480×640 和 320×240），
+窗口标志使用 `SDLGUI_DEFAULT_WINDOW_FLAG`，并把新窗口的 `forced_window_mode` 设为宽模式以强制宽样式。
 `checkbox` 为 `NULL` 时不创建复选框，否则使用 `widget_checkbox_text_t` 创建可点击整行的复选框和右侧标签。
 复选框放在按钮行上方，避免与按钮冲突。
 确认或取消按钮触发时调用 `callback(window,confirm)`（`confirm` 为 1 表示确认、0 表示取消），
@@ -378,7 +379,7 @@ APK 里的 assets 不能直接用 fopen 读取：展示页启动时调用 `sdlgu
 
 `vwindow_message_box_create()` 提供类似 Windows 的基础消息框：显示一条可换行、可选择的
 消息和取消/确认按钮，没有复选框。窗口形态、动画方向和宽模式强制宽样式与
-`vwindow_text_create()` 相同，默认固定尺寸为 240×80（不可调整大小）。触发按钮后先关闭窗口，
+`vwindow_confirm_create()` 相同，默认固定尺寸为 240×80（不可调整大小）。触发按钮后先关闭窗口，
 再回调 `callback(window,confirm)`，可通过 `window->data` 读取用户数据。
 
 ### 文本选区和链接

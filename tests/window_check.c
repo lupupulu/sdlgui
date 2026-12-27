@@ -20,10 +20,10 @@ static int updates,clears;
 typedef struct {
     int confirm;
     int checked;
-}vwindow_text_result_t;
+}vwindow_confirm_result_t;
 
-static void on_vwindow_text_result(vwindow_text_t *view,int confirm){
-    vwindow_text_result_t *result=view->data;
+static void on_vwindow_confirm_result(vwindow_confirm_t *view,int confirm){
+    vwindow_confirm_result_t *result=view->data;
     result->confirm=confirm;
     result->checked=view->checkbox!=NULL&&view->checkbox->on;
 }
@@ -386,9 +386,9 @@ static int check_vwindow(layout_window_t *main,SDL_WindowID id){
     CHECK(sdlgui_window_current()==main);
 
     /* 宽模式文本窗口：带复选框，确认时带回勾选状态。 */
-    vwindow_text_result_t result={.confirm=-1};
-    vwindow_text_t *text=vwindow_text_create(layout_root_get_layout(),"vwindow text",
-        "正文内容","记住选择","取消","安装",on_vwindow_text_result,&result);
+    vwindow_confirm_result_t result={.confirm=-1};
+    vwindow_confirm_t *text=vwindow_confirm_create(layout_root_get_layout(),"vwindow confirm",
+        "正文内容","记住选择","取消","安装",on_vwindow_confirm_result,&result);
     CHECK(text!=NULL);
     CHECK(!vwindow_is_embedded(&text->l)&&layout_is(text,LAYOUT_WINDOW));
     CHECK(text->background!=NULL&&text->textbox!=NULL&&text->checkbox!=NULL&&
@@ -398,9 +398,12 @@ static int check_vwindow(layout_window_t *main,SDL_WindowID id){
     layout_window_t *text_window=vwindow_window(&text->l);
     CHECK(text_window!=NULL&&text_window->forced_window_mode==LAYOUT_WINDOW_WIDE);
     layout_root_update();
-    CHECK(layout_root_width()==VWINDOW_TEXT_DEFAULT_WIDTH&&
-        layout_root_height()==VWINDOW_TEXT_DEFAULT_HEIGHT&&
+    CHECK(layout_root_width()==VWINDOW_CONFIRM_DEFAULT_WIDTH&&
+        layout_root_height()==VWINDOW_CONFIRM_DEFAULT_HEIGHT&&
         layout_window_mode()==LAYOUT_WINDOW_WIDE);
+    SDL_GetWindowMinimumSize(sdlgui_get_window(),&min_width,&min_height);
+    CHECK(min_width==(int)VWINDOW_CONFIRM_MIN_WIDTH&&
+        min_height==(int)VWINDOW_CONFIRM_MIN_HEIGHT);
     layout_t *toggle=(layout_t *)text->checkbox->l.l.parent;
     CHECK(layout_is(toggle,WIDGET_CHECKBOX_TEXT)&&
         toggle->y+toggle->height<=layout_base(text->cancel)->y);
@@ -408,7 +411,7 @@ static int check_vwindow(layout_window_t *main,SDL_WindowID id){
     layout_root_update();
     CHECK(layout_window_mode()==LAYOUT_WINDOW_WIDE);
     SDL_SetWindowSize(sdlgui_get_window(),
-        (int)VWINDOW_TEXT_DEFAULT_WIDTH,(int)VWINDOW_TEXT_DEFAULT_HEIGHT);
+        (int)VWINDOW_CONFIRM_DEFAULT_WIDTH,(int)VWINDOW_CONFIRM_DEFAULT_HEIGHT);
     layout_root_update();
     SDL_WindowID text_id=SDL_GetWindowID(sdlgui_get_window());
     sdlgui_render_frame();
@@ -488,10 +491,10 @@ static int check_vwindow(layout_window_t *main,SDL_WindowID id){
     CHECK(!subwindow->opening&&!subwindow->l.l.enable&&narrow->subwindow_count==0);
 
     /* 窄模式文本窗口：从下向上进入，checkbox 传 NULL 时不创建。 */
-    result=(vwindow_text_result_t){.confirm=-1};
-    vwindow_text_t *narrow_text=vwindow_text_create(sdlgui_window_root(narrow),
-        "narrow text","正文内容",NULL,"取消","确认",
-        on_vwindow_text_result,&result);
+    result=(vwindow_confirm_result_t){.confirm=-1};
+    vwindow_confirm_t *narrow_text=vwindow_confirm_create(sdlgui_window_root(narrow),
+        "narrow confirm","正文内容",NULL,"取消","确认",
+        on_vwindow_confirm_result,&result);
     CHECK(narrow_text!=NULL);
     CHECK(vwindow_is_embedded(&narrow_text->l));
     CHECK(narrow_text->textbox!=NULL&&narrow_text->checkbox==NULL&&

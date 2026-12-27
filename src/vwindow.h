@@ -53,30 +53,34 @@ void vwindow_set_dismiss(vwindow_t *vwindow,layout_subwindow_dismiss_t dismiss);
 /* 关闭内嵌子窗口或请求关闭独立窗口；独立窗口在帧末回收。 */
 void vwindow_close(vwindow_t *vwindow);
 
-typedef void(*vwindow_text_callback_func)(vwindow_text_t*,int);
+typedef void(*vwindow_confirm_callback_func)(vwindow_confirm_t*,int);
 
-#define VWINDOW_TEXT_DEFAULT_WIDTH 480.0f
-#define VWINDOW_TEXT_DEFAULT_HEIGHT 640.0f
+#define VWINDOW_CONFIRM_DEFAULT_WIDTH 480.0f
+#define VWINDOW_CONFIRM_DEFAULT_HEIGHT 640.0f
+#define VWINDOW_CONFIRM_MIN_WIDTH 320.0f
+#define VWINDOW_CONFIRM_MIN_HEIGHT 240.0f
 
 /* 文本确认窗口：从 parent 节点找到所属窗口和根布局；窄模式挂接并打开从下向上
  * 滑入的内嵌子窗口，宽模式创建默认尺寸和 SDLGUI_DEFAULT_WINDOW_FLAG 的独立窗口
- * 并强制使用宽样式。checkbox 为 NULL 时不创建复选框，非 NULL（包括空串）时创建
- * 复选框，非空字符串作为复选框标签。取消或确认按钮触发后回调 callback(窗口,confirm)，
- * confirm 为 1 表示确认、0 表示取消，随后自动关闭窗口；回调为 NULL 时只关闭。 */
-struct vwindow_text_t{
+ * 并强制使用宽样式；默认和最小尺寸读取主题的 vwindow_confirm.default_width、
+ * default_height、min_width、min_height，缺失时使用本头文件的默认值。checkbox 为
+ * NULL 时不创建复选框，非 NULL（包括空串）时创建复选框，非空字符串作为复选框标签。
+ * 取消或确认按钮触发后回调 callback(窗口,confirm)，confirm 为 1 表示确认、0 表示
+ * 取消，随后自动关闭窗口；回调为 NULL 时只关闭。 */
+struct vwindow_confirm_t{
     union vwindow_t l;
     layout_rect_t *background;
     widget_textbox_t *textbox;
     widget_button_t *confirm,*cancel;
     widget_checkbox_t *checkbox;
     draft_texture_t *checkbox_text;
-    vwindow_text_callback_func callback;
+    vwindow_confirm_callback_func callback;
     void *data;
 };
 
-vwindow_text_t *vwindow_text_create(void *parent,const char *title,
+vwindow_confirm_t *vwindow_confirm_create(void *parent,const char *title,
     const char *text,const char *checkbox,const char *cancel_text,const char *confirm_text,
-    vwindow_text_callback_func callback,void *data);
+    vwindow_confirm_callback_func callback,void *data);
 
 typedef void(*vwindow_message_box_callback_func)(vwindow_message_box_t*,int);
 

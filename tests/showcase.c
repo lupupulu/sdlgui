@@ -146,7 +146,7 @@ static void on_close_window(int status,void *data){
     sdlgui_window_close((layout_window_t *)data);
 }
 
-static void on_text_window(vwindow_text_t *window,int confirm){
+static void on_text_window(vwindow_confirm_t *window,int confirm){
     if(showcase_messages){
         sdlgui_message_fmt("文本确认窗口：%s%s",confirm?"确认":"取消",
             window!=NULL&&window->checkbox!=NULL&&window->checkbox->on?"（已勾选）":"");
@@ -158,7 +158,7 @@ static void on_text_window_open(int status,void *data){
         return;
     }
     (void)data;
-    vwindow_text_t *window=vwindow_text_create(layout_root_get_layout(),
+    vwindow_confirm_t *window=vwindow_confirm_create(layout_root_get_layout(),
         "文本确认",
         "这是一个文本确认窗口。\n\n可以滚动和选择文字。",
         "记住这个选择","取消","确认",on_text_window,NULL);

@@ -184,11 +184,11 @@ static void vwindow_discard(vwindow_t *vwindow){
     }
 }
 
-static void vwindow_text_activate(vwindow_text_t *view,int confirm){
+static void vwindow_confirm_activate(vwindow_confirm_t *view,int confirm){
     if(view==NULL){
         return;
     }
-    vwindow_text_callback_func callback=view->callback;
+    vwindow_confirm_callback_func callback=view->callback;
     view->callback=NULL;
     vwindow_close(&view->l);
     if(callback!=NULL){
@@ -196,26 +196,39 @@ static void vwindow_text_activate(vwindow_text_t *view,int confirm){
     }
 }
 
-static void vwindow_text_cancel_click(int status,void *data){
+static void vwindow_confirm_cancel_click(int status,void *data){
     if(status==BUTTON_STATUS_TRIGGER){
-        vwindow_text_activate((vwindow_text_t *)data,0);
+        vwindow_confirm_activate((vwindow_confirm_t *)data,0);
     }
 }
 
-static void vwindow_text_confirm_click(int status,void *data){
+static void vwindow_confirm_accept_click(int status,void *data){
     if(status==BUTTON_STATUS_TRIGGER){
-        vwindow_text_activate((vwindow_text_t *)data,1);
+        vwindow_confirm_activate((vwindow_confirm_t *)data,1);
     }
 }
 
-vwindow_text_t *vwindow_text_create(void *parent,const char *title,
+static float vwindow_confirm_size(const char *key,float fallback){
+    float size=theme_get_size(key);
+    return size>0.0f?size:fallback;
+}
+
+vwindow_confirm_t *vwindow_confirm_create(void *parent,const char *title,
     const char *text,const char *checkbox,const char *cancel_text,const char *confirm_text,
-    vwindow_text_callback_func callback,void *data){
+    vwindow_confirm_callback_func callback,void *data){
     /* 窄模式的内容从下向上滑入；确认窗口不允许点背景直接关闭。 */
-    vwindow_text_t *view=(vwindow_text_t *)vwindow_create(sizeof(*view),parent,title,
-        SDLGUI_DEFAULT_WINDOW_FLAG,0,0,LAYOUT_SUBWINDOW_ENTER_BOTTOM,
-        LAYOUT_SUBWINDOW_DISMISS_NONE,VWINDOW_TEXT_DEFAULT_WIDTH,
-        VWINDOW_TEXT_DEFAULT_HEIGHT,ALIGN_POS_TOP_LEFT,ALIGN_SIZE_FILL);
+    float default_width=vwindow_confirm_size("vwindow_confirm.default_width",
+        VWINDOW_CONFIRM_DEFAULT_WIDTH);
+    float default_height=vwindow_confirm_size("vwindow_confirm.default_height",
+        VWINDOW_CONFIRM_DEFAULT_HEIGHT);
+    float min_width=vwindow_confirm_size("vwindow_confirm.min_width",
+        VWINDOW_CONFIRM_MIN_WIDTH);
+    float min_height=vwindow_confirm_size("vwindow_confirm.min_height",
+        VWINDOW_CONFIRM_MIN_HEIGHT);
+    vwindow_confirm_t *view=(vwindow_confirm_t *)vwindow_create(sizeof(*view),parent,title,
+        SDLGUI_DEFAULT_WINDOW_FLAG,(int)SDL_roundf(min_width),(int)SDL_roundf(min_height),
+        LAYOUT_SUBWINDOW_ENTER_BOTTOM,LAYOUT_SUBWINDOW_DISMISS_NONE,
+        default_width,default_height,ALIGN_POS_TOP_LEFT,ALIGN_SIZE_FILL);
     if(view==NULL){
         return NULL;
     }
@@ -235,7 +248,7 @@ vwindow_text_t *vwindow_text_create(void *parent,const char *title,
     }
 
     view->background=layout_rect_create(root,
-        VWINDOW_TEXT_DEFAULT_WIDTH,VWINDOW_TEXT_DEFAULT_HEIGHT,
+        default_width,default_height,
         ALIGN_POS_TOP_LEFT,ALIGN_SIZE_FILL,theme_get_color("color.1"));
     if(view->background==NULL){
         sdlgui_window_set_current(previous);
@@ -244,11 +257,11 @@ vwindow_text_t *vwindow_text_create(void *parent,const char *title,
     }
     view->cancel=widget_button_create(root,140.0f,
         ALIGN_POS(ALIGN_END,ALIGN_END,-172.0f,-14.0f),ALIGN_SIZE_FIXED,
-        cancel_text,vwindow_text_cancel_click,view
+        cancel_text,vwindow_confirm_cancel_click,view
     );
     view->confirm=widget_button_create(root,140.0f,
         ALIGN_POS(ALIGN_END,ALIGN_END,-16.0f,-14.0f),ALIGN_SIZE_FIXED,
-        confirm_text,vwindow_text_confirm_click,view
+        confirm_text,vwindow_confirm_accept_click,view
     );
     if(view->cancel==NULL||view->confirm==NULL){
         sdlgui_window_set_current(previous);
@@ -274,8 +287,8 @@ vwindow_text_t *vwindow_text_create(void *parent,const char *title,
         view->checkbox_text=toggle->text;
     }
     view->textbox=widget_textbox_create(root,
-        SDL_max(1.0f,VWINDOW_TEXT_DEFAULT_WIDTH-32.0f),
-        SDL_max(1.0f,VWINDOW_TEXT_DEFAULT_HEIGHT-reserved-12.0f),
+        SDL_max(1.0f,default_width-32.0f),
+        SDL_max(1.0f,default_height-reserved-12.0f),
         ALIGN_POS(ALIGN_CENTER,ALIGN_START,0.0f,12.0f),
         ALIGN_SIZE_OFFSET(-32.0f,-(reserved+12.0f)),text
     );
