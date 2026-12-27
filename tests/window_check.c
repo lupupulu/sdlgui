@@ -368,6 +368,7 @@ static int check_vwindow(layout_window_t *main,SDL_WindowID id){
         320.0f,200.0f,ALIGN_POS_CENTER,ALIGN_SIZE_FIXED);
     CHECK(wide!=NULL);
     CHECK(!vwindow_is_embedded(wide));
+    CHECK(wide->background!=NULL&&wide->background->border_color==0);
     layout_window_t *window=vwindow_window(wide);
     CHECK(window==(layout_window_t *)wide&&layout_is(wide,LAYOUT_WINDOW));
     CHECK(window->owned_storage&&window->l.window_id!=id);
@@ -391,7 +392,8 @@ static int check_vwindow(layout_window_t *main,SDL_WindowID id){
         "正文内容","记住选择","取消","安装",on_vwindow_confirm_result,&result);
     CHECK(text!=NULL);
     CHECK(!vwindow_is_embedded(&text->l)&&layout_is(text,LAYOUT_WINDOW));
-    CHECK(text->background!=NULL&&text->textbox!=NULL&&text->checkbox!=NULL&&
+    CHECK(text->l.background!=NULL&&text->l.background->border_color==0&&
+        text->textbox!=NULL&&text->checkbox!=NULL&&
         text->checkbox_text!=NULL&&text->cancel!=NULL&&text->confirm!=NULL);
     CHECK(vwindow_root(&text->l)==sdlgui_window_root((layout_window_t *)text));
     CHECK(vwindow_set_current(&text->l));
@@ -431,7 +433,7 @@ static int check_vwindow(layout_window_t *main,SDL_WindowID id){
         "vwindow message","消息内容","取消","确认",on_vwindow_message_box,&box_result);
     CHECK(box!=NULL);
     CHECK(!vwindow_is_embedded(&box->l)&&layout_is(box,LAYOUT_WINDOW));
-    CHECK(box->background!=NULL&&box->background->border_color!=0&&
+    CHECK(box->l.background!=NULL&&box->l.background->border_color==0&&
         box->message!=NULL&&box->cancel!=NULL&&box->confirm!=NULL);
     CHECK(vwindow_root(&box->l)==sdlgui_window_root((layout_window_t *)box));
     CHECK(vwindow_set_current(&box->l));
@@ -474,6 +476,7 @@ static int check_vwindow(layout_window_t *main,SDL_WindowID id){
         200.0f,150.0f,ALIGN_POS_CENTER,ALIGN_SIZE_FIXED);
     CHECK(embedded!=NULL);
     CHECK(vwindow_is_embedded(embedded));
+    CHECK(embedded->background!=NULL&&embedded->background->border_color!=0);
     layout_subwindow_t *subwindow=(layout_subwindow_t *)embedded;
     CHECK(layout_is(embedded,LAYOUT_SUBWINDOW)&&layout_is(embedded,LAYOUT_RECT));
     CHECK(vwindow_window(embedded)==narrow);
@@ -497,7 +500,9 @@ static int check_vwindow(layout_window_t *main,SDL_WindowID id){
         on_vwindow_confirm_result,&result);
     CHECK(narrow_text!=NULL);
     CHECK(vwindow_is_embedded(&narrow_text->l));
-    CHECK(narrow_text->textbox!=NULL&&narrow_text->checkbox==NULL&&
+    CHECK(narrow_text->l.background!=NULL&&
+        narrow_text->l.background->border_color!=0&&
+        narrow_text->textbox!=NULL&&narrow_text->checkbox==NULL&&
         narrow_text->checkbox_text==NULL&&
         narrow_text->cancel!=NULL&&narrow_text->confirm!=NULL);
     layout_subwindow_t *text_subwindow=(layout_subwindow_t *)narrow_text;
@@ -521,7 +526,9 @@ static int check_vwindow(layout_window_t *main,SDL_WindowID id){
         sdlgui_window_root(narrow),"narrow message","消息内容","取消","确认",
         on_vwindow_message_box,&box_result);
     CHECK(narrow_box!=NULL&&vwindow_is_embedded(&narrow_box->l));
-    CHECK(narrow_box->background!=NULL&&narrow_box->message!=NULL&&
+    CHECK(narrow_box->l.background!=NULL&&
+        narrow_box->l.background->border_color!=0&&
+        narrow_box->message!=NULL&&
         narrow_box->cancel!=NULL&&narrow_box->confirm!=NULL);
     layout_subwindow_t *box_subwindow=(layout_subwindow_t *)narrow_box;
     CHECK(box_subwindow->enter==LAYOUT_SUBWINDOW_ENTER_BOTTOM);

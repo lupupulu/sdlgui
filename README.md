@@ -365,6 +365,8 @@ APK 里的 assets 不能直接用 fopen 读取：展示页启动时调用 `sdlgu
 `vwindow_set_current()` 或 `sdlgui_window_set_current(vwindow_window())`，再用
 `vwindow_root()` 取得内容根布局。`vwindow_is_embedded()` 区分两种形态，
 `vwindow_close()` 关闭当前虚拟窗口。
+`vwindow_create()` 会在内容根布局最底层创建全尺寸背景并记录在 `vwindow_t.background`；
+独立窗口不绘制边框，内嵌子窗口使用 `button.border` 绘制边框。
 
 `vwindow_confirm_create()` 创建带背景、可滚动文本框、取消/确认按钮和可选复选框的文本确认窗口。
 第一个参数是 `parent` 节点，函数从它找到所属窗口和根布局。窄模式的内嵌子窗口从下向上滑入；

@@ -38,7 +38,7 @@ typedef struct layout_list_t layout_list_t;
 typedef struct layout_vlist_t layout_vlist_t;
 typedef struct layout_tab_t layout_tab_t;
 typedef struct layout_subwindow_t layout_subwindow_t;
-typedef union vwindow_t vwindow_t;
+typedef struct vwindow_t vwindow_t;
 typedef struct vwindow_confirm_t vwindow_confirm_t;
 typedef struct vwindow_message_box_t vwindow_message_box_t;
 typedef struct widget_button_t widget_button_t;

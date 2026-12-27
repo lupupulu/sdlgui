@@ -27,8 +27,10 @@
 
 #define VWINDOW_SUBWINDOW_ANIMATION_TIME 240
 
+static void vwindow_discard(vwindow_t *vwindow);
+
 static int vwindow_embedded(const vwindow_t *vwindow){
-    return layout_is(vwindow,LAYOUT_SUBWINDOW);
+    return layout_is(&vwindow->subwindow,LAYOUT_SUBWINDOW);
 }
 
 static layout_window_t *vwindow_parent_window(void *parent){
@@ -96,6 +98,26 @@ static int vwindow_init(layout_window_t *owner,vwindow_t *vwindow,const char *ti
     return 1;
 }
 
+static int vwindow_background_init(vwindow_t *vwindow,float w,float h){
+    layout_t *root=vwindow_root(vwindow);
+    if(root==NULL){
+        return 0;
+    }
+    layout_rect_t *background=layout_rect_create(root,w,h,
+        ALIGN_POS_TOP_LEFT,ALIGN_SIZE_FILL,theme_get_color("color.1"));
+    if(background==NULL){
+        return 0;
+    }
+    if(vwindow_embedded(vwindow)){
+        background->border_color=theme_color_or("button.border",
+            theme_get_color("divider"));
+    }else{
+        background->border_color=0;
+    }
+    vwindow->background=background;
+    return 1;
+}
+
 vwindow_t *vwindow_create(size_t siz,void *parent,const char *title,SDL_WindowFlags flags,
     int min_width,int min_height,
     layout_subwindow_enter_t enter,layout_subwindow_dismiss_t dismiss,
@@ -115,6 +137,21 @@ vwindow_t *vwindow_create(size_t siz,void *parent,const char *title,SDL_WindowFl
         free(vwindow);
         return NULL;
     }
+    layout_window_t *window=vwindow_window(vwindow);
+    layout_window_t *previous=sdlgui_window_current();
+    if(window==NULL||!sdlgui_window_set_current(window)){
+        if(window!=NULL){
+            sdlgui_window_set_current(previous);
+        }
+        vwindow_discard(vwindow);
+        return NULL;
+    }
+    int ready=vwindow_background_init(vwindow,w,h);
+    sdlgui_window_set_current(previous);
+    if(!ready){
+        vwindow_discard(vwindow);
+        return NULL;
+    }
     return vwindow;
 }
 
@@ -126,11 +163,11 @@ layout_window_t *vwindow_window(vwindow_t *vwindow){
     if(vwindow==NULL){
         return NULL;
     }
-    if(layout_is(vwindow,LAYOUT_WINDOW)){
-        return (layout_window_t *)vwindow;
+    if(layout_is(&vwindow->window,LAYOUT_WINDOW)){
+        return &vwindow->window;
     }
     if(vwindow_embedded(vwindow)){
-        return layout_get_window(vwindow);
+        return layout_get_window(&vwindow->subwindow);
     }
     return NULL;
 }
@@ -140,10 +177,10 @@ layout_t *vwindow_root(vwindow_t *vwindow){
         return NULL;
     }
     if(vwindow_embedded(vwindow)){
-        return layout_subwindow_get_content((layout_subwindow_t *)vwindow);
+        return layout_subwindow_get_content(&vwindow->subwindow);
     }
-    if(layout_is(vwindow,LAYOUT_WINDOW)){
-        return sdlgui_window_root((layout_window_t *)vwindow);
+    if(layout_is(&vwindow->window,LAYOUT_WINDOW)){
+        return sdlgui_window_root(&vwindow->window);
     }
     return NULL;
 }
@@ -155,7 +192,7 @@ int vwindow_set_current(vwindow_t *vwindow){
 
 void vwindow_set_dismiss(vwindow_t *vwindow,layout_subwindow_dismiss_t dismiss){
     if(vwindow!=NULL&&vwindow_embedded(vwindow)){
-        layout_subwindow_set_dismiss((layout_subwindow_t *)vwindow,dismiss);
+        layout_subwindow_set_dismiss(&vwindow->subwindow,dismiss);
     }
 }
 
@@ -164,9 +201,9 @@ void vwindow_close(vwindow_t *vwindow){
         return;
     }
     if(vwindow_embedded(vwindow)){
-        layout_subwindow_disable((layout_subwindow_t *)vwindow);
-    }else if(layout_is(vwindow,LAYOUT_WINDOW)){
-        sdlgui_window_close((layout_window_t *)vwindow);
+        layout_subwindow_disable(&vwindow->subwindow);
+    }else if(layout_is(&vwindow->window,LAYOUT_WINDOW)){
+        sdlgui_window_close(&vwindow->window);
     }
 }
 
@@ -176,11 +213,11 @@ static void vwindow_discard(vwindow_t *vwindow){
         return;
     }
     if(vwindow_embedded(vwindow)){
-        layout_t *l=(layout_t *)vwindow;
+        layout_t *l=(layout_t *)&vwindow->subwindow;
         layout_detach(l);
         layout_delete(l);
-    }else if(layout_is(vwindow,LAYOUT_WINDOW)){
-        sdlgui_window_close((layout_window_t *)vwindow);
+    }else if(layout_is(&vwindow->window,LAYOUT_WINDOW)){
+        sdlgui_window_close(&vwindow->window);
     }
 }
 
@@ -247,14 +284,6 @@ vwindow_confirm_t *vwindow_confirm_create(void *parent,const char *title,
         layout_root_resize((int)layout_root_width(),(int)layout_root_height());
     }
 
-    view->background=layout_rect_create(root,
-        default_width,default_height,
-        ALIGN_POS_TOP_LEFT,ALIGN_SIZE_FILL,theme_get_color("color.1"));
-    if(view->background==NULL){
-        sdlgui_window_set_current(previous);
-        vwindow_discard(&view->l);
-        return NULL;
-    }
     view->cancel=widget_button_create(root,140.0f,
         ALIGN_POS(ALIGN_END,ALIGN_END,-172.0f,-14.0f),ALIGN_SIZE_FIXED,
         cancel_text,vwindow_confirm_cancel_click,view
@@ -371,16 +400,6 @@ vwindow_message_box_t *vwindow_message_box_create(void *parent,const char *title
         layout_root_resize((int)layout_root_width(),(int)layout_root_height());
     }
 
-    view->background=layout_rect_create(root,
-        VWINDOW_MESSAGE_BOX_DEFAULT_WIDTH,VWINDOW_MESSAGE_BOX_DEFAULT_HEIGHT,
-        ALIGN_POS_TOP_LEFT,ALIGN_SIZE_FILL,theme_get_color("color.1"));
-    if(view->background==NULL){
-        sdlgui_window_set_current(previous);
-        vwindow_discard(&view->l);
-        return NULL;
-    }
-    view->background->border_color=theme_color_or("button.border",
-        theme_get_color("divider"));
     float margin=16.0f;
     float gap=8.0f;
     float bottom=10.0f;

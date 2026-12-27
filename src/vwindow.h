@@ -27,11 +27,15 @@
 #include "layout.h"
 
 /* 虚拟窗口：与底层窗口或子窗口同址的存储，便于直接交给 layout_* 接口。
- * 窄模式的内嵌子窗口和宽模式的独立窗口由同一个对象表示。 */
-union vwindow_t{
-    layout_window_t window;
-    layout_subwindow_t subwindow;
-};
+ * 窄模式的内嵌子窗口和宽模式的独立窗口由同一个对象表示。内容根布局最底层会
+ * 创建全尺寸背景并记录在 background；独立窗口不绘制背景边框，内嵌子窗口绘制边框。 */
+typedef struct vwindow_t{
+    union{
+        layout_window_t window;
+        layout_subwindow_t subwindow;
+    };
+    layout_rect_t *background;
+}vwindow_t;
 
 /* 分配 siz 字节（至少 sizeof(vwindow_t)）并从 parent 节点找到所属窗口：
  * 窄模式在宿主根布局挂接并打开一个内嵌 subwindow，内容使用 w/h、align_pos
@@ -39,6 +43,8 @@ union vwindow_t{
  * 的独立窗口（content 对齐参数被忽略），min_width/min_height>0 时设置窗口最小尺寸。
  * 创建后不切换当前窗口，使用
  * vwindow_set_current() 或 sdlgui_window_set_current(vwindow_window()) 后再构建内容。
+ * 内容根布局最底层会创建一个全尺寸背景并记录在 background；独立窗口不绘制边框，
+ * 内嵌子窗口绘制边框。
  * 返回对象归布局或窗口系统所有：独立窗口关闭后在帧末失效，内嵌子窗口关闭后
  * 仍保留在父布局中，可再次打开或随父布局销毁。 */
 vwindow_t *vwindow_create(size_t siz,void *parent,const char *title,SDL_WindowFlags flags,
@@ -68,8 +74,7 @@ typedef void(*vwindow_confirm_callback_func)(vwindow_confirm_t*,int);
  * 取消或确认按钮触发后回调 callback(窗口,confirm)，confirm 为 1 表示确认、0 表示
  * 取消，随后自动关闭窗口；回调为 NULL 时只关闭。 */
 struct vwindow_confirm_t{
-    union vwindow_t l;
-    layout_rect_t *background;
+    vwindow_t l;
     widget_textbox_t *textbox;
     widget_button_t *confirm,*cancel;
     widget_checkbox_t *checkbox;
@@ -92,8 +97,7 @@ typedef void(*vwindow_message_box_callback_func)(vwindow_message_box_t*,int);
  * 的独立窗口并强制使用宽样式。按钮触发后先关闭窗口，再回调 callback(窗口,confirm)，
  * confirm 为 1 表示确认、0 表示取消。 */
 struct vwindow_message_box_t{
-    union vwindow_t l;
-    layout_rect_t *background;
+    vwindow_t l;
     layout_label_t *message;
     widget_button_t *confirm,*cancel;
     vwindow_message_box_callback_func callback;
