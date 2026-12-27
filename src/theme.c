@@ -41,7 +41,7 @@
 #include "sdlgui_internal.h"
 #include "CDS/darray.h"
 #include "CDS/rbtree.h"
-#include "CDS/confc.h"
+#include "theme_search.h"
 
 
 typedef struct {
@@ -475,11 +475,16 @@ const char *theme_get_config_path(void){
 }
 
 void theme_set(const char *path,const char *file){
+    theme_try_config(path,file,1);
+}
+
+/* 枚举和查找也校验完整的切片与字体配置，但不替换当前主题。 */
+int theme_try_config(const char *path,const char *file,int apply){
     char *found=confc_find_path(path,file);
     if(found==NULL){
         SDL_LogError(SDL_LOG_CATEGORY_APPLICATION,
                      _("theme_set: cannot find %s under %s"),file?file:"(null)",path?path:"(null)");
-        return;
+        return 0;
     }
 
     /* 校验整套配置后再替换当前主题；失败时只回收新配置。 */
@@ -543,6 +548,10 @@ void theme_set(const char *path,const char *file){
     }
 
     free(dir);
+    if(!apply){
+        theme_free(&tmp);
+        return 1;
+    }
     layout_window_t *previous=sdlgui_current;
     for(layout_window_t *w=sdlgui_window_main();w;w=w->next){
         sdlgui_current=w;
@@ -556,13 +565,14 @@ void theme_set(const char *path,const char *file){
     SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION,
                 _("theme_set: loaded theme %s from %s (%zu slices, %zu fonts)"),
                 theme.name,file,theme.slice_size,theme.font_size);
-    return;
+    return 1;
 
 fail:
     free(dir);
     theme_free(&tmp);
     SDL_LogWarn(SDL_LOG_CATEGORY_APPLICATION,
                  _("theme_set: %s failed validation; keeping the current theme"),file);
+    return 0;
 }
 
 static void theme_system_colors(void){

@@ -67,9 +67,9 @@ make package     # 用当前源码树制作 Arch Linux 包到 build/archlinux/
 ```
 
 `BUILD=DEBUG` 定义 `DEBUG` 并使用 `-g`。`BUILD=RELEASE` 定义 `RELEASE`，使用 `-O2` 并启用链接时优化，优先使用 `-flto=auto`，不支持时回退到 `-flto`，链接时加 `-s`。切换模式自动重建，输出文件名保持不变。
-调试构建在常规主题目录前依次搜索可执行文件相对的 `assets`、`../assets` 和 `themes`。发布构建跳过这三个目录。两种模式均可通过 `SDLGUI_THEME_PATH` 指定搜索路径。`make check` 使用仓库样例，交互式 `make test` 遵循所选模式。
+未显式选择用户主题时，调试构建在常规主题目录前依次搜索可执行文件相对的 `assets`、`../assets` 和 `themes`。发布构建跳过这三个目录。两种模式均可通过 `SDLGUI_THEME_PATH` 指定搜索路径。`make check` 使用仓库样例，交互式 `make test` 遵循所选模式。
 
-`make install` 安装动态库（`libsdlgui.so`/`.dylib`/`.dll`）、公开头文件
+`make install` 安装主题管理工具 `$(BINDIR)/sdlgui-theme`（默认在 `$(PREFIX)/bin`）、动态库（`libsdlgui.so`/`.dylib`/`.dll`）、公开头文件
 （`sdlgui.h`、`sdlgui_fwd.h`、`sdlgui_i18n.h`、`theme.h`、`sdlgui_common.h`、`layout.h`、`widget.h`、`input.h`、`selection.h`、`vwindow.h`）和默认主题
 （`theme.toml`、`default/` 配置及图标），不安装静态库和内部头文件。
 头文件安装到 `$(INCLUDEDIR)/sdlgui`，默认主题安装到 `$(THEMEDIR)`（默认 `/etc/sdlgui`）。
@@ -292,23 +292,33 @@ widget_controller_point_t *point=widget_controller_point_create(
 
 `--theme` 后省略名称也会使用内置主题。可与 `--check` 组合，参数顺序不限。
 
-## 主题检查工具
+## 主题管理工具
 
-`make build/sdlgui-theme-check` 编译主题检查工具，用于确认当前主题的配置文件位置、
+`make BUILD=DEBUG build/sdlgui-theme` 编译主题管理工具，用于确认当前主题的配置文件位置、
 是否可用，以及主题引用的字体文件和实际路径。`--theme` 与展示页一致，`--path` 等价于
 设置 `SDLGUI_THEME_PATH`：
 
 ```sh
-./build/sdlgui-theme-check
-./build/sdlgui-theme-check --theme default --path assets
-./build/sdlgui-theme-check --theme ""  # 检查内置主题
+./build/sdlgui-theme
+./build/sdlgui-theme --theme default --path assets
+./build/sdlgui-theme --theme ""  # 检查内置主题
 ```
 
-主题配置版本不是当前支持的最高版本时输出警告；主题不可用或字体无法解析时返回非零。
+无参数时检查当前主题。主题配置版本不是当前支持的最高版本时输出警告；主题不可用或字体无法解析时返回非零。
+
+| 命令 | 行为 |
+| --- | --- |
+| `sdlgui-theme --list` 或 `-l` | 按名称列出可加载的主题目录和映射别名，去重并跳过无效配置。 |
+| `sdlgui-theme --set NAME` | 校验指定名称，将对应目录写入 `~/.config/sdlgui/theme.toml` 的 `default`，关闭低优先级。找不到时不修改配置。用 `--set default` 切回原始 default 目录。 |
+| `sdlgui-theme --fix` 或 `-f` | 当前主题不可用或版本落后时，将工具内嵌的新版配置、亮暗切片和图标写入 `~/.config/sdlgui/default/`，并将用户索引设为低优先级。已有 default 目录和索引分别备份到同级 `.default-*.old` 和 `.default-*.toml.bak`。可用且版本最新时不写文件。 |
+
+写入时保留索引中的其他映射、`slice` 和 `system_cover` 等设置，TOML 会重新序列化，注释与排版不保留。配置在下次加载主题时生效。`--path` 和 `SDLGUI_THEME_PATH` 只覆盖读取路径；使用它们时需将用户配置目录和选定主题所在目录都纳入搜索路径。
 
 ## 主题
 
-默认示例位于 `assets/`；`make install` 会把它安装到 `/etc/sdlgui`。各平台的默认搜索路径统一先用户目录、后全局目录，例如 Linux 依次为 `~/.local/share/sdlgui`、`~/.config/sdlgui`、`/etc/sdlgui`、`/usr/share/sdlgui`。环境变量 `SDLGUI_THEME_PATH` 可覆盖搜索目录，Windows 用分号分隔，其他平台用冒号。入口 `theme.toml` 映射主题名，`slice` 省略时跟随系统，指定无效切片时取主题 `config.toml` 的 `default`。开启 `system_cover` 可使用系统配色。切片文件按后缀由 CDS 的 `confc_load` 读取。
+默认示例位于 `assets/`；`make install` 会把它安装到 `/etc/sdlgui`。未覆盖搜索路径时，含有 `default` 映射的 `~/.config/sdlgui/theme.toml` 优先于开发目录和常规路径。Linux 常规路径依次为 `~/.local/share/sdlgui`、`~/.config/sdlgui`、`/etc/sdlgui`、`/usr/share/sdlgui`。环境变量 `SDLGUI_THEME_PATH` 可覆盖搜索目录，Windows 用分号分隔，其他平台用冒号。每个目录的 `theme.toml` 可设置 `low-priority = true`（缺省为 `false`）。查找同名主题时先尝试普通目录，只有找不到可加载的匹配项时才使用低优先级目录的映射和资源。同级按路径顺序查找，指定名称不可用时再尝试默认主题。
+
+入口 `theme.toml` 映射主题名，`slice` 省略时跟随系统，指定无效切片时取主题 `config.toml` 的 `default`。开启 `system_cover` 可使用系统配色。切片文件按后缀由 CDS 的 `confc_load` 读取。
 
 ### 内置主题和默认主题
 
