@@ -48,7 +48,8 @@ enum {
     WIDGET_TEXTBOX=0x1011,
     WIDGET_TABLE=0x1012,
     WIDGET_CONTROLLER_POINT=0x1013,
-    WIDGET_CHECKBOX_TEXT=0x1014
+    WIDGET_CHECKBOX_TEXT=0x1014,
+    WIDGET_BUTTON_ICON=0x1015
 };
 
 typedef struct widget_button_t{
@@ -91,6 +92,34 @@ widget_button_t *widget_button_create_subtitle(void *parent,float width,align_po
     button_callback_func callback,void *data);
 /* 重建按钮文字（支持 \icon 标记），成功返回 1。 */
 int widget_button_set_text(widget_button_t *button,const char *text);
+
+/* 居中显示单个纹理的方形按钮。 */
+typedef struct widget_button_icon_t{
+    layout_button_t l;
+    button_callback_func callback;
+    void *data;
+    draft_rrect_t *background;
+    draft_texture_t *label;
+    uint32_t origin_color;
+    uint32_t target_color;
+    uint32_t border_color;
+}widget_button_icon_t;
+extern const layout_type_t widget_button_icon_type[];
+
+/* 成功时接管 icon 草稿，纹理所有权遵循 owns_texture。失败时仍由调用方管理。
+ * width 为按钮边长，图标保留原尺寸。仅点击触发时调用 callback。 */
+widget_button_icon_t *widget_button_icon_create(void *parent,float width,align_pos_t align_pos,align_size_t align_size,
+    draft_texture_t *icon,button_callback_func callback,void *data);
+
+/* 选择成功后在按钮所在窗口的布局更新中调用。l 为按钮，path 为 UTF-8 路径，
+ * 仅在回调期间有效，需要保留时请复制。取消、失败或按钮已删除时不调用。 */
+typedef void (*widget_button_file_callback_func)(void *l,char *path);
+/* 使用主题 folder 图标，点击打开系统文件单选对话框。 */
+widget_button_icon_t *widget_button_icon_file_create(void *parent,float width,align_pos_t align_pos,
+    align_size_t align_size,widget_button_file_callback_func callback);
+/* 使用主题 folder 图标，点击打开系统文件夹单选对话框。 */
+widget_button_icon_t *widget_button_icon_folder_create(void *parent,float width,align_pos_t align_pos,
+    align_size_t align_size,widget_button_file_callback_func callback);
 
 /* 开关状态回调：on 是切换后的状态，0=关，1=开 */
 typedef void (*widget_switch_callback_func)(int on,void *data);
@@ -289,6 +318,8 @@ typedef struct widget_sidebar_t{
     uint8_t controls_alpha;  /* 控件区不透明度，范围 0 到 255 */
     layout_t *controls;  /* 可选的导航下方控件区，挂接到侧栏并由侧栏管理几何 */
     /* 内部绘制与交互状态 */
+    widget_button_icon_t *toggle;
+    draft_texture_t *alternate_icon;  /* 与按钮当前图标交换，侧栏持有另一个草稿 */
     draft_text_t *brand;
     widget_sidebar_entry_t *items;
     size_t count;
@@ -300,6 +331,7 @@ typedef struct widget_sidebar_t{
     uint64_t animation_time;
     size_t hover;
     size_t pressed;
+    unsigned collapsible:1;  /* 默认允许收起和展开 */
     unsigned collapsed:1;
     unsigned compact:1;
     unsigned animating:1;
@@ -316,7 +348,10 @@ widget_sidebar_t *widget_sidebar_create(layout_t *parent,align_pos_t align_pos,a
     const char *title,const widget_sidebar_item_t *items,size_t count);
 /* tabs 归侧栏管理。用 widget_set_tabs() 按导航项的对应顺序设置页面。 */
 widget_tabs_t *widget_sidebar_get_tabs(widget_sidebar_t *sidebar);
-/* 切换紧凑/展开状态；animate 非 0 时按 sidebar.animation_time 过渡，否则立即变化。 */
+/* 设置是否允许收起和展开，默认允许。禁用时隐藏按钮并锁定当前状态，
+ * 窄窗口下自动收起以免遮挡页面。导航项仍可切换。 */
+void widget_sidebar_set_collapsible(widget_sidebar_t *sidebar,int enabled);
+/* 禁用收展时忽略调用。切换紧凑/展开状态；animate 非 0 时按 sidebar.animation_time 过渡，否则立即变化。 */
 void widget_sidebar_set_collapsed(widget_sidebar_t *sidebar,int collapsed,int animate);
 /* 在 sdlgui_handle_event() 之前调用，消费事件时返回 1。 */
 int widget_sidebar_handle_event(widget_sidebar_t *sidebar,const SDL_Event *event);

@@ -33,6 +33,7 @@ struct layout_input_t;
 enum {
     LAYOUT_INPUT=9,
     WIDGET_INPUT=0x1010,
+    WIDGET_FILE_INPUT=0x1016,
     INPUT_PLACEHOLDER=0x1100,
     INPUT_OVERLAY=0x1101
 };
@@ -245,6 +246,24 @@ widget_input_t *widget_input_create_raw(void *parent,float w,float h,float r,ali
 /* 读取主题的高度/圆角/字体/配色和动画时长，再调用 raw 版本。
  * width<=0 时使用父布局宽度；placeholder 可以为 NULL。 */
 widget_input_t *widget_input_create(void *parent,float width,align_pos_t align_pos,align_size_t align_size,
+    const char *placeholder,
+    input_change_func change_callback,void *change_data,
+    input_callback_func submit_callback,void *submit_data);
+
+struct widget_button_icon_t;
+
+/* 组合控件拥有左侧可编辑输入框和右侧文件选择按钮。 */
+typedef struct widget_file_input_t{
+    layout_t l;
+    widget_input_t *input;
+    struct widget_button_icon_t *button;
+    float gap;
+}widget_file_input_t;
+extern const layout_type_t widget_file_input_type[];
+
+/* width 为整体宽度。选中文件后填入路径并聚焦，取消时保留原文。
+ * 通过 widget_input_get_text(field->input) 读取当前值，回调与普通输入框相同。 */
+widget_file_input_t *widget_file_input_create(void *parent,float width,align_pos_t align_pos,align_size_t align_size,
     const char *placeholder,
     input_change_func change_callback,void *change_data,
     input_callback_func submit_callback,void *submit_data);

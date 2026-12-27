@@ -40,6 +40,7 @@
 const char *layout_type_name_input(layout_type_t type){
     switch(type){
     case LAYOUT_INPUT: return "layout_input";
+    case WIDGET_FILE_INPUT: return "widget_file_input";
     case WIDGET_INPUT: return "widget_input";
     case INPUT_PLACEHOLDER: return "input_placeholder";
     case INPUT_OVERLAY: return "input_overlay";
@@ -76,7 +77,11 @@ static uint32_t input_color_gradient(uint32_t target,uint32_t origin,uint64_t ti
 }
 
 static float input_theme_height(void){
-    float height=theme_get_size("item.height");
+    float height=theme_get_size("input.height");
+    /* 未配置独立行高的主题沿用原来的尺寸顺序。 */
+    if(height<=0.0f){
+        height=theme_get_size("item.height");
+    }
     if(height<=0.0f){
         height=theme_get_size("button.height");
     }
@@ -2056,6 +2061,62 @@ widget_input_t *widget_input_create(void *parent,float width,align_pos_t align_p
 
     widget_input_set_placeholder(widget,placeholder);
     return widget;
+}
+
+static void widget_file_input_selected(void *button,char *path){
+    widget_file_input_t *field=(widget_file_input_t *)layout_base(button)->parent;
+    if(field!=NULL&&layout_is(field,WIDGET_FILE_INPUT)&&!field->l.delete_pending){
+        widget_input_set_text(field->input,path);
+        widget_input_focus(field->input);
+    }
+}
+
+static int widget_file_input_event(void *p,layout_event_t ev,...){
+    widget_file_input_t *field=p;
+    if(ev==LAYOUT_EV_UPDATE){
+        layout_update(&field->l);
+        float available=field->l.width-layout_base(field->button)->width-field->gap;
+        field->input->l.width=SDL_max(0.0f,available);
+        return 0;
+    }
+    return LAYOUT_EVENT_UNHANDLED;
+}
+
+const layout_type_t widget_file_input_type[]={WIDGET_FILE_INPUT,LAYOUT_DEFAULT,TYPE_END};
+
+widget_file_input_t *widget_file_input_create(void *parent,float width,align_pos_t align_pos,align_size_t align_size,
+    const char *placeholder,
+    input_change_func change_callback,void *change_data,
+    input_callback_func submit_callback,void *submit_data){
+    if(parent==NULL){
+        parent=layout_root_get_layout();
+    }
+    if(width<=0.0f){
+        width=layout_base(parent)->width;
+    }
+    float height=input_theme_height();
+    widget_file_input_t *field=layout_create_typed(
+        widget_file_input_type,sizeof(*field),parent,width>0.0f?width:200.0f,height,
+        widget_file_input_event,align_pos,align_size
+    );
+    if(field==NULL){
+        return NULL;
+    }
+    field->gap=theme_get_size("file_input.gap");
+    field->input=widget_input_create(
+        field,SDL_max(1.0f,field->l.width-height-field->gap),ALIGN_POS_LEFT,ALIGN_SIZE_FIXED,
+        placeholder,change_callback,change_data,submit_callback,submit_data
+    );
+    field->button=widget_button_icon_file_create(
+        field,height,ALIGN_POS_RIGHT,ALIGN_SIZE_FIXED,widget_file_input_selected
+    );
+    if(field->input==NULL||field->button==NULL){
+        layout_detach(&field->l);
+        layout_delete(&field->l);
+        return NULL;
+    }
+    field->button->target_color=theme_color_or("file_input.highlight",field->button->target_color);
+    return field;
 }
 
 widget_input_t *widget_search_input_create(void *parent,float width,align_pos_t align_pos,align_size_t align_size,

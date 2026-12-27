@@ -18,7 +18,7 @@ SDLGUI 是一个 C99 界面库，基于 SDL3、SDL3_ttf 和 SDL3_image。
    - `layout_create()` 只接收一个事件处理函数，位置和尺寸对齐参数随构造函数传入。
    - 文本对象支持拖选、双击选词、Shift 扩选、复制，以及 HTTP、HTTPS、本地 `file:///` 链接高亮和点击打开。
 3. `theme.h`：加载主题配置和配色切片，按系统亮暗切换，缓存字体和图标，并提供颜色、尺寸、时长、文字颜色和字体族查询。
-4. `widget.h`：主题化控件，包括按钮、开关、复选框、带右侧文本的复选框、选择器、tabs、侧栏、滑块、进度条、通用行项（开关、按钮、选择器、标签页入口）、行项列表、提示消息、弹出菜单、可编辑表格和手柄光标。
+4. `widget.h`：主题化控件，包括按钮、单图标按钮（`widget_button_icon_create`，成功时接管图标草稿）、开关、复选框、带右侧文本的复选框、选择器、tabs、侧栏、滑块、进度条、通用行项（开关、按钮、选择器、标签页入口）、行项列表、提示消息、弹出菜单、可编辑表格和手柄光标。
    - `widget_progress_create(parent,200.0f,ALIGN_POS_CENTER,ALIGN_SIZE_FIXED,0.6f)` 创建完成度为 60% 的横向进度条。用 `widget_progress_set_value()` 更新比例，范围为 0 到 1。主题可配置 `progress.height`、`progress.rrect`、`progress.track` 和 `progress.fill`。
    - 安装开始时调用 `widget_progress_set_busy(progress,1)`。进度达到 100% 后，进度条上的斜条纹向右循环滚动，进度回落时自动暂停。安装结束时调用 `widget_progress_set_busy(progress,0)`，保留当前进度。主题项 `progress.animation_time` 指定循环周期，默认 1400 毫秒，设为 0 可禁用动画。
    - `widget_controller_point_create()` 创建手柄光标，默认主题用双层同心圆图标，详见下方“手柄光标”。
@@ -53,7 +53,7 @@ git clone --branch v0.5.1 https://github.com/lupupulu/CDS.git ../CDS
 
 ```sh
 make            # 默认 RELEASE，生成静态库 build/libsdlgui.a
-make BUILD=DEBUG test   # 带调试信息，优先使用开发目录的主题
+make BUILD=DEBUG test   # 带调试信息，默认使用项目 assets/，可用 SDLGUI_THEME_PATH 覆盖
 make BUILD=RELEASE test # 使用用户和系统主题，与 make test 相同
 make shared     # 动态库 build/libsdlgui.so（macOS 为 .dylib，Windows 为 .dll + .dll.a）
 make check      # 无窗口测试静态和动态链接，验证控件、选区、主题切换和窗口模式
@@ -316,7 +316,13 @@ widget_controller_point_t *point=widget_controller_point_create(
 
 ## 主题
 
-默认示例位于 `assets/`；`make install` 会把它安装到 `/etc/sdlgui`。未覆盖搜索路径时，含有 `default` 映射的 `~/.config/sdlgui/theme.toml` 优先于开发目录和常规路径。Linux 常规路径依次为 `~/.local/share/sdlgui`、`~/.config/sdlgui`、`/etc/sdlgui`、`/usr/share/sdlgui`。环境变量 `SDLGUI_THEME_PATH` 可覆盖搜索目录，Windows 用分号分隔，其他平台用冒号。每个目录的 `theme.toml` 可设置 `low-priority = true`（缺省为 `false`）。查找同名主题时先尝试普通目录，只有找不到可加载的匹配项时才使用低优先级目录的映射和资源。同级按路径顺序查找，指定名称不可用时再尝试默认主题。
+调用 `widget_sidebar_set_collapsible(sidebar,0)` 可隐藏按钮并禁止手动和程序收展，窄窗口下自动收起以保留正文。传入 `1` 恢复收展。`widget_button_icon_file_create` 和 `widget_button_icon_folder_create` 共用主题的 `folder` 图标，分别打开系统文件和文件夹单选对话框。选择成功后回调收到按钮和临时 UTF-8 路径，需长期保存时请复制。展示页主窗口的普通输入框下方可选择文件，在“新窗口 → 选择路径”中可选择文件夹。
+
+普通输入框、搜索框和文件路径输入框共用 `config.toml` 中的 `[input]` 行高 `height`，默认 40 px。未配置时依次使用 `item.height`、`button.height` 和 32 px。
+
+`widget_file_input_create` 把可编辑输入框与右侧文件选择按钮组合为一行。选中文件后自动填入路径，取消选择保留原文。用 `widget_input_get_text(field->input)` 读取当前路径，或用 `widget_input_set_text(field->input,path)` 设置初始值。
+
+侧栏通过主题图标 `sidebar_collapse` 和 `sidebar_expand` 表示收起和展开操作。默认示例位于 `assets/`；`make install` 会把它安装到 `/etc/sdlgui`。未覆盖搜索路径时，含有 `default` 映射的 `~/.config/sdlgui/theme.toml` 优先于开发目录和常规路径。Linux 常规路径依次为 `~/.local/share/sdlgui`、`~/.config/sdlgui`、`/etc/sdlgui`、`/usr/share/sdlgui`。环境变量 `SDLGUI_THEME_PATH` 可覆盖搜索目录，Windows 用分号分隔，其他平台用冒号。每个目录的 `theme.toml` 可设置 `low-priority = true`（缺省为 `false`）。查找同名主题时先尝试普通目录，只有找不到可加载的匹配项时才使用低优先级目录的映射和资源。同级按路径顺序查找，指定名称不可用时再尝试默认主题。
 
 入口 `theme.toml` 映射主题名，`slice` 省略时跟随系统，指定无效切片时取主题 `config.toml` 的 `default`。开启 `system_cover` 可使用系统配色。切片文件按后缀由 CDS 的 `confc_load` 读取。
 

@@ -220,6 +220,10 @@ check: build/window-check build/showcase build/showcase-shared build/locale-chec
 	SDL_VIDEODRIVER=dummy SDL_RENDER_DRIVER=software ./build/showcase --theme "" --check
 	SDL_VIDEODRIVER=dummy SDL_RENDER_DRIVER=software ./build/showcase-shared --check
 
+ifeq ($(MODE),DEBUG)
+# 展示页默认验证项目主题，仍允许调用方指定其他主题目录。
+test: export SDLGUI_THEME_PATH ?= $(CURDIR)/assets
+endif
 test: build/showcase
 	./build/showcase
 

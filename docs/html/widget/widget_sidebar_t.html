@@ -6,14 +6,16 @@
 </head><body>
 <div class="breadcrumb"><a href="../index.html">SDLGUI 参考手册</a> / <a href="../widget.html">widget.h</a> / <a href="group-selector.html">选择器与标签页</a> / widget_sidebar_t</div>
 <h1>widget_sidebar_t</h1>
-<p class="meta"><span class="kind">结构体</span> · <a href="../widget.html">widget.h</a> · <a href="group-selector.html">选择器与标签页</a> · 定义于 <code>widget.h:286</code></p>
+<p class="meta"><span class="kind">结构体</span> · <a href="../widget.html">widget.h</a> · <a href="group-selector.html">选择器与标签页</a> · 定义于 <code>widget.h:315</code></p>
 <p>左侧导航栏控件。包含标题、导航项、页面容器 <code>tabs</code> 和可选的 <code>controls</code> 控件区；展开宽度、配色及动画读取主题 <code>[sidebar]</code> 表。</p>
 <pre class="language-c"><code>typedef struct widget_sidebar_t {
     layout_t l;
     widget_tabs_t *tabs;  /* 侧栏拥有的页面容器 */
     uint8_t controls_alpha;  /* 控件区不透明度，范围 0 到 255 */
     layout_t *controls;  /* 可选的导航下方控件区，挂接到侧栏并由侧栏管理几何 */
-    draft_text_t *brand;  /* 内部绘制与交互状态 */
+    widget_button_icon_t *toggle;  /* 内部绘制与交互状态 */
+    draft_texture_t *alternate_icon;  /* 与按钮当前图标交换，侧栏持有另一个草稿 */
+    draft_text_t *brand;
     widget_sidebar_entry_t *items;
     size_t count;
     float content_min_width;
@@ -24,6 +26,7 @@
     uint64_t animation_time;
     size_t hover;
     size_t pressed;
+    unsigned collapsible:1;  /* 默认允许收起和展开 */
     unsigned collapsed:1;
     unsigned compact:1;
     unsigned animating:1;
@@ -41,9 +44,14 @@
 <h3>controls</h3>
 <p class="member-type"><code>layout_t *</code></p>
 <p>可选的导航下方控件区，挂接到侧栏并由侧栏管理几何</p>
+<h3>toggle</h3>
+<p class="member-type"><code>widget_button_icon_t *</code></p>
+<p>内部绘制与交互状态</p>
+<h3>alternate_icon</h3>
+<p class="member-type"><code>draft_texture_t *</code></p>
+<p>与按钮当前图标交换，侧栏持有另一个草稿</p>
 <h3>brand</h3>
 <p class="member-type"><code>draft_text_t *</code></p>
-<p>内部绘制与交互状态</p>
 <h3>items</h3>
 <p class="member-type"><code>widget_sidebar_entry_t *</code></p>
 <h3>count</h3>
@@ -65,6 +73,9 @@
 <p class="member-type"><code>size_t</code></p>
 <h3>pressed</h3>
 <p class="member-type"><code>size_t</code></p>
+<h3>collapsible:1</h3>
+<p class="member-type"><code>unsigned</code></p>
+<p>默认允许收起和展开</p>
 <h3>collapsed:1</h3>
 <p class="member-type"><code>unsigned</code></p>
 <h3>compact:1</h3>

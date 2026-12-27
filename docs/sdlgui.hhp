@@ -323,6 +323,8 @@ html/layout/LAYOUT_DEFAULT_WIDE_WIDTH.html
 html/widget.html
 html/widget/group-button.html
 html/widget/widget_button_t.html
+html/widget/widget_button_icon_t.html
+html/widget/widget_button_file_callback_func.html
 html/widget/widget_switch_callback_func.html
 html/widget/widget_switch_t.html
 html/widget/widget_checkbox_t.html
@@ -333,6 +335,9 @@ html/widget/widget_button_create_raw.html
 html/widget/widget_button_create.html
 html/widget/widget_button_create_subtitle.html
 html/widget/widget_button_set_text.html
+html/widget/widget_button_icon_create.html
+html/widget/widget_button_icon_file_create.html
+html/widget/widget_button_icon_folder_create.html
 html/widget/widget_switch_create_raw.html
 html/widget/widget_switch_create.html
 html/widget/widget_switch_set.html
@@ -367,6 +372,7 @@ html/widget/widget_set_tabs.html
 html/widget/widget_set_tab.html
 html/widget/widget_sidebar_create.html
 html/widget/widget_sidebar_get_tabs.html
+html/widget/widget_sidebar_set_collapsible.html
 html/widget/widget_sidebar_set_collapsed.html
 html/widget/widget_sidebar_handle_event.html
 html/widget/group-progress.html
@@ -450,6 +456,7 @@ html/input/input_key_filter_func.html
 html/input/layout_input_t.html
 html/input/input_change_func.html
 html/input/widget_input_t.html
+html/input/widget_file_input_t.html
 html/input/layout_input_create.html
 html/input/layout_input_event.html
 html/input/layout_input_focus.html
@@ -484,6 +491,7 @@ html/input/input_widget_event.html
 html/input/input_widget_draw_selection.html
 html/input/widget_input_create_raw.html
 html/input/widget_input_create.html
+html/input/widget_file_input_create.html
 html/input/widget_search_input_create.html
 html/input/widget_input_set_text.html
 html/input/widget_input_get_text.html

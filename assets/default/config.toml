@@ -45,6 +45,15 @@ scroll_speed = 10.0 # wheel units per second at full right-stick deflection
 item_width = 80.0
 rrect = 5.0
 
+[input]
+height = 36.0 # Single-line text, search and file inputs
+
+[file_input]
+gap = 6.0
+
+[button_icon]
+rrect = 5.0
+
 [sidebar]
 width = 192.0 # initial expanded width of the sidebar
 animation_time = 500 # expand/compact transition time; 0 switches immediately

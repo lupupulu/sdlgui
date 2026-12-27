@@ -92,7 +92,7 @@ PAGES = [
     {
         "key": "input",
         "file": "input.h",
-        "groups": [("api", "", ("layout_input", "input_", "widget_input", "widget_search_input"))],
+        "groups": [("api", "", ("layout_input", "input_", "widget_input", "widget_file_input", "widget_search_input"))],
     },
     {
         "key": "selection",

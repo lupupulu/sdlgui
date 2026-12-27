@@ -41,6 +41,7 @@ typedef struct {
     layout_label_t *subtitle;
 
     layout_label_t *button_section;
+    widget_button_icon_t *icon_button;
     widget_button_t *window_button;
     widget_button_t *subtitle_button;
     widget_button_t *text_window_button;
@@ -60,6 +61,7 @@ typedef struct {
 
     layout_label_t *input_section;
     widget_input_t *input;
+    widget_file_input_t *file_input;
     widget_table_t *table;
 
     layout_label_t *item_section;
@@ -187,12 +189,64 @@ static void on_message_box_open(int status,void *data){
     }
 }
 
+/* 按事件所属窗口分发，多个阅读窗口各自维护导航状态。 */
+static int showcase_sidebar_event(const SDL_Event *event){
+    SDL_Window *target=SDL_GetWindowFromEvent(event);
+    if(target==NULL){
+        return 0;
+    }
+    layout_window_t *window=sdlgui_window_find(SDL_GetWindowID(target));
+    layout_window_t *previous=sdlgui_window_current();
+    if(window==NULL||window==sdlgui_window_main()||!sdlgui_window_set_current(window)){
+        return 0;
+    }
+    layout_t *sidebar=layout_find(layout_root_get_layout(),"reading-sidebar");
+    int handled=layout_is(sidebar,WIDGET_SIDEBAR)&&widget_sidebar_handle_event((widget_sidebar_t *)sidebar,event);
+    sdlgui_window_set_current(previous);
+    return handled;
+}
+
+static void set_switch_immediate(widget_switch_t *sw,int on);
+
+static void on_sidebar_collapsible(int on,void *data){
+    widget_sidebar_set_collapsible(data,on);
+}
+
+static void on_path_selected(void *button,char *path){
+    layout_t *page=(layout_t *)layout_base(button)->parent;
+    widget_textbox_t *result=(widget_textbox_t *)layout_find(page,"selected-path");
+    if(result!=NULL){
+        widget_textbox_set_text(result,path);
+    }
+}
+
+static int showcase_picker_page(layout_t *page){
+    float y=10.0f;
+    widget_button_icon_t *folder=widget_button_icon_folder_create(
+        page,32,ALIGN_POS(ALIGN_START,ALIGN_START,12,y),ALIGN_SIZE_FIXED,on_path_selected
+    );
+    layout_label_t *folder_label=layout_label_create(
+        page,150,32,ALIGN_POS(ALIGN_START,ALIGN_START,52,y),ALIGN_SIZE_FIXED,
+        ALIGN_POS_LEFT,body_font,"选择文件夹",theme_get_text_color(TEXT_CONTEXT)
+    );
+    widget_textbox_t *result=widget_textbox_create(
+        page,460,180,ALIGN_POS(ALIGN_START,ALIGN_START,12,y+40),ALIGN_SIZE_OFFSET(-24,-y-52),
+        "选择文件夹后，文件夹路径会显示在这里。"
+    );
+    if(!folder||!folder_label||!result){
+        return 0;
+    }
+    result->l.name="selected-path";
+    layout_base(folder)->name="pick-folder";
+    return 1;
+}
+
 static void on_open_window(int status,void *data){
     (void)status;
     (void)data;
     layout_window_t *previous=sdlgui_window_current();
     layout_window_t *window=sdlgui_window_create(
-        "SDLGUI 文本阅读",500,320,SDLGUI_DEFAULT_WINDOW_FLAG
+        "SDLGUI 文本阅读",692,320,SDLGUI_DEFAULT_WINDOW_FLAG
     );
     if(!window||!sdlgui_window_set_current(window)){
         sdlgui_window_close(window);
@@ -203,13 +257,37 @@ static void on_open_window(int status,void *data){
     sdlgui_set_min_window_size(300,210);
     layout_t *root=layout_root_get_layout();
     root->name="showcase-window";
+    const widget_sidebar_item_t items[]={
+        {.text="阅读",.icon="copy"},
+        {.text="使用说明",.icon="info"},
+        {.text="选择路径",.icon="folder"}
+    };
+    enum{PAGE_COUNT=sizeof(items)/sizeof(items[0])};
+    widget_sidebar_t *sidebar=widget_sidebar_create(
+        root,ALIGN_POS_CENTER,ALIGN_SIZE_FILL,320.0f,"文本阅读",items,PAGE_COUNT
+    );
+    if(sidebar==NULL){
+        goto fail;
+    }
+    sidebar->l.name="reading-sidebar";
+    layout_t *pages[PAGE_COUNT];
+    for(size_t i=0;i<PAGE_COUNT;i++){
+        pages[i]=layout_create(sizeof(layout_t),&sidebar->tabs->l,0,0,NULL,ALIGN_POS_FREE,ALIGN_SIZE_FIXED);
+        if(pages[i]==NULL){
+            goto fail;
+        }
+    }
+    widget_set_tabs(sidebar->tabs,pages,PAGE_COUNT);
+    if(sidebar->tabs->page_count!=PAGE_COUNT||!showcase_picker_page(pages[2])){
+        goto fail;
+    }
     TTF_Font *font=theme_obtain_font(theme_get_font(TEXT_TITLE),theme_get_text_size(TEXT_TITLE));
     layout_label_t *title=layout_label_create(
-        root,260,32,ALIGN_POS(ALIGN_CENTER,ALIGN_START,0,8),ALIGN_SIZE_FIXED,
+        pages[0],260,32,ALIGN_POS(ALIGN_CENTER,ALIGN_START,0,8),ALIGN_SIZE_FIXED,
         ALIGN_POS_CENTER,font,"只读文本框",theme_get_text_color(TEXT_TITLE)
     );
     widget_textbox_t *box=widget_textbox_create(
-        root,460,210,ALIGN_POS(ALIGN_START,ALIGN_START,18,48),ALIGN_SIZE_OFFSET(-36,-112),
+        pages[0],460,210,ALIGN_POS(ALIGN_START,ALIGN_START,18,48),ALIGN_SIZE_OFFSET(-36,-112),
         "在这里试试拖选文字，然后右键复制。文本可以选择，但不能编辑。\n\n"
         "一、阅读长文\n"
         "使用鼠标滚轮或拖动右侧滑块，查看下方的段落。调整窗口宽度，观察同一段文字如何重新换行。\n\n"
@@ -222,17 +300,39 @@ static void on_open_window(int status,void *data){
         "已经读到最后一行。"
     );
     widget_button_t *close=widget_button_create(
-        root,150,ALIGN_POS(ALIGN_CENTER,ALIGN_END,0,-16),ALIGN_SIZE_FIXED,
+        pages[0],150,ALIGN_POS(ALIGN_CENTER,ALIGN_END,0,-16),ALIGN_SIZE_FIXED,
         "关闭窗口",on_close_window,window
     );
-    sdlgui_window_set_current(previous);
-    if(!title||!box||!close){
-        sdlgui_window_close(window);
-        sdlgui_message("无法创建子窗口控件");
-        return;
+    widget_switch_t *allow=widget_switch_create(
+        pages[1],ALIGN_POS(ALIGN_START,ALIGN_START,18,16),ALIGN_SIZE_FIXED,on_sidebar_collapsible,sidebar
+    );
+    if(allow==NULL){
+        goto fail;
+    }
+    layout_base(allow)->name="sidebar-collapsible";
+    set_switch_immediate(allow,1);
+    layout_label_t *caption=layout_label_create(
+        pages[1],150,28,ALIGN_POS(ALIGN_START,ALIGN_START,28+layout_base(allow)->width,14),ALIGN_SIZE_FIXED,
+        ALIGN_POS_LEFT,body_font,"允许收起和展开",theme_get_text_color(TEXT_CONTEXT)
+    );
+    widget_textbox_t *help=widget_textbox_create(
+        pages[1],460,210,ALIGN_POS(ALIGN_START,ALIGN_START,18,56),ALIGN_SIZE_OFFSET(-36,-74),
+        "使用说明\n\n点击左上角的图标收起侧栏，再点一次展开。\n\n"
+        "缩窄窗口后，展开的侧栏会覆盖正文。收起侧栏即可返回当前页面。\n\n"
+        "选择「阅读」可继续阅读和复制文本。"
+    );
+    if(!title||!box||!close||!help||!caption){
+        goto fail;
     }
     box->l.name="reading";
     layout_base(close)->name="close";
+    sdlgui_window_set_current(previous);
+    return;
+
+fail:
+    sdlgui_window_set_current(previous);
+    sdlgui_window_close(window);
+    sdlgui_message("无法创建子窗口控件");
 }
 
 static void on_checkbox(int on,void *data){
@@ -449,7 +549,8 @@ static void showcase_layout(void *p){
     /* 按钮 */
     set_label_box(view->button_section,x,y,left_w,22.0f);
     y+=24.0f;
-    float button_w=(left_w-gap*3.0f)/4.0f;
+    set_box(layout_base(view->icon_button),x+left_w-32.0f,y,32.0f,32.0f);
+    float button_w=(left_w-32.0f-gap*4.0f)/4.0f;
     set_box(layout_base(view->window_button),x,y,button_w,32.0f);
     set_box(layout_base(view->subtitle_button),x+button_w+gap,y,button_w,32.0f);
     set_box(layout_base(view->text_window_button),x+(button_w+gap)*2.0f,y,button_w,32.0f);
@@ -479,8 +580,10 @@ static void showcase_layout(void *p){
     /* 输入框 */
     set_label_box(view->input_section,x,y,left_w,22.0f);
     y+=26.0f;
-    set_box(&view->input->l,x,y,left_w,46.0f);
-    y+=46.0f+14.0f;
+    set_box(&view->input->l,x,y,left_w,view->input->l.height);
+    y+=view->input->l.height+gap;
+    set_box(&view->file_input->l,x,y,left_w,view->file_input->l.height);
+    y+=view->file_input->l.height+14.0f;
 
     /* 提示消息 */
     set_label_box(view->message_section,x,y,left_w,22.0f);
@@ -666,6 +769,20 @@ static int build_page(void){
 
     view->button_section=layout_label_create(parent,100.0f,22.0f,ALIGN_POS_FREE,ALIGN_SIZE_FIXED,
         ALIGN_POS_LEFT,subtitle_font,"按钮",theme_get_text_color(TEXT_TITLE));
+    static const char info_svg[]=
+        "<svg xmlns='http://www.w3.org/2000/svg' width='64' height='64' viewBox='0 0 20 20'>"
+        "<circle cx='10' cy='10' r='9' fill='#2684cf'/>"
+        "<path stroke='white' stroke-width='2' d='M10 5V7 M10 9V15'/></svg>";
+    draft_texture_t *button_icon=draft_texture_from_memory(
+        ALIGN_POS_CENTER,ALIGN_SIZE_FIXED,info_svg,sizeof(info_svg)-1,20.0f,20.0f
+    );
+    view->icon_button=widget_button_icon_create(
+        parent,32.0f,ALIGN_POS_FREE,ALIGN_SIZE_FIXED,button_icon,on_button,"图标按钮被点击"
+    );
+    if(view->icon_button==NULL){
+        draft_texture_clear(button_icon);
+        free(button_icon);
+    }
     view->window_button=widget_button_create(parent,150.0f,ALIGN_POS_FREE,ALIGN_SIZE_FIXED,
         "新窗口",on_open_window,NULL);
     view->subtitle_button=widget_button_create_subtitle(parent,190.0f,ALIGN_POS_FREE,ALIGN_SIZE_FIXED,
@@ -722,6 +839,11 @@ static int build_page(void){
         ALIGN_POS_LEFT,subtitle_font,"输入框",theme_get_text_color(TEXT_TITLE));
     view->input=widget_input_create(parent,100.0f,ALIGN_POS_FREE,ALIGN_SIZE_FIXED,
         "在这里输入文字，回车提交",NULL,NULL,on_input,NULL);
+
+    view->file_input=widget_file_input_create(
+        parent,100.0f,ALIGN_POS_FREE,ALIGN_SIZE_FIXED,
+        "输入路径或选择文件",NULL,NULL,on_input,NULL
+    );
 
     view->item_section=layout_label_create(parent,100.0f,22.0f,ALIGN_POS_FREE,ALIGN_SIZE_FIXED,
         ALIGN_POS_LEFT,subtitle_font,"行项",theme_get_text_color(TEXT_TITLE));
@@ -855,6 +977,7 @@ static int build_page(void){
 #define SHOWCASE_FAILED(field) do{ if((field)==NULL){ SDL_LogError(SDL_LOG_CATEGORY_APPLICATION,#field " is NULL"); return 0; } }while(0)
     SHOWCASE_FAILED(view->title);
     SHOWCASE_FAILED(view->subtitle);
+    SHOWCASE_FAILED(view->icon_button);
     SHOWCASE_FAILED(view->button_section);
     SHOWCASE_FAILED(view->window_button);
     SHOWCASE_FAILED(view->subtitle_button);
@@ -872,6 +995,7 @@ static int build_page(void){
     SHOWCASE_FAILED(view->selector);
     SHOWCASE_FAILED(view->input_section);
     SHOWCASE_FAILED(view->input);
+    SHOWCASE_FAILED(view->file_input);
     SHOWCASE_FAILED(view->table);
     SHOWCASE_FAILED(view->item_section);
     SHOWCASE_FAILED(view->item_list);
@@ -948,14 +1072,17 @@ static int check_scroll_lock(void){
         SDL_fabsf(layout_tab_get_slide(tab)-40.0f)<0.5f&&
         layout_list_get_slide(list)==list_before;
     layout_scroll_end();
-    layout_tab_set_slide(tab,0);
+    /* 输入区增高后，先将嵌套列表滚入视口，再验证手势不会带动外层页面。 */
+    layout_tab_set_slide(tab,list->l.y-showcase->l.y-tab->l.height/2.0f);
     layout_root_update();
+    float tab_before=layout_tab_get_slide(tab);
     layout_scroll_begin(list->l.x+4.0f,list->l.y+20.0f);
     ok=ok&&layout_scroll_drag(40.0f)==1&&
         SDL_fabsf(layout_list_get_slide(list)-(list_before+40.0f))<0.5f&&
-        layout_tab_get_slide(tab)==0.0f;
+        layout_tab_get_slide(tab)==tab_before;
     layout_scroll_end();
     layout_list_set_slide(list,list_before);
+    layout_tab_set_slide(tab,0);
     layout_root_update();
     return ok;
 }
@@ -1346,9 +1473,93 @@ static int check_button_layout(layout_button_t *button,layout_type_t type){
         l->son_size==0&&button->bboxes_size==1&&button->bboxes[0]->parent==(sublayout_t *)l;
 }
 
+static int check_file_input(void){
+    widget_file_input_t *field=showcase->file_input;
+    widget_button_icon_t *file=field->button;
+    float height=theme_get_size("input.height");
+    if(height>0.0f&&(showcase->input->l.height!=height||field->l.height!=height||
+        field->input->l.height!=height||layout_base(file)->height!=height)){
+        return 0;
+    }
+    if(!layout_is(field,WIDGET_FILE_INPUT)||!check_button_layout(&file->l,WIDGET_BUTTON_ICON)||
+        !file->label->tex||field->l.y<showcase->input->l.y+showcase->input->l.height||
+        field->l.y+field->l.height>showcase->message_section->l.y){
+        return 0;
+    }
+    sdlgui_render_frame();
+    if(field->input->l.x+field->input->l.width>layout_base(file)->x||
+        layout_base(file)->x+layout_base(file)->width>field->l.x+field->l.width+0.01f){
+        return 0;
+    }
+    widget_input_set_text(field->input,"/tmp/test");
+    widget_input_focus(field->input);
+    SDL_Event edit={.text={.type=SDL_EVENT_TEXT_INPUT,.windowID=SDL_GetWindowID(sdlgui_get_window()),.text=".txt"}};
+    sdlgui_handle_event(&edit);
+    if(SDL_strcmp(widget_input_get_text(field->input),"/tmp/test.txt")!=0){
+        return 0;
+    }
+    widget_input_blur(field->input);
+    widget_input_set_text(field->input,"");
+    return 1;
+}
+
+static int check_sidebar_toggle(void){
+    widget_sidebar_t *view=(widget_sidebar_t *)layout_find(layout_root_get_layout(),"reading-sidebar");
+    if(!layout_is(view,WIDGET_SIDEBAR)||view->tabs->page_count!=3){
+        return 0;
+    }
+    layout_t *page=view->tabs->pages[2];
+    widget_button_icon_t *folder=(widget_button_icon_t *)layout_find(page,"pick-folder");
+    if(!folder||!check_button_layout(&folder->l,WIDGET_BUTTON_ICON)||!folder->label->tex){
+        return 0;
+    }
+    widget_tabs_select(view->tabs,2);
+    sdlgui_render_frame();
+    widget_tabs_select(view->tabs,0);
+    view->animation_time=0;
+    int ok=check_button_layout(&view->toggle->l,WIDGET_BUTTON_ICON);
+    for(int i=0;i<4&&ok;i++){
+        layout_t *button=layout_base(view->toggle);
+        draft_texture_t *before=view->toggle->label;
+        int collapsed=view->collapsed;
+        SDL_Event event={.button={
+            .type=SDL_EVENT_MOUSE_BUTTON_DOWN,.windowID=SDL_GetWindowID(sdlgui_get_window()),
+            .button=SDL_BUTTON_LEFT,.x=button->x+16.0f,.y=button->y+16.0f
+        }};
+        if(i>=2){
+            event.button.x=view->l.x+24.0f;
+            event.button.y=view->l.y+(i==2?118.0f:80.0f);
+        }
+        ok=showcase_sidebar_event(&event);
+        event.type=SDL_EVENT_MOUSE_BUTTON_UP;
+        ok=ok&&showcase_sidebar_event(&event);
+        sdlgui_render_frame();
+        if(i<2){
+            ok=ok&&view->collapsed!=collapsed&&view->toggle->label!=before;
+        }else{
+            ok=ok&&view->tabs->now_page==(size_t)(3-i);
+            if(i==2&&ok){
+                layout_t *allow=layout_find(&view->l,"sidebar-collapsible");
+                if(!layout_is(allow,WIDGET_SWITCH)){
+                    return 0;
+                }
+                check_click(allow);
+                widget_sidebar_set_collapsed(view,1,0);
+                event.type=SDL_EVENT_MOUSE_BUTTON_DOWN;
+                event.button.x=button->x+16.0f;
+                event.button.y=button->y+16.0f;
+                ok=!view->collapsible&&!button->enable&&!view->collapsed&&!showcase_sidebar_event(&event);
+            }
+        }
+    }
+    widget_sidebar_set_collapsible(view,1);
+    return ok&&view->collapsible&&layout_base(view->toggle)->enable;
+}
+
 static int check_button_widgets(void){
     widget_checkbox_text_t *cb=showcase->checkbox_text;
-    if(!check_button_layout(&showcase->window_button->l,WIDGET_BUTTON)||
+    if(!check_button_layout(&showcase->icon_button->l,WIDGET_BUTTON_ICON)||
+        !check_button_layout(&showcase->window_button->l,WIDGET_BUTTON)||
         !check_button_layout(&showcase->switch_widget->l,WIDGET_SWITCH)||
         !cb||!layout_is(&cb->l.l,WIDGET_CHECKBOX_TEXT)||
         !layout_is(&cb->l.l,LAYOUT_BUTTON)||!layout_is(&cb->l.l,LAYOUT_DEFAULT)||
@@ -1418,9 +1629,12 @@ static int check_textbox(void){
     }
 
     float height=box->text.height;
+    /* 禁止收展时缩窄窗口，正文仍应可见并重新排版。 */
+    widget_sidebar_t *sidebar=(widget_sidebar_t *)layout_find(layout_root_get_layout(),"reading-sidebar");
+    widget_sidebar_set_collapsible(sidebar,0);
     SDL_SetWindowSize(sdlgui_get_window(),310,250);
     sdlgui_render_frame();
-    if(box->text.height<=height||!widget_textbox_selection_range(box,&start,&end)||start||end!=length){
+    if(!sidebar->compact||!sidebar->tabs->l.enable||box->text.height<=height||!widget_textbox_selection_range(box,&start,&end)||start||end!=length){
         return 0;
     }
     SDL_SetWindowSize(sdlgui_get_window(),500,320);
@@ -1643,7 +1857,7 @@ static int check_open_window(void){
     }
     SDL_WindowID id=SDL_GetWindowID(sdlgui_get_window());
     layout_t *button=layout_find(layout_root_get_layout(),"close");
-    if(!layout_is(button,WIDGET_BUTTON)||!check_textbox()){
+    if(!layout_is(button,WIDGET_BUTTON)||!check_sidebar_toggle()||!check_textbox()){
         return 0;
     }
     check_click(button);
@@ -1913,7 +2127,7 @@ int main(int argc,char *argv[]){
     layout_root_update();
 
     if(check){
-        int ok=check_controller_point()&&check_open_window()&&check_button_widgets()&&check_window_mode()&&check_table()&&check_input_selection()&&check_input_handles()&&check_selection()&&check_progress()&&
+        int ok=check_controller_point()&&check_open_window()&&check_button_widgets()&&check_window_mode()&&check_table()&&check_file_input()&&check_input_selection()&&check_input_handles()&&check_selection()&&check_progress()&&
             check_switch(0)&&check_item_tab()&&check_menu();
         if(theme!=NULL&&theme[0]=='\0'){
             ok=ok&&theme_select_slice("light")&&!theme_select_slice("dark");
@@ -1941,7 +2155,7 @@ int main(int argc,char *argv[]){
     while(running){
         SDL_Event event;
         while(SDL_PollEvent(&event)){
-            if(!sdlgui_handle_event(&event)){
+            if(!showcase_sidebar_event(&event)&&!sdlgui_handle_event(&event)){
                 running=0;
             }
         }

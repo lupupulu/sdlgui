@@ -1292,6 +1292,14 @@
 <param name="Local" value="html/widget/widget_button_t.html">
 </OBJECT>
 <LI><OBJECT type="text/sitemap">
+<param name="Name" value="widget_button_icon_t">
+<param name="Local" value="html/widget/widget_button_icon_t.html">
+</OBJECT>
+<LI><OBJECT type="text/sitemap">
+<param name="Name" value="widget_button_file_callback_func">
+<param name="Local" value="html/widget/widget_button_file_callback_func.html">
+</OBJECT>
+<LI><OBJECT type="text/sitemap">
 <param name="Name" value="widget_switch_callback_func">
 <param name="Local" value="html/widget/widget_switch_callback_func.html">
 </OBJECT>
@@ -1330,6 +1338,18 @@
 <LI><OBJECT type="text/sitemap">
 <param name="Name" value="widget_button_set_text">
 <param name="Local" value="html/widget/widget_button_set_text.html">
+</OBJECT>
+<LI><OBJECT type="text/sitemap">
+<param name="Name" value="widget_button_icon_create">
+<param name="Local" value="html/widget/widget_button_icon_create.html">
+</OBJECT>
+<LI><OBJECT type="text/sitemap">
+<param name="Name" value="widget_button_icon_file_create">
+<param name="Local" value="html/widget/widget_button_icon_file_create.html">
+</OBJECT>
+<LI><OBJECT type="text/sitemap">
+<param name="Name" value="widget_button_icon_folder_create">
+<param name="Local" value="html/widget/widget_button_icon_folder_create.html">
 </OBJECT>
 <LI><OBJECT type="text/sitemap">
 <param name="Name" value="widget_switch_create_raw">
@@ -1468,6 +1488,10 @@
 <LI><OBJECT type="text/sitemap">
 <param name="Name" value="widget_sidebar_get_tabs">
 <param name="Local" value="html/widget/widget_sidebar_get_tabs.html">
+</OBJECT>
+<LI><OBJECT type="text/sitemap">
+<param name="Name" value="widget_sidebar_set_collapsible">
+<param name="Local" value="html/widget/widget_sidebar_set_collapsible.html">
 </OBJECT>
 <LI><OBJECT type="text/sitemap">
 <param name="Name" value="widget_sidebar_set_collapsed">
@@ -1815,6 +1839,10 @@
 <param name="Local" value="html/input/widget_input_t.html">
 </OBJECT>
 <LI><OBJECT type="text/sitemap">
+<param name="Name" value="widget_file_input_t">
+<param name="Local" value="html/input/widget_file_input_t.html">
+</OBJECT>
+<LI><OBJECT type="text/sitemap">
 <param name="Name" value="layout_input_create">
 <param name="Local" value="html/input/layout_input_create.html">
 </OBJECT>
@@ -1949,6 +1977,10 @@
 <LI><OBJECT type="text/sitemap">
 <param name="Name" value="widget_input_create">
 <param name="Local" value="html/input/widget_input_create.html">
+</OBJECT>
+<LI><OBJECT type="text/sitemap">
+<param name="Name" value="widget_file_input_create">
+<param name="Local" value="html/input/widget_file_input_create.html">
 </OBJECT>
 <LI><OBJECT type="text/sitemap">
 <param name="Name" value="widget_search_input_create">

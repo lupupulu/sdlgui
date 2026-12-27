@@ -33,6 +33,14 @@ confirm = 0x3DAEE9FF
 track = 0xEFF0F1FF
 selected = 0xC4E3F5FF
 
+[file_input]
+highlight = 0xE3E7EAFF
+
+[button_icon]
+normal = 0x00000000
+highlight = 0xE3E7EAFF
+border = 0x00000000
+
 [sidebar]
 hover = 0xE3E7EAFF
 selected = 0x3DAEE9FF
