@@ -121,7 +121,7 @@
   内置默认主题仍需为控件提供完全可用的默认值。
 - 主题图标按名字从主题的 `icon_path` 查找，无扩展名时先找 `.svg` 再找 `.png`。
   主题 TOML 文件的注释使用英文；`theme.toml` 的 `slice` 省略时跟随系统亮暗。
-- 修改默认主题后运行 `make BUILD=DEBUG check`，并用 `build/sdlgui-theme-check`
+- 修改默认主题后运行 `make BUILD=DEBUG check`，并用 `build/sdlgui-theme`
   检查配置版本、主题位置和字体路径。
 
 ## 注释与日志
@@ -162,7 +162,7 @@
 常用命令：
 
 ```sh
-make                    # 默认 RELEASE，生成静态库和主题检查工具
+make                    # 默认 RELEASE，生成静态库和主题管理工具
 make BUILD=DEBUG        # 调试构建，优先使用开发目录的主题
 make shared             # 动态库 build/libsdlgui.so（macOS 为 .dylib，Windows 为 .dll）
 make check              # 无窗口检查：嵌入模式、窗口、主题、locale、虚拟列表和控件
@@ -178,7 +178,7 @@ make package            # 用当前源码树制作 Arch Linux 包到 build/archl
 - `tests/theme_check.c`、`tests/window_check.c`、`tests/embedded_check.c`、
   `tests/vlist_check.c`、`tests/locale_check.*` 覆盖主题、窗口模式、嵌入渲染、
   虚拟列表和翻译目录；修改对应模块时同步补测试。
-- `build/sdlgui-theme-check` 是主题检查工具，入口在 `src/sdlgui-theme-check/main.c`。
+- `build/sdlgui-theme` 是主题管理工具，入口在 `src/sdlgui-theme/main.c`。
 - Android 打包：`make android`（需要 Android SDK/NDK）；Arch 打包用 `make package`。
 - 提交前运行 `git diff --check`。
 - 生成文档的工具在 `tools/docgen/`，不要把 `docs/html` 当成手工维护文件：

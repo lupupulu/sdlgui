@@ -29,7 +29,7 @@
 #include "sdlgui_i18n.h"
 #include "fontlookup.h"
 #include "sdlgui_internal.h"
-#include "CDS/confc.h"
+#include "theme_search.h"
 #include <locale.h>
 #include <stdio.h>
 #include <stdarg.h>
@@ -309,23 +309,9 @@ static char *sdlgui_find_theme_config(const char *theme_path,const char *name){
     if(name[0]=='/'||name[0]=='\\'||name[1]==':'){
         return confc_find_path(name,"config.toml");
     }
-    char *dirs=NULL;
-    const char *entry=theme_path;
-    while(entry!=NULL){
-        const char *end=strchr(entry,';');
-        size_t n=end!=NULL?(size_t)(end-entry):strlen(entry);
-        char *dir=NULL;
-        if(SDL_asprintf(&dir,"%.*s/%s",n?(int)n:1,n?entry:".",name)<0||
-            !sdlgui_path_list_add(&dirs,dir)){
-            SDL_free(dir);
-            free(dirs);
-            return NULL;
-        }
-        SDL_free(dir);
-        entry=end!=NULL?end+1:NULL;
-    }
-    char *found=confc_find_path(dirs,"config.toml");
-    free(dirs);
+    char *dir=sdlgui_join_path(theme_path,name);
+    char *found=confc_find_path(dir,"config.toml");
+    free(dir);
 #else
     char *target=sdlgui_join_path(name,"config.toml");
     char *found=confc_find_path(theme_path,target);
@@ -351,6 +337,9 @@ static char *sdlgui_build_theme_search_path(void){
     }
 
 #endif
+#if defined(_WIN32) || defined(__APPLE__)
+    sdlgui_path_list_add(&list,"~/.config/sdlgui");
+#endif
     sdlgui_path_list_add(&list,SDLGUI_THEME_PATH);
     return list;
 }
@@ -366,58 +355,145 @@ static const char *sdlgui_theme_search_path(char **owned){
     return path;
 }
 
-/* theme.toml 里保存 theme 名到实际主题目录名的映射。 */
-static const char default_theme_name[]="default";
+void theme_roots_close(theme_root_t *roots){
+    while(roots){
+        theme_root_t *next=roots->next;
+        confc_unload(&roots->index);
+        free(roots->path);
+        free(roots);
+        roots=next;
+    }
+}
 
-/* 读取 theme.toml 映射并查找主配置；index 返回 theme.toml 文档（调用方 unload）。 */
-static char *sdlgui_locate_theme(const char *theme_path,const char *theme,confc_t *index){
-    char *file=confc_find_path(theme_path,"theme.toml");
-    if(file!=NULL){
-        *index=confc_load(file);
-        free(file);
+theme_root_t *theme_roots_open(void){
+    char *owned=NULL;
+    char *paths=sdlgui_strdup(sdlgui_theme_search_path(&owned));
+    free(owned);
+    theme_root_t *roots=NULL;
+    theme_root_t **tail=&roots;
+    const char *override=getenv("SDLGUI_THEME_PATH");
+    for(char *entry=paths;entry;){
+#ifdef _WIN32
+        char *next=strchr(entry,';');
+#else
+        char *next=strchr(entry,':');
+#endif
+        if(next){
+            *next++=0;
+        }
+        theme_root_t *root=calloc(1,sizeof(*root));
+        if(!root||(root->path=sdlgui_strdup(*entry?entry:"."))==NULL){
+            free(root);
+            theme_roots_close(roots);
+            free(paths);
+            return NULL;
+        }
+        char *file=confc_find_path(root->path,"theme.toml");
+        if(file){
+            root->index=confc_load(file);
+            free(file);
+        }
+        root->low=confc_take_boolean(confc_find(root->index.root,"low-priority"))==1;
+        /* 显式的用户选择优先于开发目录；环境变量指定的顺序始终保持。 */
+        if((!override||!*override)&&roots&&strcmp(entry,"~/.config/sdlgui")==0&&
+            confc_take_string(confc_find(root->index.root,"default"))){
+            root->next=roots;
+            roots=root;
+        }else{
+            *tail=root;
+            tail=&root->next;
+        }
+        entry=next;
     }
-    const char *key=theme!=NULL&&theme[0]!='\0'?theme:default_theme_name;
-    const char *mapped=confc_take_string(confc_find(index->root,key));
-    const char *name=mapped!=NULL&&mapped[0]!='\0'?mapped:key;
-    char *found=sdlgui_find_theme_config(theme_path,name);
-    if(found==NULL&&strcmp(name,default_theme_name)!=0){
-        found=sdlgui_find_theme_config(theme_path,default_theme_name);
+    free(paths);
+    return roots;
+}
+
+static void theme_root_preferences(theme_root_t *root){
+    confc_type_t *slice=confc_find(root->index.root,"slice");
+    const char *name=confc_take_string(slice);
+    int cover=confc_take_boolean(confc_find(root->index.root,"system_cover"))==1;
+    theme_apply_preferences(slice!=NULL&&name==NULL?"":name,cover);
+}
+
+/* 同时考虑映射所在目录和资源所在目录的优先级。无效配置只用于诊断。 */
+static char *theme_search_name(theme_root_t *roots,const char *key,theme_query_t *query,int low,int literal){
+    for(theme_root_t *root=roots;root;root=root->next){
+        if(root->low>low){
+            continue;
+        }
+        const char *mapped=NULL;
+        if(!literal&&strcmp(key,"slice")!=0){
+            mapped=confc_take_string(confc_find(root->index.root,key));
+            if(mapped&&!*mapped){
+                mapped=NULL;
+            }
+        }
+        const char *target=mapped?mapped:key;
+        for(theme_root_t *dir=mapped?roots:root;dir;dir=mapped?dir->next:NULL){
+            if((root->low||dir->low)!=low){
+                continue;
+            }
+            char *file=sdlgui_find_theme_config(dir->path,target);
+            if(!file){
+                continue;
+            }
+            if(query->mode==THEME_FIND||theme_try_config(file[0]=='/'?NULL:".",file,query->mode==THEME_LOAD)){
+                if(query->mode==THEME_LOAD){
+                    theme_root_preferences(root);
+                }
+                query->target=target;
+                return file;
+            }
+            free(file);
+        }
     }
-    return found;
+    return NULL;
+}
+
+char *theme_resolve(theme_root_t *roots,const char *name,theme_query_t *query){
+    const char *key=name&&*name?name:"default";
+    if(strcmp(key,"default")!=0){
+        for(int low=0;low<=1;low++){
+            char *file=theme_search_name(roots,key,query,low,0);
+            if(file){
+                return file;
+            }
+        }
+        if(query->mode==THEME_EXACT||query->mode==THEME_SELECT){
+            return NULL;
+        }
+    }
+
+    /* 映射失效时回退到原始目录；--set default 则优先选原始目录。 */
+    for(int low=0;low<=1;low++){
+        int literal=query->mode==THEME_SELECT;
+        char *file=theme_search_name(roots,"default",query,low,literal);
+        if(!file){
+            file=theme_search_name(roots,"default",query,low,!literal);
+        }
+        if(file){
+            return file;
+        }
+    }
+    return NULL;
 }
 
 char *sdlgui_theme_find_config(const char *theme){
-    char *owned=NULL;
-    const char *theme_path=sdlgui_theme_search_path(&owned);
-    confc_t config={0};
-    char *found=sdlgui_locate_theme(theme_path,theme,&config);
-    confc_unload(&config);
-    free(owned);
-    return found;
+    theme_root_t *roots=theme_roots_open();
+    char *file=theme_resolve(roots,theme,&(theme_query_t){.mode=THEME_FIND});
+    theme_roots_close(roots);
+    return file;
 }
 
-/* 独立的主题加载：先查 theme.toml 映射，再按主题名加载配置并应用切片设置。 */
 void sdlgui_theme_init(const char *theme){
-    char *owned=NULL;
-    const char *theme_path=sdlgui_theme_search_path(&owned);
-
-    confc_t config={0};
-    char *found=sdlgui_locate_theme(theme_path,theme,&config);
-    if(found!=NULL){
-        if(found[0]=='/'){
-            theme_set(NULL,found);
-        }else{
-            theme_set(".",found);
-        }
-        free(found);
+    theme_root_t *roots=theme_roots_open();
+    char *file=theme_resolve(roots,theme,&(theme_query_t){.mode=THEME_LOAD});
+    if(!file){
+        theme_root_preferences(roots?roots:&(theme_root_t){0});
     }
-
-    confc_type_t *slice=confc_find(config.root,"slice");
-    const char *name=confc_take_string(slice);
-    int cover=confc_take_boolean(confc_find(config.root,"system_cover"))==1;
-    theme_apply_preferences(slice!=NULL&&name==NULL?"":name,cover);
-    confc_unload(&config);
-    free(owned);
+    free(file);
+    theme_roots_close(roots);
 }
 
 /* 保留调用方明确指定的资源路径，调试时额外查找源码树。 */

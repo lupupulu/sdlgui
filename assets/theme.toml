@@ -1,5 +1,7 @@
 # Map the theme name passed to sdlgui_init to a theme directory. Query default when no name is given.
 default = "default"
+# Set to true to use themes from this directory only as a fallback.
+low-priority = false
 
 # When slice is omitted, follow the system light/dark mode. For an invalid name, use the theme config.toml default.
 # slice = "dark"

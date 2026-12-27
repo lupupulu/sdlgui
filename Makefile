@@ -6,6 +6,7 @@ DOXYGEN ?= doxygen
 CHMCMD ?= $(or $(shell command -v chmcmd),$(wildcard .t/chmtool/usr/bin/chmcmd),$(wildcard ../CDS/.t/chmtool/usr/bin/chmcmd),chmcmd)
 INSTALL ?= install
 PREFIX ?= /usr/local
+BINDIR ?= $(PREFIX)/bin
 LIBDIR ?= $(PREFIX)/lib
 INCLUDEDIR ?= $(PREFIX)/include
 THEMEDIR ?= /etc/sdlgui
@@ -76,7 +77,7 @@ SHARED_RPATH := -Wl,-rpath,'$$ORIGIN'
 endif
 
 .PHONY: all shared prepare-cds test game-test check clean android install uninstall package archlinux docs html chm
-all: build/libsdlgui.a build/sdlgui-theme-check
+all: build/libsdlgui.a build/sdlgui-theme
 shared: $(SHARED_LIB)
 
 prepare-cds:
@@ -134,7 +135,9 @@ archlinux: package
 build/showcase-shared: tests/showcase.c $(SHARED_LIB)
 	$(CC) $(LDFLAGS) $(CPPFLAGS) $(CFLAGS) $< -Lbuild -lsdlgui $(SHARED_RPATH) -o $@ $(LDLIBS)
 
-install: $(SHARED_LIB)
+install: $(SHARED_LIB) build/sdlgui-theme
+	$(INSTALL) -d $(DESTDIR)$(BINDIR)
+	$(INSTALL) -m 755 build/sdlgui-theme $(DESTDIR)$(BINDIR)/
 	$(INSTALL) -d $(DESTDIR)$(LIBDIR)
 	$(INSTALL) -m 755 $(SHARED_LIB) $(DESTDIR)$(LIBDIR)/
 	$(INSTALL) -d $(DESTDIR)$(INCLUDEDIR)/sdlgui
@@ -147,6 +150,7 @@ install: $(SHARED_LIB)
 	done
 
 uninstall:
+	$(RM) $(DESTDIR)$(BINDIR)/sdlgui-theme
 	$(RM) $(DESTDIR)$(LIBDIR)/$(notdir $(SHARED_LIB))
 	for h in $(HEADERS); do \
 		$(RM) $(DESTDIR)$(INCLUDEDIR)/sdlgui/$$h; \
@@ -166,9 +170,12 @@ build/locale-check: tests/locale_check.c src/sdlgui_i18n.c build/.mode
 build/theme-check: tests/theme_check.c build/libsdlgui.a
 	$(CC) $(LDFLAGS) $(CPPFLAGS) $(CFLAGS) $< build/libsdlgui.a -o $@ $(LDLIBS)
 
-# 主题检查工具：报告主题位置、可用性和字体路径。
-build/sdlgui-theme-check: src/sdlgui-theme-check/main.c build/libsdlgui.a
-	$(CC) $(LDFLAGS) $(CPPFLAGS) $(CFLAGS) $< build/libsdlgui.a -o $@ $(LDLIBS)
+# 默认主题只编入命令行工具，库不携带额外的资源副本。
+build/default_theme.h: tools/embed_theme.py $(addprefix assets/,$(filter default/%,$(THEME_FILES))) | build
+	$(PYTHON) $< $@ $(filter assets/%,$^)
+
+build/sdlgui-theme: src/sdlgui-theme/main.c build/default_theme.h build/libsdlgui.a
+	$(CC) $(LDFLAGS) $(CPPFLAGS) $(CFLAGS) -Ibuild $< build/libsdlgui.a -o $@ $(LDLIBS)
 
 # 公开头文件参考手册：Doxygen 只产出 XML，页面由 gen_docs.py 生成。
 html: $(DOCS_STAMP)
@@ -201,11 +208,12 @@ build/window-check: tests/window_check.c build/libsdlgui.a
 
 # 自动检查使用固定样例，交互展示页遵循构建模式。
 check: export SDLGUI_THEME_PATH := $(CURDIR)/assets
-check: build/window-check build/showcase build/showcase-shared build/locale-check build/theme-check build/sdlgui-theme-check build/embedded-check build/vlist-check build/game-test
+check: build/window-check build/showcase build/showcase-shared build/locale-check build/theme-check build/sdlgui-theme build/embedded-check build/vlist-check build/game-test
 	SDL_VIDEODRIVER=dummy SDL_RENDER_DRIVER=software ./build/embedded-check
 	SDL_VIDEODRIVER=dummy SDL_RENDER_DRIVER=software ./build/game-test --check
 	SDL_VIDEODRIVER=dummy SDL_RENDER_DRIVER=software ./build/window-check
 	./build/theme-check
+	$(PYTHON) tests/theme_cli_check.py
 	sh tests/locale_check.sh
 	./build/vlist-check
 	SDL_VIDEODRIVER=dummy SDL_RENDER_DRIVER=software ./build/showcase --check
@@ -218,4 +226,4 @@ test: build/showcase
 clean:
 	rm -rf build docs
 
--include $(OBJS:.o=.d) build/showcase.d build/showcase-shared.d build/locale-check.d build/theme-check.d build/sdlgui-theme-check.d build/game-test.d build/embedded-check.d build/vlist-check.d build/window-check.d
+-include $(OBJS:.o=.d) build/showcase.d build/showcase-shared.d build/locale-check.d build/theme-check.d build/sdlgui-theme.d build/game-test.d build/embedded-check.d build/vlist-check.d build/window-check.d
