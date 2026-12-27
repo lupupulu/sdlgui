@@ -1,0 +1,81 @@
+<!DOCTYPE HTML PUBLIC "-//W3C//DTD HTML 4.01 Transitional//EN" "http://www.w3.org/TR/html4/loose.dtd">
+<html lang="zh-CN"><head>
+<meta http-equiv="Content-Type" content="text/html; charset=utf-8">
+<title>widget_selector_t</title>
+<link rel="stylesheet" href="../style.css">
+</head><body>
+<div class="breadcrumb"><a href="../index.html">SDLGUI 参考手册</a> / <a href="../widget.html">widget.h</a> / <a href="group-selector.html">选择器与标签页</a> / widget_selector_t</div>
+<h1>widget_selector_t</h1>
+<p class="meta"><span class="kind">结构体</span> · <a href="../widget.html">widget.h</a> · <a href="group-selector.html">选择器与标签页</a> · 定义于 <code>widget.h:178</code></p>
+<p>横向或纵向选择器。复制保存项目文字并绘制轨道、滑块和切换动画，点击切换时调用回调。</p>
+<pre class="language-c"><code>typedef struct widget_selector_t {
+    layout_list_t l;
+    size_t now_button;
+    unsigned vertical:1;  /* 纵向导航；默认仍为横向选择器 */
+    unsigned controllable:1;  /* 0 时忽略鼠标点击 */
+    widget_selector_callback_func callback;
+    void *data;
+    size_t item_count;  /* 内部状态 */
+    float item_width;
+    float corner_radius;
+    draft_rrect_t *track;
+    draft_rrect_t *thumb;
+    float from_x;
+    float to_x;
+    unsigned last_left:1;
+    TTF_Font *font;
+    float item_height;
+    uint32_t text_color;
+    uint32_t track_color;
+    uint32_t selected_color;
+    uint64_t animation_time;
+    char **items;
+} widget_selector_t;</code></pre>
+<h2>成员</h2>
+<h3>l</h3>
+<p class="member-type"><code>layout_list_t</code></p>
+<h3>now_button</h3>
+<p class="member-type"><code>size_t</code></p>
+<h3>vertical:1</h3>
+<p class="member-type"><code>unsigned</code></p>
+<p>纵向导航；默认仍为横向选择器</p>
+<h3>controllable:1</h3>
+<p class="member-type"><code>unsigned</code></p>
+<p>0 时忽略鼠标点击</p>
+<h3>callback</h3>
+<p class="member-type"><code>widget_selector_callback_func</code></p>
+<h3>data</h3>
+<p class="member-type"><code>void *</code></p>
+<h3>item_count</h3>
+<p class="member-type"><code>size_t</code></p>
+<p>内部状态</p>
+<h3>item_width</h3>
+<p class="member-type"><code>float</code></p>
+<h3>corner_radius</h3>
+<p class="member-type"><code>float</code></p>
+<h3>track</h3>
+<p class="member-type"><code>draft_rrect_t *</code></p>
+<h3>thumb</h3>
+<p class="member-type"><code>draft_rrect_t *</code></p>
+<h3>from_x</h3>
+<p class="member-type"><code>float</code></p>
+<h3>to_x</h3>
+<p class="member-type"><code>float</code></p>
+<h3>last_left:1</h3>
+<p class="member-type"><code>unsigned</code></p>
+<h3>font</h3>
+<p class="member-type"><code>TTF_Font *</code></p>
+<h3>item_height</h3>
+<p class="member-type"><code>float</code></p>
+<h3>text_color</h3>
+<p class="member-type"><code>uint32_t</code></p>
+<h3>track_color</h3>
+<p class="member-type"><code>uint32_t</code></p>
+<h3>selected_color</h3>
+<p class="member-type"><code>uint32_t</code></p>
+<h3>animation_time</h3>
+<p class="member-type"><code>uint64_t</code></p>
+<h3>items</h3>
+<p class="member-type"><code>char **</code></p>
+<div class="footer"><a href="../index.html">SDLGUI 参考手册</a> · <a href="../widget.html">widget.h</a> · <a href="group-selector.html">选择器与标签页</a></div>
+</body></html>

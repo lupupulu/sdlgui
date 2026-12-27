@@ -29,6 +29,7 @@
 #include "input.h"
 #include "sdlgui.h"
 #include "theme.h"
+#include "sdlgui_internal.h"
 #include "CDS/darray.h"
 #ifdef _WIN32
 /* CDS v0.5.1 的 cds.c 在 Windows 下跳过了行编辑实现。 */
@@ -36,6 +37,15 @@
 #endif
 #include "CDS/input.h"
 
+const char *layout_type_name_input(layout_type_t type){
+    switch(type){
+    case LAYOUT_INPUT: return "layout_input";
+    case WIDGET_INPUT: return "widget_input";
+    case INPUT_PLACEHOLDER: return "input_placeholder";
+    case INPUT_OVERLAY: return "input_overlay";
+    default: return NULL;
+    }
+}
 
 static int input_contains_mouse(const layout_t *l){
     if(l==NULL){
@@ -347,25 +357,25 @@ void layout_input_clear_selection(layout_input_t *input){
     if(!window){
         window=sdlgui_current;
     }
-    if(window&&window->selected_input==input){
-        window->selected_input=NULL;
+    if(window&&window->state->selected_input==input){
+        window->state->selected_input=NULL;
     }
     input->selecting=0;
     input->anchor=input_pos(input);
 }
 
 static void input_switch_selection(layout_window_t *window,layout_input_t *input){
-    if(window->selected_input&&window->selected_input!=input){
-        layout_input_clear_selection(window->selected_input);
+    if(window->state->selected_input&&window->state->selected_input!=input){
+        layout_input_clear_selection(window->state->selected_input);
     }
-    window->focus=NULL;
+    window->state->focus=NULL;
 }
 
 static void input_claim_selection(layout_input_t *input){
     layout_window_t *window=layout_get_window(input);
     if(window){
         input_switch_selection(window,input);
-        window->selected_input=input;
+        window->state->selected_input=input;
     }
     input->selecting=1;
 }
@@ -613,14 +623,14 @@ void layout_input_focus(layout_input_t *input){
         return;
     }
     input_switch_selection(sdlgui_current,input);
-    if(sdlgui_current->focused_input==input){
+    if(sdlgui_current->state->focused_input==input){
         return;
     }
 
-    if(sdlgui_current->focused_input!=NULL){
-        sdlgui_current->focused_input->focused=0;
+    if(sdlgui_current->state->focused_input!=NULL){
+        sdlgui_current->state->focused_input->focused=0;
     }
-    sdlgui_current->focused_input=input;
+    sdlgui_current->state->focused_input=input;
     input->focused=1;
 
     if(sdlgui_get_window()!=NULL){
@@ -630,12 +640,12 @@ void layout_input_focus(layout_input_t *input){
 }
 
 void layout_input_blur(void){
-    if(sdlgui_current->focused_input==NULL){
+    if(sdlgui_current->state->focused_input==NULL){
         return;
     }
 
-    sdlgui_current->focused_input->focused=0;
-    sdlgui_current->focused_input=NULL;
+    sdlgui_current->state->focused_input->focused=0;
+    sdlgui_current->state->focused_input=NULL;
 
     if(sdlgui_get_window()!=NULL){
         SDL_SetTextInputArea(sdlgui_get_window(),NULL,0);
@@ -758,15 +768,15 @@ static void input_extend_from_key(layout_input_t *input,int shift){
 }
 
 void input_cursor_suppress(void){
-    sdlgui_current->input_hover=NULL;
+    sdlgui_current->state->input_hover=NULL;
 }
 
 int layout_input_event(const SDL_Event *event){
-    if(event==NULL||sdlgui_current->focused_input==NULL){
+    if(event==NULL||sdlgui_current->state->focused_input==NULL){
         return 0;
     }
 
-    layout_input_t *input=sdlgui_current->focused_input;
+    layout_input_t *input=sdlgui_current->state->focused_input;
 
     /* 组合控件可以先拦截 Up/Down/Tab/Esc 等按键 */
     if(input->key_filter!=NULL&&input->key_filter(input,event,input->key_filter_data)){
@@ -898,12 +908,12 @@ static void input_layout_clear(void *p){
 
     layout_input_clear_selection(input);
     selection_context_target_removed(input);
-    if(sdlgui_current->focused_input==input){
+    if(sdlgui_current->state->focused_input==input){
         layout_input_blur();
     }
-    if(sdlgui_current->input_hover==input){
+    if(sdlgui_current->state->input_hover==input){
         sdlgui_window_cursor(SDL_GetDefaultCursor());
-        sdlgui_current->input_hover=NULL;
+        sdlgui_current->state->input_hover=NULL;
     }
 
     if(input->text_draft!=NULL){
@@ -946,17 +956,17 @@ static void input_mouse(void *p){
                 selection_menu_open_input(input,x,y);
             }
         }
-        if(sdlgui_current->input_hover!=input||(sdlgui_current->input_text_cursor!=NULL&&
-            SDL_GetCursor()!=sdlgui_current->input_text_cursor)){
-            if(sdlgui_current->input_text_cursor==NULL){
-                sdlgui_current->input_text_cursor=SDL_CreateSystemCursor(SDL_SYSTEM_CURSOR_TEXT);
+        if(sdlgui_current->state->input_hover!=input||(sdlgui_current->state->input_text_cursor!=NULL&&
+            SDL_GetCursor()!=sdlgui_current->state->input_text_cursor)){
+            if(sdlgui_current->state->input_text_cursor==NULL){
+                sdlgui_current->state->input_text_cursor=SDL_CreateSystemCursor(SDL_SYSTEM_CURSOR_TEXT);
             }
-            if(sdlgui_current->input_text_cursor!=NULL){
-                sdlgui_window_cursor(sdlgui_current->input_text_cursor);
+            if(sdlgui_current->state->input_text_cursor!=NULL){
+                sdlgui_window_cursor(sdlgui_current->state->input_text_cursor);
             }
-            sdlgui_current->input_hover=input;
+            sdlgui_current->state->input_hover=input;
         }
-        if(sdlgui_current->input_left_pressed){
+        if(sdlgui_current->state->input_left_pressed){
             layout_input_focus(input);
         }
 
@@ -970,9 +980,9 @@ static void input_mouse(void *p){
                 input_sync_ime_area(input);
             }
         }
-    }else if(sdlgui_current->input_hover==input){
+    }else if(sdlgui_current->state->input_hover==input){
         sdlgui_window_cursor(SDL_GetDefaultCursor());
-        sdlgui_current->input_hover=NULL;
+        sdlgui_current->state->input_hover=NULL;
     }
 
     input->last_left=left?1:0;
@@ -1012,6 +1022,8 @@ static int input_layout_event(void *p,layout_event_t ev,...){
     default: return LAYOUT_EVENT_UNHANDLED;
     }
 }
+
+const layout_type_t layout_input_type[]={LAYOUT_INPUT,LAYOUT_DEFAULT,TYPE_END};
 
 layout_input_t *layout_input_create(void *parent,float w,float h,align_pos_t align_pos,align_size_t align_size,
     const char *text,TTF_Font *font,uint32_t color,size_t max_bytes,
@@ -1329,7 +1341,7 @@ static void input_overlay_draw(void *p){
     if(widget==NULL||widget->input==NULL||sdlgui_get_renderer()==NULL){
         return;
     }
-    widget->drawn_frame=sdlgui_current->draw_frame;
+    widget->drawn_frame=sdlgui_current->state->draw_frame;
 
     layout_input_t *input=widget->input;
     float center_x=l->x+l->width-widget->padding-widget->clear_size/2.0f;
@@ -1563,7 +1575,7 @@ static void input_widget_mouse(void *p){
     }
 
     /* 拖入时控件可能首次收到按住状态，只有窗口实际按下时才能开始新选区。 */
-    if(pressed&&!sdlgui_current->input_left_pressed){
+    if(pressed&&!sdlgui_current->state->input_left_pressed){
         widget->selection.last_left=1;
     }
     if(pressed&&!widget->selection.last_left&&clear_hit){
@@ -1888,6 +1900,12 @@ int input_widget_event(void *p,layout_event_t ev,...){
     }
 }
 
+const layout_type_t widget_input_type[]={WIDGET_INPUT,LAYOUT_DEFAULT,TYPE_END};
+
+const layout_type_t input_placeholder_type[]={INPUT_PLACEHOLDER,LAYOUT_DEFAULT,TYPE_END};
+
+const layout_type_t input_overlay_type[]={INPUT_OVERLAY,LAYOUT_DEFAULT,TYPE_END};
+
 widget_input_t *widget_input_create_raw(void *parent,float w,float h,float r,align_pos_t align_pos,align_size_t align_size,
     TTF_Font *font,const char *text,
     uint32_t color,uint32_t hover_color,uint32_t focus_color,
@@ -2064,22 +2082,22 @@ widget_input_t *widget_search_input_create(void *parent,float width,align_pos_t 
 
 void layout_input_root_mouse(void){
     int left=sdlgui_get_mouse_left();
-    sdlgui_current->input_left_pressed=left&&!sdlgui_current->input_last_left;
-    if(sdlgui_current->input_left_pressed&&sdlgui_current->focused_input!=NULL&&
-       !input_contains_mouse(&sdlgui_current->focused_input->l)){
+    sdlgui_current->state->input_left_pressed=left&&!sdlgui_current->state->input_last_left;
+    if(sdlgui_current->state->input_left_pressed&&sdlgui_current->state->focused_input!=NULL&&
+       !input_contains_mouse(&sdlgui_current->state->focused_input->l)){
         layout_input_blur();
     }
-    sdlgui_current->input_last_left=left;
+    sdlgui_current->state->input_last_left=left;
 }
 
 void input_quit(void){
-    if(sdlgui_current->input_text_cursor!=NULL){
+    if(sdlgui_current->state->input_text_cursor!=NULL){
         sdlgui_window_cursor(SDL_GetDefaultCursor());
-        SDL_DestroyCursor(sdlgui_current->input_text_cursor);
-        sdlgui_current->input_text_cursor=NULL;
+        SDL_DestroyCursor(sdlgui_current->state->input_text_cursor);
+        sdlgui_current->state->input_text_cursor=NULL;
     }
-    sdlgui_current->focused_input=NULL;
-    sdlgui_current->selected_input=NULL;
-    sdlgui_current->input_hover=NULL;
-    sdlgui_current->input_last_left=0;
+    sdlgui_current->state->focused_input=NULL;
+    sdlgui_current->state->selected_input=NULL;
+    sdlgui_current->state->input_hover=NULL;
+    sdlgui_current->state->input_last_left=0;
 }

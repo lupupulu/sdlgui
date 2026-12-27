@@ -1,0 +1,23 @@
+<!DOCTYPE HTML PUBLIC "-//W3C//DTD HTML 4.01 Transitional//EN" "http://www.w3.org/TR/html4/loose.dtd">
+<html lang="zh-CN"><head>
+<meta http-equiv="Content-Type" content="text/html; charset=utf-8">
+<title>widget_slider_create</title>
+<link rel="stylesheet" href="../style.css">
+</head><body>
+<div class="breadcrumb"><a href="../index.html">SDLGUI 参考手册</a> / <a href="../widget.html">widget.h</a> / <a href="group-progress.html">进度与滑块</a> / widget_slider_create</div>
+<h1>widget_slider_create</h1>
+<p class="meta"><span class="kind">函数</span> · <a href="../widget.html">widget.h</a> · <a href="group-progress.html">进度与滑块</a> · 定义于 <code>widget.h:373</code></p>
+<p>all_height 是内容总长度，direction=0 竖向、1 横向；滑块长度取视口与内容的 比例并限制在 least_height 以上。callback 收到绝对滚动偏移， 可直接用于 layout_list_set_slide()。</p>
+<pre class="language-c"><code>widget_slider_t *widget_slider_create(
+    void *parent,
+    align_pos_t align_pos,
+    align_size_t align_size,
+    align_pos_t slider_pos,
+    align_size_t slider_size,
+    float all_height,
+    int direction,
+    widget_slider_callback_func callback,
+    void *data
+);</code></pre>
+<div class="footer"><a href="../index.html">SDLGUI 参考手册</a> · <a href="../widget.html">widget.h</a> · <a href="group-progress.html">进度与滑块</a></div>
+</body></html>

@@ -1,0 +1,43 @@
+<!DOCTYPE HTML PUBLIC "-//W3C//DTD HTML 4.01 Transitional//EN" "http://www.w3.org/TR/html4/loose.dtd">
+<html lang="zh-CN"><head>
+<meta http-equiv="Content-Type" content="text/html; charset=utf-8">
+<title>widget_tabs_t</title>
+<link rel="stylesheet" href="../style.css">
+</head><body>
+<div class="breadcrumb"><a href="../index.html">SDLGUI 参考手册</a> / <a href="../widget.html">widget.h</a> / <a href="group-button.html">按钮与开关</a> / widget_tabs_t</div>
+<h1>widget_tabs_t</h1>
+<p class="meta"><span class="kind">结构体</span> · <a href="../widget.html">widget.h</a> · <a href="group-button.html">按钮与开关</a> · 定义于 <code>widget.h:239</code></p>
+<p>标签页容器。管理页面数组和当前页，并保存、转发外部 selector 的回调；孤立 selector 会挂到 tabs 上并随其管理，页面也由 tabs 接管。</p>
+<pre class="language-c"><code>typedef struct widget_tabs_t {
+    layout_t l;
+    widget_size_func get_size;
+    widget_selector_t *selector;
+    widget_selector_callback_func selector_callback;  /* selector 原来的 callback/data；tabs 会覆盖成内部转发函数 */
+    void *selector_data;
+    layout_t **pages;
+    size_t page_count;
+    size_t now_page;
+    unsigned selector_attached:1;
+} widget_tabs_t;</code></pre>
+<h2>成员</h2>
+<h3>l</h3>
+<p class="member-type"><code>layout_t</code></p>
+<h3>get_size</h3>
+<p class="member-type"><code>widget_size_func</code></p>
+<h3>selector</h3>
+<p class="member-type"><code>widget_selector_t *</code></p>
+<h3>selector_callback</h3>
+<p class="member-type"><code>widget_selector_callback_func</code></p>
+<p>selector 原来的 callback/data；tabs 会覆盖成内部转发函数</p>
+<h3>selector_data</h3>
+<p class="member-type"><code>void *</code></p>
+<h3>pages</h3>
+<p class="member-type"><code>layout_t **</code></p>
+<h3>page_count</h3>
+<p class="member-type"><code>size_t</code></p>
+<h3>now_page</h3>
+<p class="member-type"><code>size_t</code></p>
+<h3>selector_attached:1</h3>
+<p class="member-type"><code>unsigned</code></p>
+<div class="footer"><a href="../index.html">SDLGUI 参考手册</a> · <a href="../widget.html">widget.h</a> · <a href="group-button.html">按钮与开关</a></div>
+</body></html>

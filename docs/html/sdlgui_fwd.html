@@ -1,0 +1,16 @@
+<!DOCTYPE HTML PUBLIC "-//W3C//DTD HTML 4.01 Transitional//EN" "http://www.w3.org/TR/html4/loose.dtd">
+<html lang="zh-CN"><head>
+<meta http-equiv="Content-Type" content="text/html; charset=utf-8">
+<title>sdlgui_fwd.h - SDL forward declarations</title>
+<link rel="stylesheet" href="style.css">
+</head><body>
+<div class="breadcrumb"><a href="index.html">SDLGUI 参考手册</a> / sdlgui_fwd.h</div>
+<h1>sdlgui_fwd.h</h1>
+<p class="subtitle">SDL 类型前向声明</p>
+<p class="lead">只通过指针引用 SDL 类型时使用的前向声明。调用 SDL3、SDL3_ttf 或 SDL3_image 函数的源文件仍需显式包含对应头文件。</p>
+<ul class="tips">
+<li>SDLGUI 的公开头文件不包含 SDL 头文件，应用按需包含 <code>&lt;SDL3/SDL.h&gt;</code>、<code>&lt;SDL3_ttf/SDL_ttf.h&gt;</code> 等。</li>
+</ul>
+<table class="symbol-table"><tr><th>名称</th><th>类型</th><th>说明</th></tr><tr><td><a href="sdlgui_fwd/TTF_Font.html">TTF_Font</a></td><td>类型别名</td><td>SDL3_ttf 字体类型的向前声明；SDL_ttf.h 已包含时不会重复定义，只通过指针引用时无需包含完整头文件。</td></tr><tr><td><a href="sdlgui_fwd/SDL_Renderer.html">SDL_Renderer</a></td><td>类型别名</td><td>SDL3 渲染器类型的向前声明；SDL_render.h 已包含时不会重复定义，调用渲染器函数时需自行包含对应 SDL 头文件。</td></tr><tr><td><a href="sdlgui_fwd/SDL_Texture.html">SDL_Texture</a></td><td>类型别名</td><td>SDL3 纹理类型的向前声明；SDL_render.h 已包含时不会重复定义，创建和绘制纹理时需自行包含对应 SDL 头文件。</td></tr><tr><td><a href="sdlgui_fwd/SDL_Cursor.html">SDL_Cursor</a></td><td>类型别名</td><td>SDL3 鼠标光标类型的向前声明；SDL_mouse.h 已包含时不会重复定义，调用光标函数时需自行包含对应 SDL 头文件。</td></tr><tr><td><a href="sdlgui_fwd/SDL_Surface.html">SDL_Surface</a></td><td>类型别名</td><td>SDL3 表面类型的向前声明；SDL_surface.h 已包含时不会重复定义，调用表面函数时需自行包含对应 SDL 头文件。</td></tr><tr><td><a href="sdlgui_fwd/SDL_Window.html">SDL_Window</a></td><td>类型别名</td><td>SDL3 窗口类型的向前声明；SDL_video.h 已包含时不会重复定义，调用窗口函数时需自行包含对应 SDL 头文件。</td></tr><tr><td><a href="sdlgui_fwd/SDL_Event.html">SDL_Event</a></td><td>类型别名</td><td>SDL3 事件联合体的向前声明；SDL_events.h 已包含时不会重复定义，处理事件时需自行包含对应 SDL 头文件。</td></tr></table>
+<div class="footer"><a href="index.html">SDLGUI 参考手册</a></div>
+</body></html>

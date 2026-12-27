@@ -27,6 +27,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "sdlgui.h"
+#include "sdlgui_internal.h"
 #include "sdlgui_i18n.h"
 #include "CDS/darray.h"
 
@@ -44,18 +45,45 @@ int layout_dispatch(void *p,layout_event_t ev){
     return result;
 }
 
-#define SDLGUI_TYPE_ARRAY(id,value,name,...) const layout_type_t name##_type[]={id,__VA_ARGS__};
-SDLGUI_LAYOUT_TYPES(SDLGUI_TYPE_ARRAY)
-#undef SDLGUI_TYPE_ARRAY
+const char *layout_type_name_base(layout_type_t type){
+    switch(type){
+    case DRAFT_DEFAULT: return "draft_default";
+    case DRAFT_TRIANGLE: return "draft_triangle";
+    case DRAFT_RRECT: return "draft_rrect";
+    case DRAFT_RRECT_PART: return "draft_rrect_part";
+    case DRAFT_TEXT: return "draft_text";
+    case DRAFT_TEXTURE: return "draft_texture";
+    case DRAFT_ICON_TEXT: return "draft_icon_text";
+    case DRAFT_LINE: return "draft_line";
+    case BBOX_DEFAULT: return "bbox_default";
+    case BBOX_TRIANGLE: return "bbox_triangle";
+    case BBOX_RRECT: return "bbox_rrect";
+    default: return NULL;
+    }
+}
 
 const char *layout_type_name(layout_type_t type){
-    switch(type){
-#define SDLGUI_TYPE_NAME(id,value,name,...) case id: return #name;
-    SDLGUI_LAYOUT_TYPES(SDLGUI_TYPE_NAME)
-#undef SDLGUI_TYPE_NAME
-    default:
-        return type>=TYPE_USER?"user":"?";
+    const char *name=layout_type_name_base(type);
+    if(name!=NULL){
+        return name;
     }
+    name=layout_type_name_layout(type);
+    if(name!=NULL){
+        return name;
+    }
+    name=layout_type_name_widget(type);
+    if(name!=NULL){
+        return name;
+    }
+    name=layout_type_name_input(type);
+    if(name!=NULL){
+        return name;
+    }
+    name=layout_type_name_selection(type);
+    if(name!=NULL){
+        return name;
+    }
+    return type>=TYPE_USER?"user":"?";
 }
 
 int layout_is(const void *node,layout_type_t type){
@@ -452,6 +480,8 @@ static int draft_line_event(void *p,layout_event_t ev,...){
     }
 }
 
+const layout_type_t draft_line_type[]={DRAFT_LINE,TYPE_END};
+
 draft_line_t *draft_create_line(align_pos_t align_pos,align_size_t align_size,float w,float h,uint32_t color){
     draft_line_t *d=calloc(1,sizeof(*d));
     if(!d){
@@ -490,6 +520,8 @@ static int draft_triangle_event(void *p,layout_event_t ev,...){
     default: return LAYOUT_EVENT_UNHANDLED;
     }
 }
+
+const layout_type_t draft_default_type[]={DRAFT_DEFAULT,TYPE_END};
 
 draft_default_t *draft_create_default(layout_event_func event,align_pos_t align_pos,align_size_t align_size,float w,float h,uint32_t color,uint32_t border_color){
     draft_default_t *d=calloc(1,sizeof(*d));
@@ -576,6 +608,8 @@ void draft_draw_circle_h(void *p){
     }
 }
 
+const layout_type_t draft_triangle_type[]={DRAFT_TRIANGLE,TYPE_END};
+
 draft_triangle_t *draft_create_triangle(align_pos_t align_pos,align_size_t align_size,float *vertex,uint32_t color,uint32_t border_color){
     if(vertex==NULL){
         return NULL;
@@ -642,6 +676,8 @@ void draft_draw_triangle(void *p){
         SDL_RenderLines(sdlgui_current->renderer,points,4);
     }
 }
+
+const layout_type_t draft_rrect_type[]={DRAFT_RRECT,TYPE_END};
 
 draft_rrect_t *draft_create_rrect(align_pos_t align_pos,align_size_t align_size,float w,float h,float r,uint32_t color,uint32_t border_color){
     draft_rrect_t *d=calloc(1,sizeof(*d));
@@ -714,6 +750,8 @@ static int draft_rrect_part_event(void *p,layout_event_t ev,...){
     default: return LAYOUT_EVENT_UNHANDLED;
     }
 }
+
+const layout_type_t draft_rrect_part_type[]={DRAFT_RRECT_PART,TYPE_END};
 
 draft_rrect_part_t *draft_create_rrect_part(draft_rrect_t *rrect,SDL_FRect rect){
     if(rrect==NULL){
@@ -801,6 +839,8 @@ void draft_text_init(draft_text_t *d,align_pos_t align_pos,align_size_t align_si
         draft_text_rebuild_cache(d);
     }
 }
+
+const layout_type_t draft_text_type[]={DRAFT_TEXT,TYPE_END};
 
 draft_text_t *draft_create_text(align_pos_t align_pos,align_size_t align_size,TTF_Font *font,char *context,float wl,float hl,uint32_t color){
     draft_text_t *d=calloc(1,sizeof(*d));
@@ -1265,6 +1305,8 @@ static int draft_texture_size(SDL_Texture *tex,float w,float h,float *out_w,floa
 
 /* 公共入口只接收用户已有的纹理，不接管所有权；失败时 tex 仍归调用方。
  * w/h 任一 <=0 时按原图比例缩放；都为 <=0 时使用原尺寸。 */
+const layout_type_t draft_texture_type[]={DRAFT_TEXTURE,TYPE_END};
+
 draft_texture_t *draft_create_texture(align_pos_t align_pos,align_size_t align_size,SDL_Texture *tex,float w,float h){
     if(tex==NULL){
         return NULL;
@@ -1709,6 +1751,8 @@ static void draft_icon_text_measure(draft_icon_text_t *d){
     d->height=SDL_max(d->icon!=NULL?d->icon_size:0.0f,text_height);
 }
 
+const layout_type_t draft_icon_text_type[]={DRAFT_ICON_TEXT,TYPE_END};
+
 draft_icon_text_t *draft_create_icon_text(align_pos_t align_pos,align_size_t align_size,
     SDL_Texture *icon,float icon_size,float gap,TTF_Font *font,const char *context,uint32_t color){
     if(icon_size<0.0f||gap<0.0f){
@@ -1876,6 +1920,8 @@ int bbox_check_circle_h(void *p,float x,float y){
     return dx*dx+dy*dy<=r*r;
 }
 
+const layout_type_t bbox_default_type[]={BBOX_DEFAULT,TYPE_END};
+
 bbox_default_t *bbox_create_default(bbox_check_func check,align_pos_t align_pos,align_size_t align_size,float w,float h){
     bbox_default_t *bbox=calloc(1,sizeof(*bbox));
     if(bbox==NULL){
@@ -1889,6 +1935,8 @@ bbox_default_t *bbox_create_default(bbox_check_func check,align_pos_t align_pos,
     bbox->height=h;
     return bbox;
 }
+
+const layout_type_t bbox_triangle_type[]={BBOX_TRIANGLE,BBOX_DEFAULT,TYPE_END};
 
 bbox_triangle_t *bbox_create_triangle(align_pos_t align_pos,align_size_t align_size,float *vertex){
     if(vertex==NULL){
@@ -1922,6 +1970,8 @@ bbox_triangle_t *bbox_create_triangle(align_pos_t align_pos,align_size_t align_s
     }
     return bbox;
 }
+
+const layout_type_t bbox_rrect_type[]={BBOX_RRECT,BBOX_DEFAULT,TYPE_END};
 
 bbox_rrect_t *bbox_create_rrect(align_pos_t align_pos,align_size_t align_size,float w,float h,float r){
     bbox_rrect_t *bbox=calloc(1,sizeof(*bbox));

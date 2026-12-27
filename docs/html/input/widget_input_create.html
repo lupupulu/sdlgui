@@ -1,0 +1,23 @@
+<!DOCTYPE HTML PUBLIC "-//W3C//DTD HTML 4.01 Transitional//EN" "http://www.w3.org/TR/html4/loose.dtd">
+<html lang="zh-CN"><head>
+<meta http-equiv="Content-Type" content="text/html; charset=utf-8">
+<title>widget_input_create</title>
+<link rel="stylesheet" href="../style.css">
+</head><body>
+<div class="breadcrumb"><a href="../index.html">SDLGUI 参考手册</a> / <a href="../input.html">input.h</a> / widget_input_create</div>
+<h1>widget_input_create</h1>
+<p class="meta"><span class="kind">函数</span> · <a href="../input.html">input.h</a> · 定义于 <code>input.h:247</code></p>
+<p>读取主题的高度/圆角/字体/配色和动画时长，再调用 raw 版本。 width&lt;=0 时使用父布局宽度；placeholder 可以为 NULL。</p>
+<pre class="language-c"><code>widget_input_t *widget_input_create(
+    void *parent,
+    float width,
+    align_pos_t align_pos,
+    align_size_t align_size,
+    const char *placeholder,
+    input_change_func change_callback,
+    void *change_data,
+    input_callback_func submit_callback,
+    void *submit_data
+);</code></pre>
+<div class="footer"><a href="../index.html">SDLGUI 参考手册</a> · <a href="../input.html">input.h</a></div>
+</body></html>

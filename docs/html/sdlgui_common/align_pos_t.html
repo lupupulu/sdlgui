@@ -1,0 +1,27 @@
+<!DOCTYPE HTML PUBLIC "-//W3C//DTD HTML 4.01 Transitional//EN" "http://www.w3.org/TR/html4/loose.dtd">
+<html lang="zh-CN"><head>
+<meta http-equiv="Content-Type" content="text/html; charset=utf-8">
+<title>align_pos_t</title>
+<link rel="stylesheet" href="../style.css">
+</head><body>
+<div class="breadcrumb"><a href="../index.html">SDLGUI 参考手册</a> / <a href="../sdlgui_common.html">sdlgui_common.h</a> / <a href="group-base.html">对齐与事件</a> / align_pos_t</div>
+<h1>align_pos_t</h1>
+<p class="meta"><span class="kind">结构体</span> · <a href="../sdlgui_common.html">sdlgui_common.h</a> · <a href="group-base.html">对齐与事件</a> · 定义于 <code>sdlgui_common.h:35</code></p>
+<p>位置对齐参数：horizon、vertical 分别指定水平轴和垂直轴的对齐方式，horizon_offset、vertical_offset 为向右、向下的偏移量；通常用 <code>ALIGN_POS()</code> 或 <code>ALIGN_POS_*</code> 宏构造。</p>
+<pre class="language-c"><code>typedef struct align_pos_t {
+    align_axis_t horizon;
+    align_axis_t vertical;
+    float horizon_offset;
+    float vertical_offset;
+} align_pos_t;</code></pre>
+<h2>成员</h2>
+<h3>horizon</h3>
+<p class="member-type"><code>align_axis_t</code></p>
+<h3>vertical</h3>
+<p class="member-type"><code>align_axis_t</code></p>
+<h3>horizon_offset</h3>
+<p class="member-type"><code>float</code></p>
+<h3>vertical_offset</h3>
+<p class="member-type"><code>float</code></p>
+<div class="footer"><a href="../index.html">SDLGUI 参考手册</a> · <a href="../sdlgui_common.html">sdlgui_common.h</a> · <a href="group-base.html">对齐与事件</a></div>
+</body></html>

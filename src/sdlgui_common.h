@@ -27,41 +27,6 @@
 #include <SDL3/SDL_rect.h>
 #include "sdlgui_fwd.h"
 
-typedef struct sublayout_t sublayout_t;
-typedef struct layout_t layout_t;
-typedef struct layout_window_t layout_window_t;
-typedef struct layout_input_t layout_input_t;
-typedef struct layout_rect_t layout_rect_t;
-typedef struct layout_label_t layout_label_t;
-typedef struct layout_button_t layout_button_t;
-typedef struct layout_list_t layout_list_t;
-typedef struct layout_vlist_t layout_vlist_t;
-typedef struct layout_tab_t layout_tab_t;
-typedef struct layout_subwindow_t layout_subwindow_t;
-typedef struct vwindow_t vwindow_t;
-typedef struct vwindow_confirm_t vwindow_confirm_t;
-typedef struct vwindow_message_box_t vwindow_message_box_t;
-typedef struct widget_button_t widget_button_t;
-typedef struct widget_switch_t widget_switch_t;
-typedef struct widget_checkbox_t widget_checkbox_t;
-typedef struct widget_checkbox_text_t widget_checkbox_text_t;
-typedef struct widget_selector_t widget_selector_t;
-typedef struct widget_tabs_t widget_tabs_t;
-typedef struct widget_sidebar_item_t widget_sidebar_item_t;
-typedef struct widget_sidebar_entry_t widget_sidebar_entry_t;
-typedef struct widget_sidebar_t widget_sidebar_t;
-typedef struct widget_progress_t widget_progress_t;
-typedef struct widget_slider_t widget_slider_t;
-typedef struct widget_textbox_t widget_textbox_t;
-typedef struct widget_item_t widget_item_t;
-typedef struct widget_item_list_t widget_item_list_t;
-typedef struct widget_message_t widget_message_t;
-typedef struct widget_menu_item_t widget_menu_item_t;
-typedef struct widget_menu_t widget_menu_t;
-typedef struct widget_table_t widget_table_t;
-typedef struct widget_input_t widget_input_t;
-typedef struct widget_controller_point_t widget_controller_point_t;
-
 /* 每个轴独立定位。起点是左/上，终点是右/下，偏移量向右/下为正。 */
 typedef enum {
     ALIGN_FREE,ALIGN_START,ALIGN_END,ALIGN_CENTER,ALIGN_BEFORE,ALIGN_AFTER
@@ -125,92 +90,38 @@ typedef enum {
     LAYOUT_EV_WINDOW_MODE_CHANGED /* 窗口跨过宽窄分界，读取 layout_window_mode() */
 }layout_event_t;
 
-typedef enum {
-    LAYOUT_WINDOW_AUTO=-1,
-    LAYOUT_WINDOW_NARROW,
-    LAYOUT_WINDOW_WIDE
-}layout_window_mode_t;
-
 /* 返回值 0表示正常 127表示功能缺失 其余的由具体回调函数保留 */
 typedef int(*layout_event_func)(void *l,layout_event_t ev,...);
 
 #define LAYOUT_EVENT_UNHANDLED 127
 int layout_dispatch(void *p,layout_event_t ev);
 
-/* 内部布局辅助：对齐和裁剪，供布局与绘制模块复用。 */
-void layout_align(sublayout_t *l);
-int layout_clip_begin(float x,float y,float w,float h,SDL_Rect *old,int *had_clip);
-void layout_clip_end(const SDL_Rect *old,int had_clip);
-
 /* type[0] 是具体类型，后续按结构体前缀列出基类，以 TYPE_END 结束。
  * 数组和实例名均为借用，生命周期必须覆盖实例。自定义 ID 从 TYPE_USER 开始。 */
 typedef uint32_t layout_type_t;
 
-/* 统一生成枚举、共享类型数组和调试名称，避免三处定义不一致。 */
-#define SDLGUI_LAYOUT_TYPES(X) \
-    X(LAYOUT_DEFAULT,1,layout,TYPE_END) \
-    X(LAYOUT_WINDOW,2,layout_window,LAYOUT_DEFAULT,TYPE_END) \
-    X(LAYOUT_RECT,3,layout_rect,LAYOUT_DEFAULT,TYPE_END) \
-    X(LAYOUT_LABEL,4,layout_label,LAYOUT_DEFAULT,TYPE_END) \
-    X(LAYOUT_BUTTON,5,layout_button,LAYOUT_DEFAULT,TYPE_END) \
-    X(LAYOUT_LIST,6,layout_list,LAYOUT_DEFAULT,TYPE_END) \
-    X(LAYOUT_VLIST,7,layout_vlist,LAYOUT_DEFAULT,TYPE_END) \
-    X(LAYOUT_TAB,8,layout_tab,LAYOUT_DEFAULT,TYPE_END) \
-    X(LAYOUT_INPUT,9,layout_input,LAYOUT_DEFAULT,TYPE_END) \
-    X(LAYOUT_SUBWINDOW,10,layout_subwindow,LAYOUT_RECT,LAYOUT_DEFAULT,TYPE_END) \
-    X(WIDGET_BUTTON,0x1000,widget_button,LAYOUT_BUTTON,LAYOUT_DEFAULT,TYPE_END) \
-    X(WIDGET_SWITCH,0x1001,widget_switch,LAYOUT_BUTTON,LAYOUT_DEFAULT,TYPE_END) \
-    X(WIDGET_SELECTOR,0x1002,widget_selector,LAYOUT_LIST,LAYOUT_DEFAULT,TYPE_END) \
-    X(WIDGET_SELECTOR_LABEL,0x1003,widget_selector_label,LAYOUT_DEFAULT,TYPE_END) \
-    X(WIDGET_TABS,0x1004,widget_tabs,LAYOUT_DEFAULT,TYPE_END) \
-    X(WIDGET_SIDEBAR,0x1005,widget_sidebar,LAYOUT_DEFAULT,TYPE_END) \
-    X(WIDGET_PROGRESS,0x1006,widget_progress,LAYOUT_DEFAULT,TYPE_END) \
-    X(WIDGET_SLIDER,0x1007,widget_slider,LAYOUT_DEFAULT,TYPE_END) \
-    X(WIDGET_ITEM_ICON,0x1008,widget_item_icon,LAYOUT_DEFAULT,TYPE_END) \
-    X(WIDGET_ITEM,0x1009,widget_item,LAYOUT_DEFAULT,TYPE_END) \
-    X(WIDGET_ITEM_LIST,0x100a,widget_item_list,LAYOUT_DEFAULT,TYPE_END) \
-    X(WIDGET_MENU_ITEM,0x100b,widget_menu_item,LAYOUT_BUTTON,LAYOUT_DEFAULT,TYPE_END) \
-    X(WIDGET_MENU,0x100c,widget_menu,LAYOUT_DEFAULT,TYPE_END) \
-    X(WIDGET_MESSAGE,0x100d,widget_message,LAYOUT_DEFAULT,TYPE_END) \
-    X(WIDGET_CHECKBOX,0x100e,widget_checkbox,LAYOUT_BUTTON,LAYOUT_DEFAULT,TYPE_END) \
-    X(WIDGET_INPUT,0x1010,widget_input,LAYOUT_DEFAULT,TYPE_END) \
-    X(WIDGET_TEXTBOX,0x1011,widget_textbox,LAYOUT_DEFAULT,TYPE_END) \
-    X(WIDGET_TABLE,0x1012,widget_table,LAYOUT_DEFAULT,TYPE_END) \
-    X(WIDGET_CONTROLLER_POINT,0x1013,widget_controller_point,LAYOUT_DEFAULT,TYPE_END) \
-    X(WIDGET_CHECKBOX_TEXT,0x1014,widget_checkbox_text,LAYOUT_BUTTON,LAYOUT_DEFAULT,TYPE_END) \
-    X(INPUT_PLACEHOLDER,0x1100,input_placeholder,LAYOUT_DEFAULT,TYPE_END) \
-    X(INPUT_OVERLAY,0x1101,input_overlay,LAYOUT_DEFAULT,TYPE_END) \
-    X(SELECTION_OVERLAY,0x1102,selection_overlay,LAYOUT_DEFAULT,TYPE_END) \
-    X(DRAFT_DEFAULT,0x2000,draft_default,TYPE_END) \
-    X(DRAFT_TRIANGLE,0x2001,draft_triangle,TYPE_END) \
-    X(DRAFT_RRECT,0x2002,draft_rrect,TYPE_END) \
-    X(DRAFT_RRECT_PART,0x2003,draft_rrect_part,TYPE_END) \
-    X(DRAFT_TEXT,0x2004,draft_text,TYPE_END) \
-    X(DRAFT_TEXTURE,0x2005,draft_texture,TYPE_END) \
-    X(DRAFT_LINE,0x2007,draft_line,TYPE_END) \
-    X(DRAFT_ICON_TEXT,0x2006,draft_icon_text,TYPE_END) \
-    X(BBOX_DEFAULT,0x3000,bbox_default,TYPE_END) \
-    X(BBOX_TRIANGLE,0x3001,bbox_triangle,BBOX_DEFAULT,TYPE_END) \
-    X(BBOX_RRECT,0x3002,bbox_rrect,BBOX_DEFAULT,TYPE_END)
-
-#define SDLGUI_TYPE_ID(id,value,name,...) id=value,
+/* 公共基础类型和绘制草稿的 ID；布局、控件和输入类型在各自头文件分配。 */
 enum {
     TYPE_END=0,
-    SDLGUI_LAYOUT_TYPES(SDLGUI_TYPE_ID)
+    DRAFT_DEFAULT=0x2000,
+    DRAFT_TRIANGLE=0x2001,
+    DRAFT_RRECT=0x2002,
+    DRAFT_RRECT_PART=0x2003,
+    DRAFT_TEXT=0x2004,
+    DRAFT_TEXTURE=0x2005,
+    DRAFT_ICON_TEXT=0x2006,
+    DRAFT_LINE=0x2007,
+    BBOX_DEFAULT=0x3000,
+    BBOX_TRIANGLE=0x3001,
+    BBOX_RRECT=0x3002,
     TYPE_USER=0x10000
 };
-#undef SDLGUI_TYPE_ID
-
-#define SDLGUI_TYPE_DECL(id,value,name,...) extern const layout_type_t name##_type[];
-SDLGUI_LAYOUT_TYPES(SDLGUI_TYPE_DECL)
-#undef SDLGUI_TYPE_DECL
 
 const char *layout_type_name(layout_type_t type);
 int layout_is(const void *node,layout_type_t type);
-sublayout_t *layout_find_parent(const void *node,layout_type_t type);
 
 #define SUBLAYOUT_DEF          \
-    sublayout_t *parent;       \
+    struct sublayout_t *parent; \
     const layout_type_t *type; \
     const char *name;          \
     layout_event_func event;   \
@@ -221,11 +132,11 @@ sublayout_t *layout_find_parent(const void *node,layout_type_t type);
     float width;               \
     float height;
 
-struct sublayout_t{
+typedef struct sublayout_t{
     SUBLAYOUT_DEF
-};
+}sublayout_t;
 
-struct layout_t{
+typedef struct layout_t{
     SUBLAYOUT_DEF
 
     unsigned enable:1; // 是否启用，禁用时，不更新此布局
@@ -244,13 +155,19 @@ struct layout_t{
     unsigned saved_disabled_children:1;
     unsigned saved_inactive_children:1;
     uint32_t window_id; /* 摘下后仍保留资源归属，禁止跨窗口复用纹理，实际是SDL_WindowID类型。 */
-    layout_t *overlay; /* 接管输入的直接子布局，父布局禁用时只遍历它 */
-    layout_t **sons;  // 依赖此布局的子布局
+    struct layout_t *overlay; /* 接管输入的直接子布局，父布局禁用时只遍历它 */
+    struct layout_t **sons;  // 依赖此布局的子布局
     size_t son_size;
 
     unsigned animating:1;
     uint64_t animation_start;
-};
+}layout_t;
+
+/* 内部布局辅助：对齐和裁剪，供布局与绘制模块复用。 */
+void layout_align(sublayout_t *l);
+int layout_clip_begin(float x,float y,float w,float h,SDL_Rect *old,int *had_clip);
+void layout_clip_end(const SDL_Rect *old,int had_clip);
+sublayout_t *layout_find_parent(const void *node,layout_type_t type);
 
 /* 仅适用于以 layout_t 或其派生布局开头的对象，不能用于 draft 和 bbox。 */
 static inline layout_t *layout_base(void *p){
@@ -271,6 +188,7 @@ typedef struct {
     SUBLAYOUT_DEF
     uint32_t color;
 }draft_line_t;
+extern const layout_type_t draft_line_type[];
 
 draft_line_t *draft_create_line(align_pos_t align_pos,align_size_t align_size,float w,float h,uint32_t color);
 void draft_draw_line(void *p);
@@ -280,6 +198,7 @@ typedef struct {
     uint32_t color;
     uint32_t border_color;
 }draft_default_t;
+extern const layout_type_t draft_default_type[];
 
 draft_default_t *draft_create_default(layout_event_func event,align_pos_t align_pos,align_size_t align_size,float w,float h,uint32_t color,uint32_t border_color);
 void draft_draw_rect(void *l);
@@ -292,6 +211,7 @@ typedef struct {
     uint32_t color;
     uint32_t border_color;
 }draft_triangle_t;
+extern const layout_type_t draft_triangle_type[];
 
 draft_triangle_t *draft_create_triangle(align_pos_t align_pos,align_size_t align_size,float *vertex,uint32_t color,uint32_t border_color);
 void draft_draw_triangle(void *l);
@@ -303,6 +223,7 @@ typedef struct {
     uint32_t color;
     uint32_t border_color;
 }draft_rrect_t;
+extern const layout_type_t draft_rrect_type[];
 
 draft_rrect_t *draft_create_rrect(align_pos_t align_pos,align_size_t align_size,float w,float h,float r,uint32_t color,uint32_t border_color);
 void draft_draw_rrect(void *l);
@@ -316,6 +237,7 @@ typedef struct {
     uint32_t color;
     uint32_t border_color;
 }draft_rrect_part_t;
+extern const layout_type_t draft_rrect_part_type[];
 
 draft_rrect_part_t *draft_create_rrect_part(draft_rrect_t *rrect,SDL_FRect rect);
 draft_rrect_part_t *draft_create_rrect_part_xywh(draft_rrect_t *rrect,float x,float y,float w,float h);
@@ -352,6 +274,7 @@ typedef struct {
     float cache_top;
     struct draft_selection *selection;
 }draft_text_t;
+extern const layout_type_t draft_text_type[];
 
 int draft_text_selection_range(const draft_text_t *text,size_t *start,size_t *end);
 void draft_text_init(draft_text_t *d,align_pos_t align_pos,align_size_t align_size,
@@ -377,6 +300,7 @@ typedef struct {
     unsigned show_text:1;
     draft_text_t text;   /* 内部文字，随本 draft 一起释放 */
 }draft_icon_text_t;
+extern const layout_type_t draft_icon_text_type[];
 
 draft_icon_text_t *draft_create_icon_text(align_pos_t align_pos,align_size_t align_size,
     SDL_Texture *icon,float icon_size,float gap,TTF_Font *font,const char *text,uint32_t color);
@@ -389,6 +313,7 @@ typedef struct {
     SDL_Texture *tex;
     unsigned owns_texture:1;   /* clear 时是否销毁 tex；用户传入的纹理由用户释放 */
 }draft_texture_t;
+extern const layout_type_t draft_texture_type[];
 
 /* 纹理 draft 的 w/h 是目标逻辑尺寸：
  * 任一 <=0 时按原图宽高比缩放；两者都 <=0 时使用原图尺寸。 */
@@ -420,6 +345,7 @@ typedef struct {
 }bbox_t; // 判定框公共前缀
 
 typedef bbox_t bbox_default_t; // 默认判定框（矩形/圆）
+extern const layout_type_t bbox_default_type[];
 
 bbox_default_t *bbox_create_default(bbox_check_func check,align_pos_t align_pos,align_size_t align_size,float w,float h);
 int bbox_check_rect(void *sl,float x,float y);   /* 矩形 */
@@ -437,6 +363,7 @@ typedef struct {
     bbox_check_func check;
     float points[3][2];   /* 以包围盒左上角为原点的局部坐标 */
 }bbox_triangle_t;
+extern const layout_type_t bbox_triangle_type[];
 
 bbox_triangle_t *bbox_create_triangle(align_pos_t align_pos,align_size_t align_size,float *vertex);
 int bbox_check_triangle(void *sublayout,float x,float y);  /* 三角形 */
@@ -448,6 +375,7 @@ typedef struct {
     float r;  // 圆角半径；auto_radius 时按当前短边的一半重新计算
     unsigned auto_radius:1;
 }bbox_rrect_t;
+extern const layout_type_t bbox_rrect_type[];
 
 bbox_rrect_t *bbox_create_rrect(align_pos_t align_pos,align_size_t align_size,float w,float h,float r);
 int bbox_check_rrect(void *sublayout,float x,float y);     /* 圆角矩形 */

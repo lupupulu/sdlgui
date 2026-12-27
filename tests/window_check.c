@@ -2,6 +2,7 @@
 #include <SDL3/SDL.h>
 #include "sdlgui.h"
 #include "vwindow.h"
+#include "sdlgui_internal.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -215,7 +216,7 @@ static int check_subwindow_dismiss(layout_window_t *window){
     CHECK(subwindow->opening);
     /* 模式 1 点击内容外背景立即禁用。 */
     subwindow_click(root->x+2.0f,root->y+2.0f);
-    CHECK(!subwindow->opening&&!subwindow->l.l.enable&&window->subwindow_count==0);
+    CHECK(!subwindow->opening&&!subwindow->l.l.enable&&window->state->subwindow_count==0);
     CHECK(root->enable&&root->active);
     layout_detach(&subwindow->l.l);
     layout_delete(&subwindow->l.l);
@@ -236,7 +237,7 @@ static int check_subwindow_dismiss(layout_window_t *window){
     layout_root_update();
     layout_subwindow_enable(inner);
     layout_root_update();
-    CHECK(window->subwindow_count==2&&outer->opening&&inner->opening);
+    CHECK(window->state->subwindow_count==2&&outer->opening&&inner->opening);
 
     subwindow_click(root->x+2.0f,root->y+2.0f);
     CHECK(outer->opening);
@@ -247,7 +248,7 @@ static int check_subwindow_dismiss(layout_window_t *window){
     subwindow_click(outer_content->x+2.0f,outer_content->y+2.0f);
     CHECK(!inner->opening&&outer->opening);
     subwindow_click(root->x+2.0f,root->y+2.0f);
-    CHECK(!outer->opening&&window->subwindow_count==0&&root->enable);
+    CHECK(!outer->opening&&window->state->subwindow_count==0&&root->enable);
     layout_detach(&outer->l.l);
     layout_delete(&outer->l.l);
     return 0;
@@ -313,7 +314,7 @@ static int check_subwindow_fade(layout_t *root){
 static int check_window_tabs(layout_window_t *window,SDL_WindowID id){
     CHECK(sdlgui_window_set_current(window));
     layout_input_blur();
-    CHECK(window->subwindows==NULL&&window->subwindow_count==0);
+    CHECK(window->state->subwindows==NULL&&window->state->subwindow_count==0);
 
     layout_t *root=layout_root_get_layout();
     layout_subwindow_t *outer=layout_subwindow_create(root,
@@ -326,22 +327,22 @@ static int check_window_tabs(layout_window_t *window,SDL_WindowID id){
         100.0f,100.0f,ALIGN_POS_TOP_LEFT,ALIGN_SIZE_FILL);
     CHECK(inner!=NULL);
     layout_subwindow_enable(outer);
-    CHECK(window->subwindow_count==1&&window->subwindows[0]==outer);
+    CHECK(window->state->subwindow_count==1&&window->state->subwindows[0]==outer);
     layout_subwindow_enable(inner);
-    CHECK(window->subwindow_count==2&&window->subwindows[0]==outer&&
-        window->subwindows[1]==inner);
+    CHECK(window->state->subwindow_count==2&&window->state->subwindows[0]==outer&&
+        window->state->subwindows[1]==inner);
 
     /* 中间子窗口禁用后，后面的子窗口前移保持紧凑。 */
     layout_subwindow_disable(outer);
-    CHECK(window->subwindow_count==1&&window->subwindows[0]==inner);
-    CHECK(window->subwindows[1]==NULL);
+    CHECK(window->state->subwindow_count==1&&window->state->subwindows[0]==inner);
+    CHECK(window->state->subwindows[1]==NULL);
     CHECK(!outer->opening&&inner->opening);
 
     /* Android 返回键先关闭最后打开的子窗口。 */
     SDL_Event back={.key={.type=SDL_EVENT_KEY_DOWN,.windowID=id,.key=SDLK_AC_BACK}};
     CHECK(sdlgui_handle_event(&back));
-    CHECK(window->subwindow_count==0&&!inner->opening);
-    CHECK(window->subwindows[0]==NULL);
+    CHECK(window->state->subwindow_count==0&&!inner->opening);
+    CHECK(window->state->subwindows[0]==NULL);
     /* 没有子窗口时，两次返回键才退出窗口。 */
     CHECK(sdlgui_handle_event(&back));
     CHECK(!sdlgui_handle_event(&back));
@@ -369,6 +370,10 @@ static int check_vwindow(layout_window_t *main,SDL_WindowID id){
     CHECK(wide!=NULL);
     CHECK(!vwindow_is_embedded(wide));
     CHECK(wide->background!=NULL&&wide->background->border_color==0);
+    vwindow_set_force_border(wide,1);
+    CHECK(wide->background->border_color!=0);
+    vwindow_set_force_border(wide,0);
+    CHECK(wide->background->border_color==0);
     layout_window_t *window=vwindow_window(wide);
     CHECK(window==(layout_window_t *)wide&&layout_is(wide,LAYOUT_WINDOW));
     CHECK(window->owned_storage&&window->l.window_id!=id);
@@ -503,17 +508,27 @@ static int check_vwindow(layout_window_t *main,SDL_WindowID id){
     CHECK(layout_is(embedded,LAYOUT_SUBWINDOW)&&layout_is(embedded,LAYOUT_RECT));
     CHECK(vwindow_window(embedded)==narrow);
     CHECK(vwindow_root(embedded)==layout_subwindow_get_content(subwindow));
-    CHECK(narrow->subwindow_count==1&&narrow->subwindows[0]==subwindow);
+    CHECK(narrow->state->subwindow_count==1&&narrow->state->subwindows[0]==subwindow);
     CHECK(subwindow->opening);
     CHECK(vwindow_set_current(embedded));
     layout_root_update();
     layout_t *content=vwindow_root(embedded);
     CHECK(content!=NULL&&SDL_fabsf(content->width-200.0f)<0.5f&&
         SDL_fabsf(content->height-150.0f)<0.5f);
+    /* 只有宽高都小于父布局时才绘制边框。 */
+    content->align_size=ALIGN_SIZE(ALIGN_SCALE,ALIGN_FIXED,1.0f,0.0f);
+    layout_root_update();
+    CHECK(embedded->background->border_color==0);
+    content->align_size=ALIGN_SIZE(ALIGN_FIXED,ALIGN_SCALE,0.0f,1.0f);
+    layout_root_update();
+    CHECK(embedded->background->border_color==0);
+    content->align_size=ALIGN_SIZE_SCALE(0.5f,0.5f);
+    layout_root_update();
+    CHECK(embedded->background->border_color!=0);
     subwindow->duration=0;
     vwindow_close(embedded);
     layout_root_update();
-    CHECK(!subwindow->opening&&!subwindow->l.l.enable&&narrow->subwindow_count==0);
+    CHECK(!subwindow->opening&&!subwindow->l.l.enable&&narrow->state->subwindow_count==0);
 
     /* 窄模式文本窗口：从下向上进入，checkbox 传 NULL 时不创建。 */
     result=(vwindow_confirm_result_t){.confirm=-1};
@@ -523,10 +538,14 @@ static int check_vwindow(layout_window_t *main,SDL_WindowID id){
     CHECK(narrow_text!=NULL);
     CHECK(vwindow_is_embedded(&narrow_text->l));
     CHECK(narrow_text->l.background!=NULL&&
-        narrow_text->l.background->border_color!=0&&
+        narrow_text->l.background->border_color==0&&
         narrow_text->textbox!=NULL&&narrow_text->checkbox==NULL&&
         narrow_text->checkbox_text==NULL&&
         narrow_text->cancel!=NULL&&narrow_text->confirm!=NULL);
+    vwindow_set_force_border(&narrow_text->l,1);
+    CHECK(narrow_text->l.background->border_color!=0);
+    vwindow_set_force_border(&narrow_text->l,0);
+    CHECK(narrow_text->l.background->border_color==0);
     layout_subwindow_t *text_subwindow=(layout_subwindow_t *)narrow_text;
     CHECK(text_subwindow->enter==LAYOUT_SUBWINDOW_ENTER_BOTTOM);
     CHECK(vwindow_root(&narrow_text->l)==
@@ -540,7 +559,7 @@ static int check_vwindow(layout_window_t *main,SDL_WindowID id){
     CHECK(result.confirm==1&&result.checked==0);
     layout_root_update();
     CHECK(!text_subwindow->opening&&!text_subwindow->l.l.enable&&
-        narrow->subwindow_count==0);
+        narrow->state->subwindow_count==0);
 
     /* 窄模式基础消息框从下向上进入，取消按钮返回 0。 */
     box_result=-1;
@@ -568,7 +587,7 @@ static int check_vwindow(layout_window_t *main,SDL_WindowID id){
     CHECK(box_result==0);
     layout_root_update();
     CHECK(!box_subwindow->opening&&!box_subwindow->l.l.enable&&
-        narrow->subwindow_count==0);
+        narrow->state->subwindow_count==0);
 
     sdlgui_window_close(narrow);
     sdlgui_render_frame();
@@ -606,6 +625,18 @@ int main(void){
     CHECK(layout_find_parent(first,LAYOUT_WINDOW)==(sublayout_t *)root);
     CHECK(!layout_is(first,TYPE_END)&&!layout_is(NULL,LAYOUT_DEFAULT));
     CHECK(strcmp(layout_type_name(first->l.type[0]),"layout_input")==0);
+    CHECK(strcmp(layout_type_name(LAYOUT_DEFAULT),"layout")==0);
+    CHECK(strcmp(layout_type_name(WIDGET_BUTTON),"widget_button")==0);
+    CHECK(strcmp(layout_type_name(WIDGET_INPUT),"widget_input")==0);
+    CHECK(strcmp(layout_type_name(SELECTION_OVERLAY),"selection_overlay")==0);
+    CHECK(strcmp(layout_type_name(DRAFT_TEXT),"draft_text")==0);
+    CHECK(strcmp(layout_type_name(BBOX_RRECT),"bbox_rrect")==0);
+    CHECK(strcmp(layout_type_name(TYPE_END),"?")==0);
+    CHECK(strcmp(layout_type_name(TYPE_USER),"user")==0);
+    CHECK(widget_button_type[0]==WIDGET_BUTTON&&widget_button_type[1]==LAYOUT_BUTTON&&
+        widget_button_type[2]==LAYOUT_DEFAULT&&widget_button_type[3]==TYPE_END);
+    CHECK(layout_subwindow_type[0]==LAYOUT_SUBWINDOW&&layout_subwindow_type[1]==LAYOUT_RECT&&
+        layout_subwindow_type[2]==LAYOUT_DEFAULT&&layout_subwindow_type[3]==TYPE_END);
     CHECK(layout_window_mode()==LAYOUT_WINDOW_WIDE);
     layout_window_t *other=sdlgui_window_create("other",320,200,SDL_WINDOW_HIDDEN);
     CHECK(other&&sdlgui_window_current()==main_window);

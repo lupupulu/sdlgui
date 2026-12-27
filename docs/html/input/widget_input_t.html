@@ -1,0 +1,205 @@
+<!DOCTYPE HTML PUBLIC "-//W3C//DTD HTML 4.01 Transitional//EN" "http://www.w3.org/TR/html4/loose.dtd">
+<html lang="zh-CN"><head>
+<meta http-equiv="Content-Type" content="text/html; charset=utf-8">
+<title>widget_input_t</title>
+<link rel="stylesheet" href="../style.css">
+</head><body>
+<div class="breadcrumb"><a href="../index.html">SDLGUI 参考手册</a> / <a href="../input.html">input.h</a> / widget_input_t</div>
+<h1>widget_input_t</h1>
+<p class="meta"><span class="kind">结构体</span> · <a href="../input.html">input.h</a> · 定义于 <code>input.h:159</code></p>
+<p>主题化输入框控件：在 <code>layout_input_t</code> 上增加圆角背景、焦点边框渐变、占位文字、闪烁光标、左侧图标、清除按钮和选区；内部输入布局、背景和占位文字等由控件管理，左侧图标默认借用调用方纹理。</p>
+<pre class="language-c"><code>typedef struct widget_input_t {
+    layout_t l;
+    layout_input_t *input;  /* 文字、焦点、键盘与输入法，归控件所有 */
+    layout_t *placeholder_box;  /* 占位文字区域，裁剪到文字区；先于文字绘制 */
+    layout_t *overlay;  /* 光标与清除按钮；最后绘制，盖住文字 */
+    draft_rrect_t *box;  /* 背景 + 边框 */
+    draft_rrect_t *clear_bg;  /* 清除按钮的悬停圆底 */
+    draft_texture_t *icon;  /* 左侧图标，可为 NULL */
+    draft_text_t *placeholder;
+    draft_texture_t *clear_icon;  /* 程序化生成的 × */
+    char *placeholder_text;  /* 占位文字副本，draft 借用它 */
+    uint32_t color;  /* 背景：常态 */
+    uint32_t hover_color;
+    uint32_t focus_color;
+    uint32_t border_color;  /* 0 表示不画边框 */
+    uint32_t focus_border_color;
+    uint32_t text_color;
+    uint32_t placeholder_color;
+    uint32_t caret_color;
+    uint32_t clear_color;
+    uint32_t selection_color;  /* 选区高亮（含 alpha） */
+    uint32_t icon_color;  /* 只对控件自己生成的图标生效 */
+    float padding;
+    float corner_radius;
+    float icon_size;
+    float icon_gap;
+    float clear_size;
+    float clear_gap;
+    float caret_width;
+    float caret_inset;  /* 光标在字体行高之外增加的高度 */
+    float line_height;  /* 字体行高（逻辑像素），光标高度用 */
+    uint64_t animation_time;  /* 背景/边框渐变时长，0=立即切换 */
+    uint64_t caret_blink_time;  /* 光标一个亮灭周期的时长，0=常亮 */
+    uint32_t shown_color;  /* 当前显示色（渐变中间值） */
+    uint32_t shown_border;
+    uint32_t anim_from_color;
+    uint32_t anim_from_border;
+    uint32_t anim_to_color;
+    uint32_t anim_to_border;
+    selection_t selection;
+    size_t last_length;  /* 上一帧的文本状态，用于检测变化 */
+    size_t last_cursor;
+    uint64_t drawn_frame;  /* 最近一次控件可见绘制时的根布局帧号 */
+    char *last_text;
+    unsigned controllable:1;  /* 0 时忽略鼠标点击，键盘仍可用 */
+    unsigned show_clear:1;
+    unsigned clear_visible:1;  /* 有内容且聚焦/悬停时才显示 */
+    unsigned clear_hover:1;
+    unsigned clear_press:1;
+    unsigned narrow_tap:1;
+    unsigned last_focused:1;
+    unsigned caret_visible:1;
+    unsigned icon_owned:1;  /* 图标纹理由控件创建，绘制时按 icon_color 染色 */
+    input_change_func change_callback;
+    void *change_data;
+    input_callback_func submit_callback;
+    void *submit_data;
+} widget_input_t;</code></pre>
+<h2>成员</h2>
+<h3>l</h3>
+<p class="member-type"><code>layout_t</code></p>
+<h3>input</h3>
+<p class="member-type"><code>layout_input_t *</code></p>
+<p>文字、焦点、键盘与输入法，归控件所有</p>
+<h3>placeholder_box</h3>
+<p class="member-type"><code>layout_t *</code></p>
+<p>占位文字区域，裁剪到文字区；先于文字绘制</p>
+<h3>overlay</h3>
+<p class="member-type"><code>layout_t *</code></p>
+<p>光标与清除按钮；最后绘制，盖住文字</p>
+<h3>box</h3>
+<p class="member-type"><code>draft_rrect_t *</code></p>
+<p>背景 + 边框</p>
+<h3>clear_bg</h3>
+<p class="member-type"><code>draft_rrect_t *</code></p>
+<p>清除按钮的悬停圆底</p>
+<h3>icon</h3>
+<p class="member-type"><code>draft_texture_t *</code></p>
+<p>左侧图标，可为 NULL</p>
+<h3>placeholder</h3>
+<p class="member-type"><code>draft_text_t *</code></p>
+<h3>clear_icon</h3>
+<p class="member-type"><code>draft_texture_t *</code></p>
+<p>程序化生成的 ×</p>
+<h3>placeholder_text</h3>
+<p class="member-type"><code>char *</code></p>
+<p>占位文字副本，draft 借用它</p>
+<h3>color</h3>
+<p class="member-type"><code>uint32_t</code></p>
+<p>背景：常态</p>
+<h3>hover_color</h3>
+<p class="member-type"><code>uint32_t</code></p>
+<h3>focus_color</h3>
+<p class="member-type"><code>uint32_t</code></p>
+<h3>border_color</h3>
+<p class="member-type"><code>uint32_t</code></p>
+<p>0 表示不画边框</p>
+<h3>focus_border_color</h3>
+<p class="member-type"><code>uint32_t</code></p>
+<h3>text_color</h3>
+<p class="member-type"><code>uint32_t</code></p>
+<h3>placeholder_color</h3>
+<p class="member-type"><code>uint32_t</code></p>
+<h3>caret_color</h3>
+<p class="member-type"><code>uint32_t</code></p>
+<h3>clear_color</h3>
+<p class="member-type"><code>uint32_t</code></p>
+<h3>selection_color</h3>
+<p class="member-type"><code>uint32_t</code></p>
+<p>选区高亮（含 alpha）</p>
+<h3>icon_color</h3>
+<p class="member-type"><code>uint32_t</code></p>
+<p>只对控件自己生成的图标生效</p>
+<h3>padding</h3>
+<p class="member-type"><code>float</code></p>
+<h3>corner_radius</h3>
+<p class="member-type"><code>float</code></p>
+<h3>icon_size</h3>
+<p class="member-type"><code>float</code></p>
+<h3>icon_gap</h3>
+<p class="member-type"><code>float</code></p>
+<h3>clear_size</h3>
+<p class="member-type"><code>float</code></p>
+<h3>clear_gap</h3>
+<p class="member-type"><code>float</code></p>
+<h3>caret_width</h3>
+<p class="member-type"><code>float</code></p>
+<h3>caret_inset</h3>
+<p class="member-type"><code>float</code></p>
+<p>光标在字体行高之外增加的高度</p>
+<h3>line_height</h3>
+<p class="member-type"><code>float</code></p>
+<p>字体行高（逻辑像素），光标高度用</p>
+<h3>animation_time</h3>
+<p class="member-type"><code>uint64_t</code></p>
+<p>背景/边框渐变时长，0=立即切换</p>
+<h3>caret_blink_time</h3>
+<p class="member-type"><code>uint64_t</code></p>
+<p>光标一个亮灭周期的时长，0=常亮</p>
+<h3>shown_color</h3>
+<p class="member-type"><code>uint32_t</code></p>
+<p>当前显示色（渐变中间值）</p>
+<h3>shown_border</h3>
+<p class="member-type"><code>uint32_t</code></p>
+<h3>anim_from_color</h3>
+<p class="member-type"><code>uint32_t</code></p>
+<h3>anim_from_border</h3>
+<p class="member-type"><code>uint32_t</code></p>
+<h3>anim_to_color</h3>
+<p class="member-type"><code>uint32_t</code></p>
+<h3>anim_to_border</h3>
+<p class="member-type"><code>uint32_t</code></p>
+<h3>selection</h3>
+<p class="member-type"><code>selection_t</code></p>
+<h3>last_length</h3>
+<p class="member-type"><code>size_t</code></p>
+<p>上一帧的文本状态，用于检测变化</p>
+<h3>last_cursor</h3>
+<p class="member-type"><code>size_t</code></p>
+<h3>drawn_frame</h3>
+<p class="member-type"><code>uint64_t</code></p>
+<p>最近一次控件可见绘制时的根布局帧号</p>
+<h3>last_text</h3>
+<p class="member-type"><code>char *</code></p>
+<h3>controllable:1</h3>
+<p class="member-type"><code>unsigned</code></p>
+<p>0 时忽略鼠标点击，键盘仍可用</p>
+<h3>show_clear:1</h3>
+<p class="member-type"><code>unsigned</code></p>
+<h3>clear_visible:1</h3>
+<p class="member-type"><code>unsigned</code></p>
+<p>有内容且聚焦/悬停时才显示</p>
+<h3>clear_hover:1</h3>
+<p class="member-type"><code>unsigned</code></p>
+<h3>clear_press:1</h3>
+<p class="member-type"><code>unsigned</code></p>
+<h3>narrow_tap:1</h3>
+<p class="member-type"><code>unsigned</code></p>
+<h3>last_focused:1</h3>
+<p class="member-type"><code>unsigned</code></p>
+<h3>caret_visible:1</h3>
+<p class="member-type"><code>unsigned</code></p>
+<h3>icon_owned:1</h3>
+<p class="member-type"><code>unsigned</code></p>
+<p>图标纹理由控件创建，绘制时按 icon_color 染色</p>
+<h3>change_callback</h3>
+<p class="member-type"><code>input_change_func</code></p>
+<h3>change_data</h3>
+<p class="member-type"><code>void *</code></p>
+<h3>submit_callback</h3>
+<p class="member-type"><code>input_callback_func</code></p>
+<h3>submit_data</h3>
+<p class="member-type"><code>void *</code></p>
+<div class="footer"><a href="../index.html">SDLGUI 参考手册</a> · <a href="../input.html">input.h</a></div>
+</body></html>

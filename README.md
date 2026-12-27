@@ -2,7 +2,7 @@
 
 SDLGUI 是一个 C99 界面库，基于 SDL3、SDL3_ttf 和 SDL3_image。
 
-当前版本：v0.0.3
+当前版本：v0.0.4
 
 **开发中**
 
@@ -11,13 +11,14 @@ SDLGUI 是一个 C99 界面库，基于 SDL3、SDL3_ttf 和 SDL3_image。
 ## 功能
 
 1. `sdlgui.h`：库入口，提供初始化与退出、窗口和渲染器、SDL 事件处理、鼠标状态、逻辑坐标尺寸转换、消息提示和 Android 资源准备。
-2. `sdlgui_common.h` 提供布局与控件类型声明、对齐、事件分派、绘制草稿和命中判定框。
+2. `sdlgui_common.h` 提供布局与控件公共类型、对齐、事件分派、绘制草稿和命中判定框；
+   具体布局、控件和虚拟窗口类型在各自头文件的结构定义处声明。
    `layout.h` 包含该公共头，提供布局挂接、动画、按钮、列表、虚拟列表、滚动页面、标签和子窗口。
    - `layout_dispatch(p,ev)` 对布局和绘制对象使用同一入口，处理成功返回 0，未处理返回 `LAYOUT_EVENT_UNHANDLED`。
    - `layout_create()` 只接收一个事件处理函数，位置和尺寸对齐参数随构造函数传入。
    - 文本对象支持拖选、双击选词、Shift 扩选、复制，以及 HTTP、HTTPS、本地 `file:///` 链接高亮和点击打开。
 3. `theme.h`：加载主题配置和配色切片，按系统亮暗切换，缓存字体和图标，并提供颜色、尺寸、时长、文字颜色和字体族查询。
-4. `widget.h`：主题化控件，包括按钮、开关、复选框、带右侧文本的复选框、选择器、tabs、侧栏、滑块、进度条、通用行项（开关、按钮、选择器、标签页入口）、行项列表、提示消息和手柄光标。
+4. `widget.h`：主题化控件，包括按钮、开关、复选框、带右侧文本的复选框、选择器、tabs、侧栏、滑块、进度条、通用行项（开关、按钮、选择器、标签页入口）、行项列表、提示消息、弹出菜单、可编辑表格和手柄光标。
    - `widget_progress_create(parent,200.0f,ALIGN_POS_CENTER,ALIGN_SIZE_FIXED,0.6f)` 创建完成度为 60% 的横向进度条。用 `widget_progress_set_value()` 更新比例，范围为 0 到 1。主题可配置 `progress.height`、`progress.rrect`、`progress.track` 和 `progress.fill`。
    - 安装开始时调用 `widget_progress_set_busy(progress,1)`。进度达到 100% 后，进度条上的斜条纹向右循环滚动，进度回落时自动暂停。安装结束时调用 `widget_progress_set_busy(progress,0)`，保留当前进度。主题项 `progress.animation_time` 指定循环周期，默认 1400 毫秒，设为 0 可禁用动画。
    - `widget_controller_point_create()` 创建手柄光标，默认主题用双层同心圆图标，详见下方“手柄光标”。
@@ -58,6 +59,7 @@ make shared     # 动态库 build/libsdlgui.so（macOS 为 .dylib，Windows 为 
 make check      # 无窗口测试静态和动态链接，验证控件、选区、主题切换和窗口模式
 make test       # 编译并运行控件展示页 build/showcase
 make build/showcase-shared   # 链接动态库的展示页，验证 .so 可用
+make docs       # 生成 docs/html 参考手册和 docs/SDLGUI.chm（需要 doxygen 和 chmcmd）
 make install     # 安装动态库、公开头文件和默认主题
 make uninstall   # 卸载动态库、公开头文件和默认主题
 make package     # 用当前源码树制作 Arch Linux 包到 build/archlinux/
@@ -67,7 +69,7 @@ make package     # 用当前源码树制作 Arch Linux 包到 build/archlinux/
 调试构建在常规主题目录前依次搜索可执行文件相对的 `assets`、`../assets` 和 `themes`。发布构建跳过这三个目录。两种模式均可通过 `SDLGUI_THEME_PATH` 指定搜索路径。`make check` 使用仓库样例，交互式 `make test` 遵循所选模式。
 
 `make install` 安装动态库（`libsdlgui.so`/`.dylib`/`.dll`）、公开头文件
-（`sdlgui.h`、`sdlgui_fwd.h`、`sdlgui_i18n.h`、`theme.h`、`sdlgui_common.h`、`layout.h`、`widget.h`、`input.h`、`selection.h`）和默认主题
+（`sdlgui.h`、`sdlgui_fwd.h`、`sdlgui_i18n.h`、`theme.h`、`sdlgui_common.h`、`layout.h`、`widget.h`、`input.h`、`selection.h`、`vwindow.h`）和默认主题
 （`theme.toml`、`default/` 配置及图标），不安装静态库和内部头文件。
 头文件安装到 `$(INCLUDEDIR)/sdlgui`，默认主题安装到 `$(THEMEDIR)`（默认 `/etc/sdlgui`）。
 可用 `PREFIX=/usr`、`LIBDIR=...`、`INCLUDEDIR=...`、`THEMEDIR=...` 覆盖默认位置，
@@ -93,6 +95,14 @@ Linux/macOS 下 CDS 以隐藏可见性编译进动态库，不会把 `confc_*`�
 该调用不生效。
 
 使用 SDL 或 SDL_ttf 函数时，请在对应源文件中显式包含 `<SDL3/SDL.h>` 或 `<SDL3_ttf/SDL_ttf.h>`。
+
+## API 参考文档
+
+公开头文件的参考手册已经生成并放在 [docs/html/index.html](docs/html/index.html)，另附 Windows 帮助格式
+[docs/SDLGUI.chm](docs/SDLGUI.chm)。修改公开接口后运行 `make docs` 重新生成；只生成 HTML 用
+`make html`，只生成 CHM 用 `make chm`。文档工具在 `tools/docgen/`，由 Doxygen 解析公开头文件，
+再按“每个头文件一页”整理成 HTML；没有源码头注释的公开符号在 `tools/docgen/notes.toml` 补充说明。
+生成 CHM 需要 `chmcmd`，可以通过 `CHMCMD=/path/to/chmcmd` 指定。
 
 ## 接入已有 SDL3 游戏或应用
 
@@ -172,6 +182,8 @@ if(settings&&sdlgui_window_set_current(settings)){
 
 控件共享从具体类型到基础布局的只读 ID 数组，以 `TYPE_END`（0）结束。例如选择器的类型链为 `{WIDGET_SELECTOR,LAYOUT_LIST,LAYOUT_DEFAULT,TYPE_END}`。用 `panel->l.type[0]` 读取具体类型，用 `layout_is(panel,LAYOUT_RECT)` 判断是否兼容指定类型，用 `layout_type_name()` 查询内置类型名。
 
+内置类型的 ID 在所属头文件中分配，类型链数组定义在对应 create 函数附近；`layout_type_name()` 由各模块的类型名辅助函数汇总。新增类型只需要修改所属模块。
+
 自定义类型从 `TYPE_USER` 开始分配唯一 ID。将静态数组传给 `layout_create_typed()`，基类必须与实际结构体前缀兼容。
 
 ```c
@@ -182,6 +194,9 @@ static const layout_type_t package_card_type[]={PACKAGE_CARD,LAYOUT_DEFAULT,TYPE
 实例名是借用字符串，可省略，也可以在不同窗口重复。使用 `layout_find(root,"preview")` 查找首个匹配项，`layout_dump(root)` 输出布局树。两者都只遍历已创建的虚拟列表项。
 
 窗口的首成员就是根布局，`layout_base(window)` 和 `sdlgui_window_root(window)` 返回同一地址。按钮、开关、复选框和菜单项都直接以 `layout_button_t` 开头，共用按钮的命中框和鼠标状态。用 `layout_base(button)->width` 读取宽度，用 `layout_base(button)->enable` 控制启用状态。原先的 `menu_item->button` 对应现在的 `&menu_item->l`。内部按钮回调用于驱动控件状态，应用回调仍通过控件构造函数传入。
+
+`layout_window_t` 定义在 `layout.h`，公开字段只保留根布局、SDL 窗口/渲染器、窗口模式和少量复用标志。
+输入、选区、菜单、图标和子窗口等内部运行状态不随公开头文件导出。
 
 公共布局结构已扩展，升级时需要重新编译依赖 sdlgui 的程序和自定义控件。
 
@@ -198,6 +213,58 @@ widget_textbox_t *box=widget_textbox_create(
 父布局传 `NULL` 时挂到当前窗口根布局。创建和 `widget_textbox_set_text(box,text)` 都会复制 UTF-8 字符串，传 `NULL` 表示空文本。替换内容会清除选区并回到顶部。
 `widget_textbox_text(box)` 返回借用指针，替换内容或销毁控件后失效。
 `widget_textbox_selection_range(box,&start,&end)` 在有选区时返回非零，范围为字节偏移 `[start,end)`。
+
+## 可编辑表格
+
+`widget_table_create()` 按行列显示文本，可选横向/纵向表头、单元格编辑、增删行列和交替背景。
+行列数量与下标均不含表头，下标从 0 开始；`editable` 控制数据区，两个表头分别由
+`editable_horizontal_header` / `editable_vertical_header` 控制，交叉格始终只读。
+增删行列要求数据区可编辑；只读横表头锁定列，只读纵表头锁定行。
+
+```c
+widget_table_t *table=widget_table_create(
+    parent,320.0f,160.0f,ALIGN_POS_FREE,ALIGN_SIZE_FIXED,
+    2,2,1,1,1,1,1,0,0
+);
+widget_table_set_horizontal_header(table,0,"A");
+widget_table_set_vertical_header(table,0,"1");
+widget_table_set_cell(table,0,0,"10");
+widget_table_set_cell_align(table,0,0,ALIGN_CENTER);
+```
+
+`widget_table_set_cell()` 会复制文字，`widget_table_get_cell()` 返回的字符串借用至单元格被修改、
+行列增删或表格销毁。`widget_table_set_row_weight()` / `widget_table_set_column_weight()` 为固定
+行列设置有限正权重，未设置的行列和表头权重为 1。`widget_table_set_cell_align()` 支持
+`ALIGN_START`、`ALIGN_CENTER`、`ALIGN_END`；越界读取返回 `ALIGN_FREE`。主题可配置 `[table]` 的
+`rrect`、`toolbar_height`、`caret_blink_time`，切片提供 `background`、`header`、`text`、
+`border` 和 `accent`。
+
+## 弹出菜单
+
+`widget_menu_create()` 创建时不挂接父布局。调用 `widget_menu_enable()` 或
+`widget_menu_enable_at(menu,x,y)` 后菜单挂到当前窗口根布局并显示，不传坐标时使用当前鼠标位置；
+`widget_menu_disable()` 会从根布局摘下。窄布局下菜单在指定点上方水平居中、项目横排；宽布局下
+以指定点为左上角、项目纵排。项目文字支持 `\icon` 图标标记。
+
+```c
+widget_menu_t *menu=widget_menu_create();
+widget_menu_add_item(menu,"\\copy copy",on_copy,NULL);
+widget_menu_add_item_simple(menu,"\\close close",on_close,NULL);
+widget_menu_enable_at(menu,x,y);
+```
+
+`widget_menu_add_item()`、`widget_menu_add()`、`widget_menu_add_action()` 的宏形式都接受可选的
+`data` 参数；`*_data` 函数和 `*_simple` 版本分别用于带用户数据、以及只有 `void (*)(void *)` 回调的
+项目。`widget_menu_show()` / `hide()`、`set_position()` 控制显示位置，`clear()` 移除全部项目，
+`destroy()` 释放菜单及其项目。主题可配置 `[menu]` 的 `height_per_item`、`rrect`，切片提供
+`background`、`highlight`、`text`、`border` 颜色。
+
+## 复选框文本
+
+`widget_checkbox_text_create()` 创建左侧复选框加右侧文本的整行可选控件，整块区域都可点击切换；
+文本支持 `\icon` 标记，传 `NULL` 或空串时只显示复选框。`widget_checkbox_text_set()` 程序化设置
+状态但不触发回调，`widget_checkbox_text_set_text()` 替换文本（会复制，传 `NULL` 清除文字）；
+回调只在用户点击切换时调用。文本与复选框的间距由主题 `checkbox_text.gap` 控制。
 
 ## 手柄光标
 
@@ -366,7 +433,8 @@ APK 里的 assets 不能直接用 fopen 读取：展示页启动时调用 `sdlgu
 `vwindow_root()` 取得内容根布局。`vwindow_is_embedded()` 区分两种形态，
 `vwindow_close()` 关闭当前虚拟窗口。
 `vwindow_create()` 会在内容根布局最底层创建全尺寸背景并记录在 `vwindow_t.background`；
-独立窗口不绘制边框，内嵌子窗口使用 `button.border` 绘制边框。
+内容宽高都小于父布局时使用 `button.border` 绘制边框。`vwindow_set_force_border()` 可强制
+绘制边框，或在传入 0 时恢复按尺寸判断。
 
 `vwindow_confirm_create()` 创建带背景、可滚动文本框、取消/确认按钮和可选复选框的文本确认窗口。
 第一个参数是 `parent` 节点，函数从它找到所属窗口和根布局。窄模式的内嵌子窗口从下向上滑入；

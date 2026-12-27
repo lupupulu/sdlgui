@@ -1,0 +1,54 @@
+<!DOCTYPE HTML PUBLIC "-//W3C//DTD HTML 4.01 Transitional//EN" "http://www.w3.org/TR/html4/loose.dtd">
+<html lang="zh-CN"><head>
+<meta http-equiv="Content-Type" content="text/html; charset=utf-8">
+<title>layout_subwindow_t</title>
+<link rel="stylesheet" href="../style.css">
+</head><body>
+<div class="breadcrumb"><a href="../index.html">SDLGUI 参考手册</a> / <a href="../layout.html">layout.h</a> / layout_subwindow_t</div>
+<h1>layout_subwindow_t</h1>
+<p class="meta"><span class="kind">结构体</span> · <a href="../layout.html">layout.h</a> · 定义于 <code>layout.h:322</code></p>
+<p>覆盖父布局并带进入/退出动画的子窗口：以 <code>layout_rect_t</code> 为背景层，实际控件挂在 <code>content</code> 层，打开期间独占鼠标；关闭后可复用，设置 <code>delete_on_close</code> 时在关闭后删除。</p>
+<pre class="language-c"><code>typedef struct layout_subwindow_t {
+    layout_rect_t l;  /* 与父布局同大的背景层，负责动画和绘制 */
+    layout_t *content;  /* 实际内容，可自定位置和大小，归子窗口所有 */
+    bbox_t *bbox;  /* 与父布局同大的点击判定框 */
+    layout_subwindow_enter_t enter;
+    layout_subwindow_dismiss_t dismiss;
+    float progress;
+    float from;
+    uint64_t duration;
+    unsigned opening:1;
+    unsigned delete_on_close:1;
+    unsigned left_last_state:1;
+    unsigned pressed_inside:1;
+} layout_subwindow_t;</code></pre>
+<h2>成员</h2>
+<h3>l</h3>
+<p class="member-type"><code>layout_rect_t</code></p>
+<p>与父布局同大的背景层，负责动画和绘制</p>
+<h3>content</h3>
+<p class="member-type"><code>layout_t *</code></p>
+<p>实际内容，可自定位置和大小，归子窗口所有</p>
+<h3>bbox</h3>
+<p class="member-type"><code>bbox_t *</code></p>
+<p>与父布局同大的点击判定框</p>
+<h3>enter</h3>
+<p class="member-type"><code>layout_subwindow_enter_t</code></p>
+<h3>dismiss</h3>
+<p class="member-type"><code>layout_subwindow_dismiss_t</code></p>
+<h3>progress</h3>
+<p class="member-type"><code>float</code></p>
+<h3>from</h3>
+<p class="member-type"><code>float</code></p>
+<h3>duration</h3>
+<p class="member-type"><code>uint64_t</code></p>
+<h3>opening:1</h3>
+<p class="member-type"><code>unsigned</code></p>
+<h3>delete_on_close:1</h3>
+<p class="member-type"><code>unsigned</code></p>
+<h3>left_last_state:1</h3>
+<p class="member-type"><code>unsigned</code></p>
+<h3>pressed_inside:1</h3>
+<p class="member-type"><code>unsigned</code></p>
+<div class="footer"><a href="../index.html">SDLGUI 参考手册</a> · <a href="../layout.html">layout.h</a></div>
+</body></html>

@@ -28,6 +28,8 @@
 #define VWINDOW_SUBWINDOW_ANIMATION_TIME 240
 
 static void vwindow_discard(vwindow_t *vwindow);
+static void vwindow_border_sync(vwindow_t *vwindow);
+static int vwindow_background_event(void *p,layout_event_t ev,...);
 
 static int vwindow_embedded(const vwindow_t *vwindow){
     return layout_is(&vwindow->subwindow,LAYOUT_SUBWINDOW);
@@ -108,13 +110,9 @@ static int vwindow_background_init(vwindow_t *vwindow,float w,float h){
     if(background==NULL){
         return 0;
     }
-    if(vwindow_embedded(vwindow)){
-        background->border_color=theme_color_or("button.border",
-            theme_get_color("divider"));
-    }else{
-        background->border_color=0;
-    }
+    background->l.event=vwindow_background_event;
     vwindow->background=background;
+    vwindow_border_sync(vwindow);
     return 1;
 }
 
@@ -185,6 +183,52 @@ layout_t *vwindow_root(vwindow_t *vwindow){
     return NULL;
 }
 
+/* 背景直接挂在 vwindow 根布局下；union 成员位于 vwindow 起始处，
+ * 沿父布局可以还原所属的 vwindow。 */
+static vwindow_t *vwindow_background_owner(layout_rect_t *background){
+    if(background==NULL){
+        return NULL;
+    }
+    layout_t *root=(layout_t *)background->l.parent;
+    if(root==NULL){
+        return NULL;
+    }
+    if(layout_is(root,LAYOUT_WINDOW)){
+        return (vwindow_t *)root;
+    }
+    layout_t *host=(layout_t *)root->parent;
+    if(host!=NULL&&layout_is(host,LAYOUT_SUBWINDOW)){
+        return (vwindow_t *)host;
+    }
+    return NULL;
+}
+
+static void vwindow_border_sync(vwindow_t *vwindow){
+    if(vwindow==NULL||vwindow->background==NULL){
+        return;
+    }
+    layout_t *root=vwindow_root(vwindow);
+    layout_t *parent=root!=NULL?(layout_t *)root->parent:NULL;
+    int bordered=vwindow->force_border||
+        (parent!=NULL&&root->width<parent->width&&root->height<parent->height);
+    vwindow->background->border_color=bordered?
+        theme_color_or("button.border",theme_get_color("divider")):0;
+}
+
+static int vwindow_background_event(void *p,layout_event_t ev,...){
+    switch(ev){
+    case LAYOUT_EV_DRAW:
+        layout_rect_draw(p);
+        return 0;
+    case LAYOUT_EV_UPDATE:
+        layout_update(p);
+        vwindow_border_sync(vwindow_background_owner((layout_rect_t *)p));
+        return 0;
+    default:
+        return LAYOUT_EVENT_UNHANDLED;
+    }
+}
+
 int vwindow_set_current(vwindow_t *vwindow){
     layout_window_t *window=vwindow_window(vwindow);
     return window!=NULL?sdlgui_window_set_current(window):0;
@@ -194,6 +238,14 @@ void vwindow_set_dismiss(vwindow_t *vwindow,layout_subwindow_dismiss_t dismiss){
     if(vwindow!=NULL&&vwindow_embedded(vwindow)){
         layout_subwindow_set_dismiss(&vwindow->subwindow,dismiss);
     }
+}
+
+void vwindow_set_force_border(vwindow_t *vwindow,int force){
+    if(vwindow==NULL){
+        return;
+    }
+    vwindow->force_border=force?1u:0u;
+    vwindow_border_sync(vwindow);
 }
 
 void vwindow_close(vwindow_t *vwindow){

@@ -177,59 +177,7 @@ float sdlgui_get_scale(void);
 void sdlgui_get_logical_size(int *width,int *height);
 void sdlgui_sync_render_geometry(void);
 
-struct icon_pair;
-
-/* 核心与 layout/input/selection/theme/widget 共享的运行状态，不属于公开 API。 */
-struct layout_window_t {
-    layout_t l;
-    layout_window_t *next;
-    SDL_Window *window;
-    SDL_Renderer *renderer;
-    SDL_Window *owned_window;
-    SDL_Renderer *owned_renderer;
-    int embedded,rendering,closing,owned_storage;
-    float ui_scale;
-    int ui_scale_locked,logical_width,logical_height;
-    int wide_width;
-    layout_window_mode_t window_mode;
-    layout_window_mode_t forced_window_mode; /* AUTO 自动按宽度判断，否则强制宽/窄 */
-    layout_t *scroll_gesture_target;
-    float mouse_pos[2],mouse_wheel[2];
-    int mouse_buttons[5];
-    uint64_t pointer_activity; /* 鼠标/触摸操作计数（含公开状态设置），供输入形态切换判断。 */
-    int gamepad_disabled; /* 非 0 时该窗口禁用手柄支持，手柄光标隐藏并释放模拟按键。 */
-    int touch_active,touch_moved;
-    float touch_start_x,touch_start_y,touch_last_y;
-    int selection_handle_drag; /* 正在拖动选区把手，安卓触摸滚动需要避让。 */
-    int mouse_captured; /* 本帧选区把手已接管鼠标，其他根布局子节点不再处理。 */
-    layout_t *selection_overlay; /* 挂在根布局上的选区把手控件，借用根布局所有。 */
-    uint64_t draw_frame; /* 根布局当前绘制帧号，用来判断选区目标本帧是否真的绘制。 */
-
-    layout_input_t *focused_input,*input_hover;
-    SDL_Cursor *input_text_cursor;
-    int input_last_left,input_left_pressed;
-    layout_input_t *selected_input; /* 借用，选区可在输入框失焦后保留。 */
-    struct draft_selection *focus;
-    SDL_Cursor *hand,*ibeam,*hover;
-    int visible,previous_down;
-    int right_previous,right_click,right_consumed;
-    widget_menu_t *selection_menus[SELECTION_MENU_COUNT];
-    widget_menu_t *context_menu; /* 借用当前菜单，切换目标时只挂接其中一个。 */
-    draft_text_t *context_text;
-    layout_input_t *context_input;
-    size_t context_start,context_end;
-
-    SDL_Texture *builtin_lost_texture;
-    struct {
-        struct icon_pair *arr;
-        size_t size,real;
-    } icon_cache;
-    layout_subwindow_t **subwindows; /* 窗口内已启用的子窗口，末尾是最后打开的一层。 */
-    size_t subwindow_count,subwindow_capacity;
-    int back_pressed; /* Android 返回键已按过一次，等待第二次确认退出。 */
-    uint64_t back_press_time;
-};
-
+/* 窗口上下文 layout_window_t 定义在 layout.h，内部运行状态不对外公开。 */
 extern layout_window_t *sdlgui_current;
 
 #endif

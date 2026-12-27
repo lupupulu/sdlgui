@@ -1,0 +1,26 @@
+<!DOCTYPE HTML PUBLIC "-//W3C//DTD HTML 4.01 Transitional//EN" "http://www.w3.org/TR/html4/loose.dtd">
+<html lang="zh-CN"><head>
+<meta http-equiv="Content-Type" content="text/html; charset=utf-8">
+<title>sdlgui.h - library entry</title>
+<link rel="stylesheet" href="style.css">
+</head><body>
+<div class="breadcrumb"><a href="index.html">SDLGUI 参考手册</a> / sdlgui.h</div>
+<h1>sdlgui.h</h1>
+<p class="subtitle">库入口、窗口和运行上下文</p>
+<p class="lead">库入口和运行上下文：初始化与退出、窗口与渲染器管理、SDL 事件分发、鼠标和滚轮状态、逻辑坐标换算、帧渲染以及 Android 资源准备。</p>
+<ul class="tips">
+<li>独立应用使用 <code>sdlgui_init()</code>，嵌入已有 SDL3 应用使用 <code>sdlgui_init_embedded()</code>；销毁宿主窗口和渲染器前调用 <code>sdlgui_quit()</code>。</li>
+<li>每个 SDL 事件只传给 <code>sdlgui_handle_event()</code> 一次。独立应用每帧调用 <code>sdlgui_render_frame()</code>；嵌入模式在宿主绘制场景后调用 <code>sdlgui_render_overlay()</code>。</li>
+<li>多个独立窗口共享主题和字体缓存，各自拥有根布局、渲染器和输入状态；在构造布局或纹理前用 <code>sdlgui_window_set_current()</code> 选中窗口。</li>
+<li>窗口上下文由 <code>layout.h</code> 中的 <code>layout_window_t</code> 表示，公开字段只保留窗口、根布局、窗口模式和少量复用标志。</li>
+<li>主题名、主题搜索路径和 gettext 目录分别由 <code>theme.toml</code>、<code>SDLGUI_THEME_PATH</code> 和 <code>SDLGUI_GETTEXT_PATH</code> 控制。</li>
+</ul>
+<h2>分组</h2>
+<table class="symbol-table"><tr><th>分组</th><th>符号数</th></tr>
+<tr><td><a href="sdlgui/group-init.html">初始化与配置</a></td><td>19</td></tr>
+<tr><td><a href="sdlgui/group-window.html">窗口</a></td><td>14</td></tr>
+<tr><td><a href="sdlgui/group-frame.html">事件与帧</a></td><td>8</td></tr>
+<tr><td><a href="sdlgui/group-mouse.html">鼠标与滚轮</a></td><td>14</td></tr>
+</table>
+<div class="footer"><a href="index.html">SDLGUI 参考手册</a></div>
+</body></html>

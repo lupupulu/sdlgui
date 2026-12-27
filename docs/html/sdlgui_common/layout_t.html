@@ -1,0 +1,88 @@
+<!DOCTYPE HTML PUBLIC "-//W3C//DTD HTML 4.01 Transitional//EN" "http://www.w3.org/TR/html4/loose.dtd">
+<html lang="zh-CN"><head>
+<meta http-equiv="Content-Type" content="text/html; charset=utf-8">
+<title>layout_t</title>
+<link rel="stylesheet" href="../style.css">
+</head><body>
+<div class="breadcrumb"><a href="../index.html">SDLGUI 参考手册</a> / <a href="../sdlgui_common.html">sdlgui_common.h</a> / <a href="group-layout.html">布局基础</a> / layout_t</div>
+<h1>layout_t</h1>
+<p class="meta"><span class="kind">结构体</span> · <a href="../sdlgui_common.html">sdlgui_common.h</a> · <a href="group-layout.html">布局基础</a> · 定义于 <code>sdlgui_common.h:139</code></p>
+<p>布局树节点，是布局和控件结构体的公共部分；在公共前缀之外记录启用/活跃/鼠标跟踪标志、子布局数组 sons、接管输入的子布局 overlay、所属窗口 window_id 和动画状态。挂接后由父布局管理，删除父布局会递归删除子布局。</p>
+<pre class="language-c"><code>typedef struct layout_t {
+    SUBLAYOUT_DEF unsigned enable:1;  /* 是否启用，禁用时，不更新此布局 */
+    unsigned active:1;  /* 是否活跃，活跃时更新鼠标事件 */
+    unsigned mouse_inside:1;  /* 上一帧鼠标是否在这个布局内 */
+    unsigned mouse_tracking:1;  /* 鼠标离开后仍按住左键，继续跟踪到松开 */
+    unsigned son_resizable:1;  /* sons是否可以被realloc */
+    unsigned need_free:1;  /* 是否需要free释放 */
+    unsigned draw_last:1;  /* 是否延后到同级之后再绘制（悬浮控件覆盖内容用） */
+    unsigned children_when_disabled:1;  /* 禁用自身时仍更新、绘制和派发子节点 */
+    unsigned children_when_inactive:1;  /* 自身不响应鼠标时仍向子节点派发 */
+    unsigned delete_pending:1;  /* 等更新回调返回再从普通子布局数组中移除 */
+    unsigned saved_active:1;
+    unsigned saved_enable:1;
+    unsigned saved_disabled_children:1;
+    unsigned saved_inactive_children:1;
+    uint32_t window_id;  /* 摘下后仍保留资源归属，禁止跨窗口复用纹理，实际是SDL_WindowID类型。 */
+    struct layout_t *overlay;  /* 接管输入的直接子布局，父布局禁用时只遍历它 */
+    struct layout_t **sons;  /* 依赖此布局的子布局 */
+    size_t son_size;
+    unsigned animating:1;
+    uint64_t animation_start;
+} layout_t;</code></pre>
+<h2>成员</h2>
+<h3>enable:1</h3>
+<p class="member-type"><code>SUBLAYOUT_DEF unsigned</code></p>
+<p>是否启用，禁用时，不更新此布局</p>
+<h3>active:1</h3>
+<p class="member-type"><code>unsigned</code></p>
+<p>是否活跃，活跃时更新鼠标事件</p>
+<h3>mouse_inside:1</h3>
+<p class="member-type"><code>unsigned</code></p>
+<p>上一帧鼠标是否在这个布局内</p>
+<h3>mouse_tracking:1</h3>
+<p class="member-type"><code>unsigned</code></p>
+<p>鼠标离开后仍按住左键，继续跟踪到松开</p>
+<h3>son_resizable:1</h3>
+<p class="member-type"><code>unsigned</code></p>
+<p>sons是否可以被realloc</p>
+<h3>need_free:1</h3>
+<p class="member-type"><code>unsigned</code></p>
+<p>是否需要free释放</p>
+<h3>draw_last:1</h3>
+<p class="member-type"><code>unsigned</code></p>
+<p>是否延后到同级之后再绘制（悬浮控件覆盖内容用）</p>
+<h3>children_when_disabled:1</h3>
+<p class="member-type"><code>unsigned</code></p>
+<p>禁用自身时仍更新、绘制和派发子节点</p>
+<h3>children_when_inactive:1</h3>
+<p class="member-type"><code>unsigned</code></p>
+<p>自身不响应鼠标时仍向子节点派发</p>
+<h3>delete_pending:1</h3>
+<p class="member-type"><code>unsigned</code></p>
+<p>等更新回调返回再从普通子布局数组中移除</p>
+<h3>saved_active:1</h3>
+<p class="member-type"><code>unsigned</code></p>
+<h3>saved_enable:1</h3>
+<p class="member-type"><code>unsigned</code></p>
+<h3>saved_disabled_children:1</h3>
+<p class="member-type"><code>unsigned</code></p>
+<h3>saved_inactive_children:1</h3>
+<p class="member-type"><code>unsigned</code></p>
+<h3>window_id</h3>
+<p class="member-type"><code>uint32_t</code></p>
+<p>摘下后仍保留资源归属，禁止跨窗口复用纹理，实际是SDL_WindowID类型。</p>
+<h3>overlay</h3>
+<p class="member-type"><code>struct layout_t *</code></p>
+<p>接管输入的直接子布局，父布局禁用时只遍历它</p>
+<h3>sons</h3>
+<p class="member-type"><code>struct layout_t **</code></p>
+<p>依赖此布局的子布局</p>
+<h3>son_size</h3>
+<p class="member-type"><code>size_t</code></p>
+<h3>animating:1</h3>
+<p class="member-type"><code>unsigned</code></p>
+<h3>animation_start</h3>
+<p class="member-type"><code>uint64_t</code></p>
+<div class="footer"><a href="../index.html">SDLGUI 参考手册</a> · <a href="../sdlgui_common.html">sdlgui_common.h</a> · <a href="group-layout.html">布局基础</a></div>
+</body></html>

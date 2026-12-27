@@ -1,0 +1,26 @@
+<!DOCTYPE HTML PUBLIC "-//W3C//DTD HTML 4.01 Transitional//EN" "http://www.w3.org/TR/html4/loose.dtd">
+<html lang="zh-CN"><head>
+<meta http-equiv="Content-Type" content="text/html; charset=utf-8">
+<title>vwindow_create</title>
+<link rel="stylesheet" href="../style.css">
+</head><body>
+<div class="breadcrumb"><a href="../index.html">SDLGUI 参考手册</a> / <a href="../vwindow.html">vwindow.h</a> / vwindow_create</div>
+<h1>vwindow_create</h1>
+<p class="meta"><span class="kind">函数</span> · <a href="../vwindow.html">vwindow.h</a> · 定义于 <code>vwindow.h:55</code></p>
+<p>分配 siz 字节（至少 sizeof(vwindow_t)）并从 parent 节点找到所属窗口： 窄模式在宿主根布局挂接并打开一个内嵌 subwindow，内容使用 w/h、align_pos 和 align_size；宽模式创建一个标题为 title、尺寸由 w/h 取整、标志为 flags 的独立窗口（content 对齐参数被忽略），min_width/min_height&gt;0 时设置窗口最小尺寸。 创建后不切换当前窗口，使用 vwindow_set_current() 或 sdlgui_window_set_current(vwindow_window()) 后再构建内容。 内容根布局最底层会创建一个全尺寸背景并记录在 background；内容宽高都小于 父布局时绘制背景边框，force_border 非零时始终绘制边框。 返回对象归布局或窗口系统所有：独立窗口关闭后在帧末失效，内嵌子窗口关闭后 仍保留在父布局中，可再次打开或随父布局销毁。</p>
+<pre class="language-c"><code>vwindow_t *vwindow_create(
+    size_t siz,
+    void *parent,
+    const char *title,
+    SDL_WindowFlags flags,
+    int min_width,
+    int min_height,
+    layout_subwindow_enter_t enter,
+    layout_subwindow_dismiss_t dismiss,
+    float w,
+    float h,
+    align_pos_t align_pos,
+    align_size_t align_size
+);</code></pre>
+<div class="footer"><a href="../index.html">SDLGUI 参考手册</a> · <a href="../vwindow.html">vwindow.h</a></div>
+</body></html>

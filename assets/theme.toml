@@ -1,7 +1,7 @@
-# 将 sdlgui_init 传入的主题名映射到主题目录。未指定名称时查询 default。
+# Map the theme name passed to sdlgui_init to a theme directory. Query default when no name is given.
 default = "default"
 
-# 省略 slice 时跟随系统亮暗。名称无效时使用主题 config.toml 的 default。
+# When slice is omitted, follow the system light/dark mode. For an invalid name, use the theme config.toml default.
 # slice = "dark"
-# 用系统提供的颜色覆盖所有切片的 color 对应项，缺少的颜色沿用切片值。
+# Override the color entries of every slice with system-provided colors; missing colors keep the slice values.
 system_cover = false

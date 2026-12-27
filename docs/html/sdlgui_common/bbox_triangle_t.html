@@ -1,0 +1,22 @@
+<!DOCTYPE HTML PUBLIC "-//W3C//DTD HTML 4.01 Transitional//EN" "http://www.w3.org/TR/html4/loose.dtd">
+<html lang="zh-CN"><head>
+<meta http-equiv="Content-Type" content="text/html; charset=utf-8">
+<title>bbox_triangle_t</title>
+<link rel="stylesheet" href="../style.css">
+</head><body>
+<div class="breadcrumb"><a href="../index.html">SDLGUI 参考手册</a> / <a href="../sdlgui_common.html">sdlgui_common.h</a> / <a href="group-bbox.html">命中判定</a> / bbox_triangle_t</div>
+<h1>bbox_triangle_t</h1>
+<p class="meta"><span class="kind">结构体</span> · <a href="../sdlgui_common.html">sdlgui_common.h</a> · <a href="group-bbox.html">命中判定</a> · 定义于 <code>sdlgui_common.h:361</code></p>
+<p>三角形命中判定框，在公共前缀之外保存相对包围盒左上角的三个顶点 points，check 指向 <code>bbox_check_triangle()</code>。由 <code>bbox_create_triangle()</code> 创建。</p>
+<pre class="language-c"><code>typedef struct bbox_triangle_t {
+    SUBLAYOUT_DEF bbox_check_func check;
+    float points;  /* 以包围盒左上角为原点的局部坐标 */
+} bbox_triangle_t;</code></pre>
+<h2>成员</h2>
+<h3>check</h3>
+<p class="member-type"><code>SUBLAYOUT_DEF bbox_check_func</code></p>
+<h3>points</h3>
+<p class="member-type"><code>float</code></p>
+<p>以包围盒左上角为原点的局部坐标</p>
+<div class="footer"><a href="../index.html">SDLGUI 参考手册</a> · <a href="../sdlgui_common.html">sdlgui_common.h</a> · <a href="group-bbox.html">命中判定</a></div>
+</body></html>

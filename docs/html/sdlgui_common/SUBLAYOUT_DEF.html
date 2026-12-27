@@ -1,0 +1,23 @@
+<!DOCTYPE HTML PUBLIC "-//W3C//DTD HTML 4.01 Transitional//EN" "http://www.w3.org/TR/html4/loose.dtd">
+<html lang="zh-CN"><head>
+<meta http-equiv="Content-Type" content="text/html; charset=utf-8">
+<title>SUBLAYOUT_DEF</title>
+<link rel="stylesheet" href="../style.css">
+</head><body>
+<div class="breadcrumb"><a href="../index.html">SDLGUI 参考手册</a> / <a href="../sdlgui_common.html">sdlgui_common.h</a> / <a href="group-layout.html">布局基础</a> / SUBLAYOUT_DEF</div>
+<h1>SUBLAYOUT_DEF</h1>
+<p class="meta"><span class="kind">宏</span> · <a href="../sdlgui_common.html">sdlgui_common.h</a> · <a href="group-layout.html">布局基础</a> · 定义于 <code>sdlgui_common.h:123</code></p>
+<p>布局、绘制草稿和命中判定框共用的前缀字段（parent、type、name、event、align_pos、align_size、x、y、width、height）；写在结构体最前面即可按 sublayout_t 处理。</p>
+<pre class="language-c"><code>#define SUBLAYOUT_DEF          \
+    struct sublayout_t *parent; \
+    const layout_type_t *type; \
+    const char *name;          \
+    layout_event_func event;   \
+    align_pos_t align_pos;     \
+    align_size_t align_size;   \
+    float x;                   \
+    float y;                   \
+    float width;               \
+    float height;</code></pre>
+<div class="footer"><a href="../index.html">SDLGUI 参考手册</a> · <a href="../sdlgui_common.html">sdlgui_common.h</a> · <a href="group-layout.html">布局基础</a></div>
+</body></html>

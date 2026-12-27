@@ -26,7 +26,15 @@
 #include <stddef.h>
 #include "sdlgui_common.h"
 
+struct layout_input_t;
+
 struct SDL_FRect;
+
+/* 选区控件的类型 ID。 */
+enum {
+    SELECTION_OVERLAY=0x1102
+};
+extern const layout_type_t selection_overlay_type[];
 
 /* 只保存手势状态。字节位置由输入框或排版后的文本提供。 */
 typedef struct {
@@ -72,7 +80,7 @@ void selection_mouse_frame_begin(void);
 int selection_right_click_pending(void);
 void selection_right_click_consume(void);
 void selection_menu_open_text(draft_text_t *text,float x,float y);
-void selection_menu_open_input(layout_input_t *input,float x,float y);
+void selection_menu_open_input(struct layout_input_t *input,float x,float y);
 int selection_menu_contains_point(float x,float y);
 void selection_context_target_removed(const void *target);
 

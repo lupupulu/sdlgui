@@ -1,0 +1,22 @@
+<!DOCTYPE HTML PUBLIC "-//W3C//DTD HTML 4.01 Transitional//EN" "http://www.w3.org/TR/html4/loose.dtd">
+<html lang="zh-CN"><head>
+<meta http-equiv="Content-Type" content="text/html; charset=utf-8">
+<title>layout_button_create</title>
+<link rel="stylesheet" href="../style.css">
+</head><body>
+<div class="breadcrumb"><a href="../index.html">SDLGUI 参考手册</a> / <a href="../layout.html">layout.h</a> / layout_button_create</div>
+<h1>layout_button_create</h1>
+<p class="meta"><span class="kind">函数</span> · <a href="../layout.html">layout.h</a> · 定义于 <code>layout.h:135</code></p>
+<p>可变参数是若干 bbox 指针，以 NULL 结尾；所有权交给按钮，layout_button_clear() 会释放。</p>
+<pre class="language-c"><code>layout_button_t *layout_button_create(
+    void *parent,
+    float w,
+    float h,
+    align_pos_t align_pos,
+    align_size_t align_size,
+    button_callback_func callback,
+    void *data,
+    ...
+);</code></pre>
+<div class="footer"><a href="../index.html">SDLGUI 参考手册</a> · <a href="../layout.html">layout.h</a></div>
+</body></html>

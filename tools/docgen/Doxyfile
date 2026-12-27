@@ -1,0 +1,38 @@
+# 只用来产出 XML，HTML 由 gen_docs.py 按“一个头文件一页”生成。
+# 必须在仓库根目录运行 doxygen（Makefile 已保证）。
+PROJECT_NAME           = SDLGUI
+OUTPUT_DIRECTORY       = build/docgen
+INPUT                  = src/sdlgui.h src/sdlgui_fwd.h src/sdlgui_i18n.h src/theme.h src/sdlgui_common.h src/layout.h src/widget.h src/input.h src/selection.h src/vwindow.h
+FILE_PATTERNS          = *.h
+RECURSIVE              = NO
+
+GENERATE_HTML          = NO
+GENERATE_LATEX         = NO
+
+GENERATE_XML           = YES
+XML_OUTPUT             = xml
+XML_PROGRAMLISTING     = NO
+
+EXTRACT_ALL            = YES
+EXTRACT_STATIC         = NO
+EXTRACT_PRIVATE        = NO
+EXTRACT_LOCAL_CLASSES  = NO
+HIDE_UNDOC_MEMBERS     = NO
+HIDE_UNDOC_CLASSES     = NO
+
+ENABLE_PREPROCESSING   = NO
+MACRO_EXPANSION        = NO
+SEARCH_INCLUDES        = NO
+INPUT_ENCODING         = UTF-8
+
+JAVADOC_AUTOBRIEF      = YES
+OPTIMIZE_OUTPUT_FOR_C  = YES
+TYPEDEF_HIDES_STRUCT   = NO
+
+REFERENCES_RELATION    = NO
+REFERENCED_BY_RELATION = NO
+HAVE_DOT               = NO
+
+QUIET                  = YES
+WARNINGS               = NO
+WARN_IF_UNDOCUMENTED   = NO

@@ -18,6 +18,7 @@
 #include "sdlgui.h"
 #include "sdlgui_i18n.h"
 #include "vwindow.h"
+#include "sdlgui_internal.h"
 
 #ifdef SDL_PLATFORM_ANDROID
 /* 由 build/android_assets.c 生成，清单来自 assets 目录 */
@@ -1240,9 +1241,9 @@ static int check_input_handles(void){
     sdlgui_set_mouse_button(0,0,0,0,0);
     sdlgui_render_frame();
     layout_window_t *state=sdlgui_window_current();
-    ok=ok&&state!=NULL&&state->selection_overlay!=NULL&&
-        state->selection_overlay->parent==(sublayout_t *)layout_root_get_layout()&&
-        state->selection_overlay->draw_last;
+    ok=ok&&state!=NULL&&state->state->selection_overlay!=NULL&&
+        state->state->selection_overlay->parent==(sublayout_t *)layout_root_get_layout()&&
+        state->state->selection_overlay->draw_last;
     layout_input_blur();
 
     SDL_SetWindowSize(window,(int)WINDOW_W,(int)WINDOW_H);

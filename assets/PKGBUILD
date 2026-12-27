@@ -1,6 +1,6 @@
-# Arch Linux 打包脚本：跟踪 v0.0.3 发布标签，安装动态库、公开头文件和默认主题。
+# Arch Linux 打包脚本：跟踪 v0.0.4 发布标签，安装动态库、公开头文件和默认主题。
 pkgname=sdlgui
-pkgver=0.0.3
+pkgver=0.0.4
 pkgrel=1
 pkgdesc="C99 GUI library built on SDL3"
 arch=('x86_64')
@@ -8,7 +8,7 @@ url="https://github.com/lupupulu/sdlgui"
 license=('LGPL-3.0-or-later')
 depends=('sdl3' 'sdl3_ttf' 'sdl3_image' 'fontconfig')
 makedepends=('git' 'python')
-source=("sdlgui::git+https://github.com/lupupulu/sdlgui.git#tag=v0.0.3"
+source=("sdlgui::git+https://github.com/lupupulu/sdlgui.git#tag=v0.0.4"
         "cds::git+https://github.com/lupupulu/CDS.git#tag=v0.5.1")
 sha256sums=('SKIP' 'SKIP')
 

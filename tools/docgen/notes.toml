@@ -1,0 +1,1093 @@
+# SDLGUI 文档生成用的补充说明。
+# Doxygen 已经从源码头注释里提取的内容不会再重复；这里只补没有注释的
+# 公开接口，以及每个头文件/类型的整体说明。字符串里的 HTML 会原样输出。
+
+[index]
+title = 'SDLGUI 参考手册'
+chm_title = 'SDLGUI Reference'
+lead = 'SDLGUI 是基于 SDL3、SDL3_ttf 和 SDL3_image 的 C99 界面库：窗口、布局、控件、主题、选区和输入由同一棵布局树管理，公开头文件不包含内部使用的 CDS 头文件。'
+tips = [
+    '当前库版本为 v0.0.4；主题配置版本由 <code>theme.h</code> 和 <code>assets/default/config.toml</code> 共同约定为 0.0.4。',
+    '<code>sdlgui.h</code> 汇总常用入口；只使用某个模块时也可以直接包含对应头文件，例如 <code>theme.h</code>、<code>layout.h</code>、<code>widget.h</code>。',
+    '布局对象使用 <code>layout_base()</code> 访问共同字段；实例名和部分字符串是借用指针，生命周期由调用方或所属控件管理。',
+    '控件创建函数返回的指针在布局删除前有效；事件处理、绘制和构造纹理前先选中对应窗口。',
+    '内置类型 ID、类型链数组和类型名按模块保存在各自头文件和 create 函数附近；新增类型不需要修改 <code>sdlgui_common.h</code>。',
+]
+
+[headers.sdlgui]
+title = 'sdlgui.h'
+chm_label = 'sdlgui.h - library entry'
+subtitle = '库入口、窗口和运行上下文'
+lead = '库入口和运行上下文：初始化与退出、窗口与渲染器管理、SDL 事件分发、鼠标和滚轮状态、逻辑坐标换算、帧渲染以及 Android 资源准备。'
+tips = [
+    '独立应用使用 <code>sdlgui_init()</code>，嵌入已有 SDL3 应用使用 <code>sdlgui_init_embedded()</code>；销毁宿主窗口和渲染器前调用 <code>sdlgui_quit()</code>。',
+    '每个 SDL 事件只传给 <code>sdlgui_handle_event()</code> 一次。独立应用每帧调用 <code>sdlgui_render_frame()</code>；嵌入模式在宿主绘制场景后调用 <code>sdlgui_render_overlay()</code>。',
+    '多个独立窗口共享主题和字体缓存，各自拥有根布局、渲染器和输入状态；在构造布局或纹理前用 <code>sdlgui_window_set_current()</code> 选中窗口。',
+    '窗口上下文由 <code>layout.h</code> 中的 <code>layout_window_t</code> 表示，公开字段只保留窗口、根布局、窗口模式和少量复用标志。',
+    '主题名、主题搜索路径和 gettext 目录分别由 <code>theme.toml</code>、<code>SDLGUI_THEME_PATH</code> 和 <code>SDLGUI_GETTEXT_PATH</code> 控制。',
+]
+
+[headers.sdlgui_fwd]
+title = 'sdlgui_fwd.h'
+chm_label = 'sdlgui_fwd.h - SDL forward declarations'
+subtitle = 'SDL 类型前向声明'
+lead = '只通过指针引用 SDL 类型时使用的前向声明。调用 SDL3、SDL3_ttf 或 SDL3_image 函数的源文件仍需显式包含对应头文件。'
+tips = [
+    'SDLGUI 的公开头文件不包含 SDL 头文件，应用按需包含 <code>&lt;SDL3/SDL.h&gt;</code>、<code>&lt;SDL3_ttf/SDL_ttf.h&gt;</code> 等。',
+]
+
+[headers.sdlgui_i18n]
+title = 'sdlgui_i18n.h'
+chm_label = 'sdlgui_i18n.h - gettext'
+subtitle = 'gettext 域名与翻译目录'
+lead = '独立管理 gettext 域名、locale 和翻译目录查找；是否启用由应用决定，不会随窗口或主题初始化自动启用。'
+tips = [
+    '域名不带 <code>.mo</code> 扩展名；传入 <code>NULL</code> 或空串时使用 <code>SDLGUI_TEXT_DOMAIN</code>（默认 <code>pacman-gui</code>）。',
+    '翻译目录来自 <code>sdlgui.h</code> 的 <code>SDLGUI_GETTEXT_PATH</code>，可用编译宏覆盖；目录项支持 <code>~</code> 和 <code>$VAR</code> 展开。',
+    '没有 libintl 或者定义了 <code>SDLGUI_NO_GETTEXT</code> 时，<code>_()</code> 退化为直接返回 msgid，界面仍可编译。',
+]
+
+[headers.theme]
+title = 'theme.h'
+chm_label = 'theme.h - themes, fonts and icons'
+subtitle = '主题配置、字体和图标'
+lead = '加载主题配置和配色切片，按系统亮暗切换，缓存字体和图标，并提供颜色、尺寸、时长、文字颜色、字体族和图标查询。'
+tips = [
+    '当前主题配置版本是 0.0.4；版本缺失或不受支持时加载失败并保留原主题。',
+    '颜色使用 <code>0xRRGGBBAA</code>；<code>theme_get_color()</code> 读取当前切片颜色，<code>theme_get_size()</code> 和 <code>theme_get_time()</code> 读取主配置。',
+    '字体缓存按字体族、字重和样式复用，返回的 <code>TTF_Font</code> 归缓存所有，调用方不要关闭或修改样式。',
+    '主题图标按逻辑尺寸栅格化并缓存，找不到文件时回退到内嵌的 lost 图标。',
+]
+
+[headers.sdlgui_common]
+title = 'sdlgui_common.h'
+chm_label = 'sdlgui_common.h - common layout types'
+subtitle = '布局基础类型、绘制草稿与命中判定'
+lead = '公共类型和对齐规则：布局树、事件分派、对齐参数、绘制草稿和命中判定框。布局与控件结构体的第一个成员都是 <code>layout_t</code>，因此可以统一挂接和遍历。'
+tips = [
+    '对齐由 <code>align_pos_t</code>（位置）和 <code>align_size_t</code>（尺寸）描述，常用组合封装成 <code>ALIGN_POS_*</code> 和 <code>ALIGN_SIZE_*</code> 宏。',
+    '布局和绘制对象都通过 <code>layout_dispatch()</code> 处理事件；处理成功返回 0，未处理返回 <code>LAYOUT_EVENT_UNHANDLED</code>。',
+    '绘制草稿（<code>draft_*</code>）和命中判定框（<code>bbox_*</code>）有各自的类型 ID，并共用 <code>layout_t</code> 前缀字段，但不是布局树节点。',
+    '类型 ID 数组以 <code>TYPE_END</code> 结束，具体类型位于 <code>type[0]</code>；自定义 ID 从 <code>TYPE_USER</code> 开始分配。',
+    '本头只声明公共基础类型；具体布局、控件和虚拟窗口类型在各自头文件的结构定义处用 <code>typedef</code> 声明，类型 ID 和类型链也随所属模块定义。',
+]
+
+[headers.layout]
+title = 'layout.h'
+chm_label = 'layout.h - layouts and containers'
+subtitle = '窗口上下文、布局、列表、标签页与子窗口'
+lead = '布局树和窗口上下文的核心实现：窗口、布局挂接、动画、矩形、按钮、列表、虚拟列表、标签、滚动页面和子窗口。布局由父布局管理，删除父布局会递归删除子布局。'
+tips = [
+    '自定义布局在 <code>LAYOUT_EV_UPDATE</code> 中调用 <code>layout_update()</code> 完成对齐和动画推进，在 <code>LAYOUT_EV_MOUSE_UPDATE</code> 中更新鼠标状态。',
+    '<code>layout_create()</code> 的宽高参数后只接收一个事件处理函数；位置和尺寸对齐参数随构造函数传入。',
+    '<code>layout_attach()</code> 后布局由父布局管理；<code>layout_create()</code> 传入空父布局时创建孤儿布局，使用前需要挂接。',
+    '布局的鼠标事件由根布局的 <code>layout_root_mouse()</code> 递归派发；根布局宽度达到 <code>LAYOUT_DEFAULT_WIDE_WIDTH</code>（默认 808 点）时进入宽模式。',
+    '窗口上下文 <code>layout_window_t</code> 也定义在本头文件；输入、选区、菜单、图标和子窗口等内部运行状态不公开。',
+]
+
+[headers.widget]
+title = 'widget.h'
+chm_label = 'widget.h - themed widgets'
+subtitle = '主题化控件'
+lead = '主题化控件：按钮、开关、复选框、选择器、标签页、侧栏、进度条、滑块、文本框、行项列表、提示消息、菜单、表格和手柄光标。'
+tips = [
+    '控件构造函数通常提供主题版本和 <code>*_create_raw()</code> 原始版本；原始版本显式接收尺寸、字体和颜色，不读取主题。',
+    '所有控件都直接或间接以 <code>layout_button_t</code>、<code>layout_list_t</code> 等布局结构开头，可以通过 <code>layout_base()</code> 访问共同字段。',
+    '父布局传 <code>NULL</code> 时，多数控件挂到当前窗口的根布局；控件删除由所属布局负责。',
+    '控件里的文本和图标名通常会被复制或在创建时解析；回调触发的语义见具体控件和 <code>button_callback_func</code>。',
+]
+
+[headers.input]
+title = 'input.h'
+chm_label = 'input.h - text input'
+subtitle = '输入框布局与输入框控件'
+lead = '输入框布局和输入框控件：文本编辑、选区、复制剪切、横向滚动、占位文字、左侧图标、清除按钮和输入法候选窗定位。'
+tips = [
+    '输入框布局（<code>layout_input_t</code>）由排版层管理；<code>widget_input_t</code> 是带主题样式的输入框控件。',
+    '输入框的选区状态和内建菜单与普通文本共用 <code>selection.h</code> 的接口。',
+    '文本按 UTF-8 字节长度限制（<code>layout_input_t.max_bytes</code> / <code>layout_input_set_max_bytes()</code>），光标和选区使用字节偏移。',
+]
+
+[headers.selection]
+title = 'selection.h'
+chm_label = 'selection.h - text selection'
+subtitle = '文本选择、选区和剪贴板'
+lead = '输入框和普通文本共用的选择手势、选词、剪贴板复制、选区绘制和菜单状态。'
+tips = [
+    '选区状态可以零初始化；位置是 UTF-8 字节偏移，范围为 <code>[start,end)</code>。',
+    '右键菜单按文本框、输入框和仅粘贴三类缓存，由窗口统一管理生命周期。',
+    '窄布局的选区把手由挂在根布局上的独立控件绘制；<code>selection_handle_at()</code> 供触摸避让判断。',
+]
+
+[headers.vwindow]
+title = 'vwindow.h'
+chm_label = 'vwindow.h - adaptive windows'
+subtitle = '按宽窄模式创建内嵌子窗口或独立窗口'
+lead = '按宿主窗口的宽窄模式创建内嵌子窗口或独立窗口，并提供带复选框的文本确认窗口和基础消息框。'
+tips = [
+    '窄模式在宿主根布局上创建内嵌子窗口，宽模式创建新的独立窗口；创建后不会切换当前窗口。',
+    '使用 <code>vwindow_set_current()</code> 或 <code>sdlgui_window_set_current(vwindow_window())</code> 选中窗口，再用 <code>vwindow_root()</code> 取得内容根布局。',
+    '确认窗口和消息框的默认尺寸、最小尺寸和宽度分别读取主题的 <code>[confirm]</code> 和 <code>[message_box]</code> 表。',
+    '内嵌子窗口的进入方向和点击背景行为分别由 <code>enter</code> 与 <code>dismiss</code> 参数控制。',
+    '内容宽高都小于父布局时使用 <code>button.border</code> 绘制背景边框；可用 <code>vwindow_set_force_border()</code> 强制显示或恢复按尺寸判断。',
+]
+
+# SDLGUI 文档补充说明片段：sdlgui.h、sdlgui_fwd.h、sdlgui_i18n.h、theme.h。
+
+# ---------- 函数 ----------
+
+[functions.sdlgui_is_embedded]
+brief = '返回当前上下文是否为嵌入模式：通过 sdlgui_init_embedded() 或 sdlgui_attach_renderer() 挂接宿主窗口和渲染器后返回非 0，独立窗口返回 0。'
+
+[functions.sdlgui_create_window]
+brief = '分阶段初始化中创建独立窗口及配套渲染器，使用 SDLGUI_DEFAULT_WINDOW_FLAG（可缩放、高像素密度）并开启垂直同步。需先调用 sdlgui_init_video() 且当前上下文尚未绑定窗口；成功返回 1，失败返回 0 并设置 SDL 错误。'
+
+[functions.sdlgui_attach_renderer]
+brief = '分阶段初始化中借用宿主窗口和渲染器，要求当前上下文尚未绑定且渲染器属于该窗口；成功返回 1 并进入嵌入模式，失败返回 0 并设置 SDL 错误。'
+
+[functions.sdlgui_init_fonts]
+brief = '初始化字体后端（TTF，构建启用 fontconfig 后端时一并初始化）。需先绑定窗口和渲染器，且同一次初始化中只能调用一次；成功返回 1，失败返回 0 并设置 SDL 错误。'
+
+[functions.sdlgui_init_theme]
+brief = '初始化内置字体和占位图标，并按 theme 加载外部主题（NULL 使用默认映射，空串只用内置主题），随后锁定界面缩放。需在 sdlgui_init_fonts() 之后调用；成功返回 1，失败返回 0 并设置 SDL 错误。'
+
+[functions.sdlgui_set_window_icon]
+brief = '为当前窗口加载并设置图标；iconpath 是图片路径，相对路径先尝试原路径，再按可执行文件目录（DEBUG 构建还查上级目录）解析。需要已绑定窗口，成功返回 1，失败返回 0 并设置 SDL 错误；参数有效时 Android 上直接返回 1，不做实际设置。'
+
+[functions.sdlgui_quit]
+brief = '退出 SDLGUI：回收全部窗口及其布局、输入、选区和主题资源，移除 live resize 监听，释放自身初始化过的字体后端与视频子系统，并在独立初始化时调用 SDL_Quit；不销毁借用的宿主窗口和渲染器。可在初始化中途失败后调用。'
+
+[functions.sdlgui_window_main]
+brief = '返回主窗口上下文；主窗口使用静态存储，初始化前也可以取得该指针。'
+
+[functions.sdlgui_window_current]
+brief = '返回当前选中的窗口上下文，布局、事件和绘制操作都以它为目标；初始化前默认指向主窗口。'
+
+[functions.sdlgui_window_find]
+brief = '按 SDL_WindowID 在窗口链（主窗口及附加窗口）中查找窗口上下文；id 为 0 或找不到时返回 NULL。'
+
+[functions.sdlgui_window_set_current]
+brief = '切换当前窗口上下文；w 必须是主窗口或仍在打开的附加窗口，成功返回 1，否则返回 0 且当前窗口保持不变。'
+
+[functions.sdlgui_window_root]
+brief = '返回窗口的根布局，等价于 layout_base(w)；w 为 NULL 时返回 NULL。'
+
+[functions.layout_get_window]
+brief = '返回布局节点所属的窗口上下文：node 本身是窗口时直接返回，否则沿父链查找最近的 layout_window_t；不属于任何窗口或 node 为 NULL 时返回 NULL。'
+
+[functions.sdlgui_set_window]
+brief = '设置当前窗口上下文使用的 SDL_Window 并同步窗口 ID；只替换指针，不创建或拥有窗口，也不修改渲染器。'
+
+[functions.sdlgui_get_window]
+brief = '返回当前窗口上下文绑定的 SDL_Window；尚未绑定时返回 NULL。'
+
+[functions.sdlgui_set_renderer]
+brief = '设置当前窗口上下文使用的 SDL_Renderer；只替换指针，不检查是否与窗口匹配，也不管理其生命周期。'
+
+[functions.sdlgui_get_renderer]
+brief = '返回当前窗口上下文绑定的 SDL_Renderer；尚未绑定时返回 NULL。'
+
+[functions.sdlgui_window_cursor]
+brief = '为当前窗口设置鼠标光标；仅当鼠标焦点位于该窗口时才真正调用 SDL_SetCursor，避免后台窗口覆盖前台光标。'
+
+[functions.sdlgui_disable_live_resize]
+brief = '移除 live resize 事件监听（窗口曝光、尺寸或像素尺寸变化时立即重绘），未启用时不做任何事；sdlgui_quit() 会自动调用。'
+
+[functions.sdlgui_sync_render_geometry]
+brief = '重新同步逻辑渲染几何：独立窗口按窗口尺寸更新 logical_width/logical_height 并设置渲染逻辑呈现，缩放未锁定时更新 ui_scale；嵌入模式只读取宿主渲染器的视口尺寸。窗口或渲染器未绑定时直接返回。'
+
+[functions.sdlgui_set_mouse_pos]
+brief = '直接设置当前窗口的鼠标位置（逻辑坐标），位置变化时累加指针活动计数；不会生成 SDL 事件。'
+
+[functions.sdlgui_get_mouse_x]
+brief = '返回当前窗口记录的鼠标 X 坐标（逻辑坐标）。'
+
+[functions.sdlgui_get_mouse_y]
+brief = '返回当前窗口记录的鼠标 Y 坐标（逻辑坐标）。'
+
+[functions.sdlgui_get_mouse_wheel_x]
+brief = '返回当前窗口尚未消费的横向滚轮或触摸板滚动增量，正方向与 SDL_MouseWheelEvent 一致；消费后调用 sdlgui_consume_wheel() 清零。'
+
+[functions.sdlgui_get_mouse_wheel_y]
+brief = '返回当前窗口尚未消费的纵向滚轮或触摸板滚动增量，正方向与 SDL_MouseWheelEvent 一致；消费后调用 sdlgui_consume_wheel() 清零。'
+
+[functions.sdlgui_consume_wheel]
+brief = '把当前窗口累积的滚轮横向和纵向增量清零；可滚动控件消费滚轮后调用，避免同一增量被重复使用。'
+
+[functions.sdlgui_get_mouse_left]
+brief = '返回当前窗口鼠标左键状态：1 为按下，0 为未按下。'
+
+[functions.sdlgui_get_mouse_mid]
+brief = '返回当前窗口鼠标中键状态：1 为按下，0 为未按下。'
+
+[functions.sdlgui_get_mouse_right]
+brief = '返回当前窗口鼠标右键状态：1 为按下，0 为未按下。'
+
+[functions.sdlgui_get_mouse_x1]
+brief = '返回当前窗口鼠标侧键 X1 状态：1 为按下，0 为未按下。'
+
+[functions.sdlgui_get_mouse_x2]
+brief = '返回当前窗口鼠标侧键 X2 状态：1 为按下，0 为未按下。'
+
+[functions.theme_load_default_font]
+brief = '按标题字号预热内嵌默认字体（theme_obtain_font(NULL, 标题字号)），成功返回 1；失败记录错误并返回 0。'
+
+[functions.theme_quit]
+brief = '释放当前窗口的图标缓存和内置 lost 纹理，以及共享的主题配置与字体缓存；由 sdlgui_quit() 在 TTF_Quit() 之前调用。'
+
+[functions.theme_window_clear]
+brief = '清理窗口级主题资源：释放当前窗口的图标缓存和内置 lost 纹理，共享的主题配置与字体缓存仍然保留。附加窗口关闭时调用，theme_quit() 也会先调用它。'
+
+[functions.theme_apply_preferences]
+brief = '应用主题切片偏好：name 为 NULL 时跟随系统亮暗切换，非 NULL 时固定使用该切片（名称无效则回退到默认切片）；cover 非 0 时使用系统配色覆盖基础色。'
+
+[functions.theme_get_size]
+brief = '按点分键名读取主配置中的尺寸类数值（float），如控件高度、圆角和消息框宽度比例。当前 0.0.4 主题缺失的键返回 0，内置主题按内置规则取值；button.height 不会超过 item.height。'
+
+[functions.theme_get_time]
+brief = '按点分键名读取主配置中的时长（毫秒，uint64_t）。缺失或小于 1 ms 时返回 0（显式配置 0 表示立即生效），内置主题按内置规则取值。'
+
+[functions.theme_get_text_color]
+brief = '返回当前切片 text 数组中第 index 项的文字颜色（0xRRGGBBAA）；index 超出数组长度时沿用末项，缺失时回退到内置文字色。'
+
+[functions.theme_get_text_size]
+brief = '返回主题中第 index 个文本级别的字号（pt，float）；取自 text_size 数组并四舍五入为整 pt，index 越界时沿用末项，未配置时使用内置字号。'
+
+[functions.theme_obtain_font_ex]
+brief = 'theme_obtain_font() 的扩展版本：额外接收 TTF_FontStyleFlags 并与字体名中的样式叠加，name 为 NULL 或空串时选择内嵌字体。返回的 TTF_Font 归缓存所有，调用方不要关闭或修改样式；失败返回 NULL。'
+
+[functions.theme_obtain_font_desc]
+brief = '按 font_desc_t 描述获取或从缓存复用字体：校验字重范围 0～1000，family 可带 ":style=..." 后缀，返回归缓存所有的 TTF_Font。desc 为 NULL、字重越界、字号无效，或指定字体与内嵌回退字体都加载失败时返回 NULL。'
+
+# ---------- 类型 ----------
+
+[types.font_weight_t]
+brief = '字体字重枚举，取值 100～900；FONT_WEIGHT_NORMAL（400）是默认值，FONT_WEIGHT_BOLD（700）及以上会同时启用 TTF_STYLE_BOLD。'
+
+[types.font_desc_t]
+brief = '字体描述：family 为借用的字体族名（NULL 或空串表示内嵌字体，可带 ":style=..." 后缀），ptsize 为字号（pt），weight 为字重（0 表示沿用名称中的字重，默认 400），style 为 TTF 样式位掩码。'
+
+[types.TTF_Font]
+brief = 'SDL3_ttf 字体类型的向前声明；SDL_ttf.h 已包含时不会重复定义，只通过指针引用时无需包含完整头文件。'
+
+[types.SDL_Renderer]
+brief = 'SDL3 渲染器类型的向前声明；SDL_render.h 已包含时不会重复定义，调用渲染器函数时需自行包含对应 SDL 头文件。'
+
+[types.SDL_Texture]
+brief = 'SDL3 纹理类型的向前声明；SDL_render.h 已包含时不会重复定义，创建和绘制纹理时需自行包含对应 SDL 头文件。'
+
+[types.SDL_Cursor]
+brief = 'SDL3 鼠标光标类型的向前声明；SDL_mouse.h 已包含时不会重复定义，调用光标函数时需自行包含对应 SDL 头文件。'
+
+[types.SDL_Surface]
+brief = 'SDL3 表面类型的向前声明；SDL_surface.h 已包含时不会重复定义，调用表面函数时需自行包含对应 SDL 头文件。'
+
+[types.SDL_Window]
+brief = 'SDL3 窗口类型的向前声明；SDL_video.h 已包含时不会重复定义，调用窗口函数时需自行包含对应 SDL 头文件。'
+
+[types.SDL_Event]
+brief = 'SDL3 事件联合体的向前声明；SDL_events.h 已包含时不会重复定义，处理事件时需自行包含对应 SDL 头文件。'
+
+# ---------- 宏 ----------
+
+[macros.SDLGUI_THEME_PATH]
+brief = '主题搜索路径的默认值，先用户目录、后全局目录（Unix 用冒号分隔，Windows 用分号分隔）。可在编译时定义同名宏覆盖；进程环境变量 SDLGUI_THEME_PATH 会完全覆盖它，未设置环境变量时 DEBUG 构建还会在路径前自动加入可执行文件相对的 assets、../assets 和 themes。'
+
+[macros.SDLGUI_LOCAL_LOCALE_PATH]
+brief = 'SDLGUI_GETTEXT_PATH 末尾拼接的本地翻译目录片段，按构建配置变化：DEBUG 构建为 ":locale:../locale:../Resources/locale"，Windows 和 macOS 发布构建为 ":locale"，其他发布构建为空。'
+
+[macros.SDLGUI_GETTEXT_PATH]
+brief = 'gettext 翻译目录链的默认值，始终用冒号分隔，先用户目录、再全局目录，末尾拼接 SDLGUI_LOCAL_LOCALE_PATH。可在编译时定义同名宏覆盖；相对路径以可执行文件所在目录为基准，目录项支持 ~ 和 $VAR / ${VAR} 展开，由 sdlgui_i18n_init() 使用。'
+
+[macros.sdlgui_get_mouse_wheel]
+brief = 'sdlgui_get_mouse_wheel_y 的别名，兼容旧名称；返回当前窗口尚未消费的纵向滚轮增量。'
+
+[macros.SDLGUI_TEXT_DOMAIN]
+brief = 'gettext 默认域名 "pacman-gui"；可在包含 sdlgui_i18n.h 前定义同名宏覆盖，sdlgui_i18n_init() 的 domain 为 NULL 或空串时使用它。'
+
+[macros.SDLGUI_HAVE_GETTEXT]
+brief = '是否启用真正的 gettext：未定义 SDLGUI_NO_GETTEXT 且编译器支持 __has_include 时，找到 libintl.h 就自动定义为 1，也可在包含头文件前自行定义为 1 强制启用。未定义时使用退化宏，_() 直接返回 msgid。'
+
+[macros.bindtextdomain]
+brief = '没有 libintl 时的空操作替代宏，忽略 domain 和 directory 参数；有 gettext 时由 libintl.h 提供同名函数，用于设置域名的翻译目录。'
+
+[macros.bind_textdomain_codeset]
+brief = '没有 libintl 时的空操作替代宏，忽略 domain 和 codeset 参数；有 gettext 时由 libintl.h 提供同名函数，用于设置翻译输出编码。'
+
+[macros.textdomain]
+brief = '没有 libintl 时的空操作替代宏，忽略 domain 参数；有 gettext 时由 libintl.h 提供同名函数，用于选择当前 gettext 域名。'
+
+[macros.'_']
+brief = '翻译宏，展开为 gettext(String)；没有 gettext 时原样返回 msgid，界面文本和日志仍按原文显示且保持字符串字面量。'
+
+# SDLGUI 文档生成补充说明：src/sdlgui_common.h 中缺少源码头注释的公开符号。
+# 颜色参数均为 0xRRGGBBAA；布局、绘制草稿和命中判定框共用 SUBLAYOUT_DEF 前缀字段。
+
+# ---- 类型 ----
+
+[types.align_pos_t]
+brief = '位置对齐参数：horizon、vertical 分别指定水平轴和垂直轴的对齐方式，horizon_offset、vertical_offset 为向右、向下的偏移量；通常用 <code>ALIGN_POS()</code> 或 <code>ALIGN_POS_*</code> 宏构造。'
+
+[types.align_size_t]
+brief = '尺寸对齐参数：width、height 指定宽高模式（FIXED 保留当前尺寸、SCALE 按父尺寸缩放、OFFSET 在父尺寸上加偏移），width_offset、height_offset 在 SCALE 下是比例系数、在 OFFSET 下是偏移量；通常用 <code>ALIGN_SIZE()</code> 或 <code>ALIGN_SIZE_*</code> 宏构造。'
+
+[types.sublayout_t]
+brief = '布局、绘制草稿和命中判定框共用的基础前缀，包含 parent、类型链 type、name、事件回调 event、对齐参数以及当前 x/y/width/height；各具体结构体用 <code>SUBLAYOUT_DEF</code> 开头，可当作 sublayout_t 处理。'
+
+[types.layout_t]
+brief = '布局树节点，是布局和控件结构体的公共部分；在公共前缀之外记录启用/活跃/鼠标跟踪标志、子布局数组 sons、接管输入的子布局 overlay、所属窗口 window_id 和动画状态。挂接后由父布局管理，删除父布局会递归删除子布局。'
+
+[types.layout_event_t]
+brief = '布局事件类型：CLEAR 释放资源，UPDATE 更新布局，DRAW 绘制，MOUSE_UPDATE 更新鼠标状态，ANIMATE 推进动画，PARENT_UPDATE 表示父节点样式或挂接变化，WINDOW_MODE_CHANGED 表示窗口跨过宽窄分界（回调中用 <code>layout_window_mode()</code> 读取当前模式）。'
+
+[types.layout_window_mode_t]
+brief = '窗口宽窄模式：AUTO 按根布局宽度和分界值自动选择，NARROW、WIDE 为实际生效的窄/宽模式；可赋给 <code>layout_window_t.forced_window_mode</code> 强制指定，<code>layout_window_mode()</code> 返回当前生效值。'
+
+[types.button_status_t]
+brief = '按钮状态，状态变化时传给 <code>button_callback_func</code>：OUT 表示鼠标不在按钮上，HOVER 表示鼠标在按钮上，TRIGGER 表示触发（点击/确认）。'
+
+[types.draft_default_t]
+brief = '矩形或圆形绘制草稿，由 <code>draft_create_default()</code> 创建；color 为填充色，border_color 的 alpha 非 0 时绘制 1 像素边框。常配合 <code>draft_draw_rect()</code>、<code>draft_draw_circle_w()</code> 和 <code>draft_draw_circle_h()</code> 使用。'
+
+[types.draft_triangle_t]
+brief = '三角形绘制草稿，points 保存以包围盒左上角为原点的三个顶点局部坐标；color 为填充色，border_color 的 alpha 非 0 时描边。由 <code>draft_create_triangle()</code> 创建。'
+
+[types.draft_rrect_t]
+brief = '圆角矩形绘制草稿；r 为圆角半径，r 为负或 auto_radius 为 1 时按当前短边一半自动计算，超过短边一半时按一半裁剪。color 为填充色，border_color 的 alpha 非 0 时绘制 1 像素边框。'
+
+[types.draft_text_t]
+brief = '文字绘制草稿；记录多行、可变更、居中墨迹、可选中、URL 高亮/跳转等开关，以及字体、借用文本 context、宽高限制、颜色、缓存纹理和选区。width/height 是最终渲染尺寸，width_limit/height_limit 为 0 时不限制；由 <code>draft_create_text()</code> 或 <code>draft_text_init()</code> 初始化。'
+
+[types.draft_texture_t]
+brief = '纹理或图片绘制草稿；tex 是目标纹理，owns_texture 决定 <code>draft_texture_clear()</code> 是否销毁纹理：用户传入的纹理仅借用，由图片路径、内存或图标文字合成创建的草稿拥有纹理。'
+
+[types.bbox_t]
+brief = '命中判定框的公共前缀，由 <code>SUBLAYOUT_DEF</code> 字段和 check 回调组成；check 接收判定框自身和鼠标窗口坐标 (x,y)，命中返回非 0。它不进入布局树，由按钮等按需调用。'
+
+[types.bbox_triangle_t]
+brief = '三角形命中判定框，在公共前缀之外保存相对包围盒左上角的三个顶点 points，check 指向 <code>bbox_check_triangle()</code>。由 <code>bbox_create_triangle()</code> 创建。'
+
+[types.bbox_rrect_t]
+brief = '圆角矩形命中判定框，在公共前缀之外保存圆角半径 r 和 auto_radius，check 指向 <code>bbox_check_rrect()</code>。r 为负或 auto_radius 为 1 时按当前短边一半自动计算。'
+
+# ---- 布局辅助与绘制草稿 ----
+
+[functions.layout_dispatch]
+brief = '按事件类型调用对象的 event 回调，返回前恢复调用前的当前窗口；对象为空或没有回调时返回 <code>LAYOUT_EVENT_UNHANDLED</code>，否则返回回调的返回值。'
+
+[functions.layout_clip_begin]
+brief = '把当前窗口渲染器的裁剪区限制在 [x,x+w) × [y,y+h) 内，已有裁剪区时取交集，负宽高先规范化并向外取整到像素。成功返回 1 并把原裁剪状态写入 old/had_clip 供 <code>layout_clip_end()</code> 恢复；无渲染器、区域为空或设置失败返回 0。需要先选中当前窗口。'
+
+[functions.layout_clip_end]
+brief = '按 <code>layout_clip_begin()</code> 保存的 old/had_clip 恢复当前窗口渲染器的裁剪区：原先有裁剪则恢复 old，否则关闭裁剪。'
+
+[functions.layout_is]
+brief = '判断节点的类型链 type 是否包含指定类型，用于派生布局的基类判断；node 或 type 为空、type 为 TYPE_END 或未命中时返回 0，命中返回 1。'
+
+[functions.layout_type_name]
+brief = '返回内置类型 ID 的调试名（如 <code>layout_input</code>、<code>widget_button</code>）；名称由各模块的类型名辅助函数汇总，<code>TYPE_USER</code> 及以上返回 <code>user</code>，未知或 <code>TYPE_END</code> 返回 <code>?</code>。'
+
+[functions.layout_find_parent]
+brief = '从 node 的父节点开始沿 parent 链向上查找，返回第一个兼容指定类型的祖先（不包含 node 自身）；找不到返回 NULL。'
+
+[functions.draft_create_line]
+brief = '创建线段草稿，绘制从 (x,y) 到 (x+width,y+height) 的直线，允许水平或垂直（一个增量为 0）；返回 NULL 表示分配失败，草稿由调用方 free()。'
+
+[functions.draft_draw_line]
+brief = '绘制线段草稿：先按父布局重新对齐，再用 color 画线并恢复原绘制颜色；草稿为空或没有当前渲染器时直接返回。'
+
+[functions.draft_create_default]
+brief = '创建默认矩形/圆形绘制草稿；event 为空时使用内建事件（绘制矩形），否则使用传入事件。宽高、填充色和边框色直接保存，返回 NULL 表示分配失败，草稿由调用方 free()。'
+
+[functions.draft_draw_rect]
+brief = '按当前对齐绘制实心矩形；border_color 的 alpha 非 0 时以 1 像素边框先描边再内缩填充 color。宽高为非正或没有当前渲染器时不绘制。'
+
+[functions.draft_draw_circle_w]
+brief = '绘制圆形草稿：直径取草稿宽度，圆心为宽高中心，border_color 的 alpha 非 0 时画 1 像素圆环；草稿为空或没有当前渲染器时不绘制。'
+
+[functions.draft_draw_circle_h]
+brief = '绘制圆形草稿：直径取草稿高度，圆心为宽高中心，border_color 的 alpha 非 0 时画 1 像素圆环；草稿为空或没有当前渲染器时不绘制。'
+
+[functions.draft_create_triangle]
+brief = '创建三角形草稿；vertex 是 6 个浮点数（x0,y0,x1,y1,x2,y2），创建时用顶点包围盒设置位置尺寸并换算成相对包围盒左上角的局部坐标。顶点为空或分配失败返回 NULL，草稿由调用方 free()。'
+
+[functions.draft_draw_triangle]
+brief = '按当前对齐绘制三角形；border_color 的 alpha 非 0 时沿三条边描边。草稿为空或没有当前渲染器时不绘制。'
+
+[functions.draft_create_rrect]
+brief = '创建圆角矩形草稿；r 为负时启用 auto_radius（按短边一半自动计算），r 超过短边一半时绘制阶段按一半裁剪；返回 NULL 表示分配失败，草稿由调用方 free()。'
+
+[functions.draft_draw_rrect]
+brief = '按当前对齐绘制圆角矩形；border_color 的 alpha 非 0 时先画 1 像素边框再内缩填充 color。宽高为非正或没有当前渲染器时不绘制。'
+
+[functions.draft_create_rrect_part]
+brief = '从完整圆角矩形 rrect 中切出 rect 区域创建局部绘制草稿；rrect 仅借用（由调用方持有），实际绘制时裁剪到 rect。rrect 为空或分配失败返回 NULL，草稿由调用方 free()。'
+
+[functions.draft_create_rrect_part_xywh]
+brief = '同 <code>draft_create_rrect_part()</code>，用 x、y、w、h 指定裁剪矩形；rrect 为空或分配失败返回 NULL。'
+
+[functions.draft_create_rrect_part_color]
+brief = '同 <code>draft_create_rrect_part_xywh()</code>，并用 color 覆盖局部填充色；border_color 为 0 时沿用完整 rrect 的边框。'
+
+[functions.draft_draw_rrect_part]
+brief = '在裁剪区内绘制完整圆角矩形的局部（含边框），先按完整 rrect 重新对齐；草稿为空、rrect 为空或没有当前渲染器时不绘制。'
+
+[functions.draft_draw_rrect_part_fill]
+brief = '只在裁剪区内填充圆角矩形局部，不绘制边框；草稿为空、rrect 为空或没有当前渲染器时不绘制。'
+
+[functions.draft_snap_pixel]
+brief = '把逻辑坐标四舍五入到当前窗口的物理像素网格，避免半像素位置发虚；按 <code>sdlgui_get_scale()</code> 换算，缩放无效时按 1 处理。'
+
+[functions.draft_text_selection_range]
+brief = '查询文字草稿的当前选区：仅当草稿可选中、是当前焦点且选区非空时返回非 0，并通过 start、end 输出 UTF-8 字节区间 [start,end)（参数可为 NULL）。'
+
+[functions.draft_text_init]
+brief = '初始化已清零的 draft_text_t（也用于嵌入其他草稿）：设置类型、对齐、字体、借用文本 context、宽高限制和颜色，默认开启换行、关闭可变更和可选中，并在可渲染时为不可变文字建立缓存。不复制 context，也不返回错误。'
+
+[functions.draft_draw_text]
+brief = '绘制文字草稿：can_change 为 1 时每次重新测量并直接绘制，否则使用缓存纹理（缺失时自动重建），两种方式都会叠加选区高亮；width_limit 控制换行宽度，height_limit 限制高度。font 或 context 为空时清除缓存后返回，没有当前渲染器时不绘制。'
+
+[functions.draft_text_sharpen]
+brief = '原地增强文字表面覆盖率：略微提高小字号的 alpha 对比度使笔画更实，返回同一个 surface；surface 为空返回 NULL，像素格式查询或锁定失败时原样返回。'
+
+[functions.draft_create_icon_text]
+brief = '创建图标加文字的草稿；图标纹理借用，文字会被复制并在 clear 时释放，默认显示文字（show_text=1）且 text_alpha=255。icon_size 或 gap 为负、text 复制失败或分配失败返回 NULL。'
+
+[functions.draft_draw_icon_text]
+brief = '绘制图标加文字草稿：按 show_text 重新计算尺寸，图标垂直居中放在左侧，文字放在图标右侧 gap 处；show_text 为 0 时只绘制图标且宽高收缩到图标大小，text_alpha 只作用于文字。'
+
+[functions.draft_texture_from_memory]
+brief = '从内存图片数据创建纹理草稿，纹理归草稿所有（<code>draft_texture_clear()</code> 时销毁）；w/h 目标尺寸规则同 <code>draft_create_texture()</code>。需要先选中当前窗口；data 为空、size 为 0、解码或建纹理失败返回 NULL。'
+
+[functions.draft_create_picture]
+brief = '兼容旧的图片创建接口，等价于 <code>draft_texture_from_file()</code>：从路径加载图片并创建拥有纹理的草稿；需要先选中当前窗口，失败返回 NULL。'
+
+[functions.draft_draw_texture]
+brief = '绘制纹理草稿：按对齐后的最终逻辑宽高绘制并做像素对齐，宽高非正时使用纹理原始尺寸；草稿为空、tex 为空或没有当前渲染器时直接返回。'
+
+# ---- 命中判定框 ----
+
+[functions.bbox_create_default]
+brief = '创建默认命中判定框；check 为空时使用 <code>bbox_check_rect()</code>，按 w/h 和对齐参数定位。返回 NULL 表示分配失败，判定框由调用方 free()。'
+
+[functions.bbox_check_circle_h]
+brief = '圆形命中判定：直径取判定框高度，圆心为判定框中心，鼠标坐标落在圆内返回非 0；判定前会按父布局重新对齐。'
+
+[functions.bbox_create_triangle]
+brief = '创建三角形命中判定框；vertex 是 6 个浮点数（x0,y0,x1,y1,x2,y2），创建时用包围盒设置位置尺寸并换算为相对左上角的局部坐标。顶点为空或分配失败返回 NULL，判定框由调用方 free()。'
+
+[functions.bbox_create_rrect]
+brief = '创建圆角矩形命中判定框；r 为负时自动取短边一半作为半径，并在每次判定时按当前尺寸重算。返回 NULL 表示分配失败，判定框由调用方 free()。'
+
+# ---- 对齐、事件与公共前缀宏 ----
+
+[macros.ALIGN_POS]
+brief = '构造 align_pos_t：x_、y_ 是水平/垂直对齐轴，dx_、dy_ 是向右/下的偏移量。'
+
+[macros.ALIGN_SIZE]
+brief = '构造 align_size_t：w_、h_ 是宽高模式（ALIGN_FIXED、ALIGN_SCALE 或 ALIGN_OFFSET），dw_、dh_ 是比例系数或偏移量。'
+
+[macros.ALIGN_POS_FREE]
+brief = '两个轴都使用 ALIGN_FREE，保持当前 x/y 不变，仅由尺寸对齐决定大小。'
+
+[macros.ALIGN_POS_CENTER]
+brief = '在父布局中水平、垂直居中。'
+
+[macros.ALIGN_POS_LEFT]
+brief = '左对齐并垂直居中。'
+
+[macros.ALIGN_POS_RIGHT]
+brief = '右对齐并垂直居中。'
+
+[macros.ALIGN_POS_TOP]
+brief = '顶部对齐并水平居中。'
+
+[macros.ALIGN_POS_BOTTOM]
+brief = '底部对齐并水平居中。'
+
+[macros.ALIGN_POS_TOP_LEFT]
+brief = '左上角对齐。'
+
+[macros.ALIGN_POS_TOP_RIGHT]
+brief = '右上角对齐。'
+
+[macros.ALIGN_POS_BOTTOM_LEFT]
+brief = '左下角对齐。'
+
+[macros.ALIGN_POS_BOTTOM_RIGHT]
+brief = '右下角对齐。'
+
+[macros.ALIGN_POS_OUT_LEFT]
+brief = '放到父布局左侧外部并垂直居中，子布局右边缘贴着父布局左边缘。'
+
+[macros.ALIGN_POS_OUT_RIGHT]
+brief = '放到父布局右侧外部并垂直居中，子布局左边缘贴着父布局右边缘。'
+
+[macros.ALIGN_POS_OUT_TOP]
+brief = '放到父布局上方外部并水平居中，子布局下边缘贴着父布局上边缘。'
+
+[macros.ALIGN_POS_OUT_BOTTOM]
+brief = '放到父布局下方外部并水平居中，子布局上边缘贴着父布局下边缘。'
+
+[macros.ALIGN_POS_CENTER_X]
+brief = '水平居中，垂直方向保持当前 y 不变。'
+
+[macros.ALIGN_POS_CENTER_Y]
+brief = '垂直居中，水平方向保持当前 x 不变。'
+
+[macros.ALIGN_SIZE_FIXED]
+brief = '宽高保持当前值，不随父布局变化。'
+
+[macros.ALIGN_SIZE_FILL]
+brief = '宽高都填满父布局。'
+
+[macros.ALIGN_SIZE_FILL_WIDTH]
+brief = '宽度填满父布局，高度保持当前值。'
+
+[macros.ALIGN_SIZE_FILL_HEIGHT]
+brief = '高度填满父布局，宽度保持当前值。'
+
+[macros.ALIGN_SIZE_SCALE]
+brief = '按父布局宽高的比例设置尺寸，w_、h_ 是比例系数（如 0.5 表示一半），不是像素值。'
+
+[macros.ALIGN_SIZE_OFFSET]
+brief = '在父布局宽高基础上加偏移设置尺寸，w_、h_ 是增量，可为负。'
+
+[macros.LAYOUT_EVENT_UNHANDLED]
+brief = '事件处理函数未处理该事件时的返回值（127）；<code>layout_dispatch()</code> 遇到空回调也返回该值，其余返回值由回调自行定义。'
+
+[macros.SUBLAYOUT_DEF]
+brief = '布局、绘制草稿和命中判定框共用的前缀字段（parent、type、name、event、align_pos、align_size、x、y、width、height）；写在结构体最前面即可按 sublayout_t 处理。'
+
+[macros.bbox_check_circle]
+brief = '<code>bbox_check_circle_h</code> 的别名：以判定框高度为直径、判定框中心为圆心的圆形命中判定。'
+
+# SDLGUI 文档补充说明：layout.h、selection.h、vwindow.h 的缺失条目。
+# 由 tools/docgen/notes-parts/part3.toml 提供；不包含 [headers.*] 与 [index]。
+# 字符串中的 HTML 会原样输出。
+
+# ---------- 类型（layout.h / selection.h / vwindow.h） ----------
+
+[types.layout_rect_t]
+brief = '测试或背景用的纯色矩形布局：绘制 <code>color</code> 填充，<code>border_color</code> 的 alpha 非 0 时再描边。'
+
+[types.layout_label_t]
+brief = '文字标签：按标签尺寸换行并裁剪文字，<code>text</code> 保存复制的文字并随标签释放；<code>fade_end</code> 置 1 时单行显示、超宽部分在右端渐隐。'
+
+[types.layout_button_t]
+brief = '按钮布局：汇总一个或多个 <code>bbox_t</code> 判定框并跟踪悬停/按下状态，状态变化或触发时调用 <code>callback(status,data)</code>；判定框归按钮所有，由 <code>layout_button_clear()</code> 释放。'
+
+[types.layout_list_t]
+brief = '线性排列子布局并支持滚动的列表容器；子布局保存在自己的 <code>sons</code> 中而不进入 <code>layout_t.sons</code>，<code>direction</code> 为 0 竖向、非 0 横向。'
+
+[types.layout_subwindow_dismiss_t]
+brief = '点击子窗口内容外背景时的退出行为：<code>NONE</code> 不退出，<code>ALWAYS</code> 立即禁用该子窗口，<code>LAST</code> 仅当它是所属窗口最后一层子窗口时才退出。'
+
+[types.layout_subwindow_t]
+brief = '覆盖父布局并带进入/退出动画的子窗口：以 <code>layout_rect_t</code> 为背景层，实际控件挂在 <code>content</code> 层，打开期间独占鼠标；关闭后可复用，设置 <code>delete_on_close</code> 时在关闭后删除。'
+
+[types.selection_action_t]
+brief = '选区鼠标手势的判定结果：<code>SELECTION_BEGIN</code> 开始拖选，<code>SELECTION_EXTEND</code> 扩展选区，<code>SELECTION_WORD</code> 双击选词，<code>SELECTION_CLICK</code> 单击结束，<code>SELECTION_NONE</code> 无动作。'
+
+[types.vwindow_confirm_callback_func]
+brief = '确认窗口的按钮回调：<code>callback(window, confirm)</code>，<code>confirm</code> 为 1 表示确认、0 表示取消；调用前窗口已请求关闭，回调内仍可读取 <code>checkbox</code> 和 <code>data</code>。'
+
+[types.vwindow_message_box_callback_func]
+brief = '消息框的按钮回调：<code>callback(window, confirm)</code>，<code>confirm</code> 为 1 表示确认、0 表示取消；窗口在回调前先关闭，可通过 <code>data</code> 读取用户数据。'
+
+# ---------- 函数（layout.h） ----------
+
+[functions.layout_window_mode]
+brief = '返回当前窗口的宽窄模式（<code>LAYOUT_WINDOW_NARROW</code> 或 <code>LAYOUT_WINDOW_WIDE</code>），用于按当前模式创建内嵌子窗口或独立窗口。'
+
+[functions.layout_set_wide_width]
+brief = '设置进入宽模式的逻辑宽度分界值，传入小于等于 0 的值恢复默认 <code>LAYOUT_DEFAULT_WIDE_WIDTH</code>（808）；新值在下一次根布局更新时生效。'
+
+[functions.layout_default_event]
+brief = '默认布局事件处理：只在 <code>LAYOUT_EV_UPDATE</code> 时调用 <code>layout_update()</code> 并返回 0，其他事件返回 <code>LAYOUT_EVENT_UNHANDLED</code>。'
+
+[functions.layout_dump]
+brief = '把布局树按深度优先顺序输出到 SDL 日志，包含类型名、实例名、位置和尺寸；虚拟列表只输出已生成的项目。'
+
+[functions.layout_create_typed]
+brief = '按类型 ID 数组和结构体大小分配布局并挂到 <code>parent</code> 末尾（<code>parent</code> 为空时创建孤儿布局，<code>type</code> 为空时使用 <code>layout_type</code>）；<code>event</code> 为空时使用 <code>layout_default_event</code>。<code>siz</code> 小于 <code>layout_t</code>、父布局不可增删或不属于当前窗口、分配失败时返回 <code>NULL</code>。'
+
+[functions.layout_delete]
+brief = '递归删除布局、子布局及其拥有的资源，触发各布局的 <code>LAYOUT_EV_CLEAR</code>；子布局按创建逆序释放，调用后指针失效。'
+
+[functions.layout_attach]
+brief = '把布局挂到 <code>parent</code> 末尾（原父布局会先摘下），成功后通知 <code>LAYOUT_EV_PARENT_UPDATE</code> 并返回 1；参数非法、跨窗口、会形成环或子布局是窗口布局时返回 0。'
+
+[functions.layout_detach]
+brief = '把布局从父布局的 <code>sons</code> 中摘下，不释放布局本身；若它是父布局的 overlay 会同时取消接管，无父布局时直接返回。'
+
+[functions.layout_rect_draw]
+brief = '绘制矩形布局：用 <code>color</code>（<code>0xRRGGBBAA</code>）填充区域，<code>border_color</code> 的 alpha 非 0 时再描边；需要当前窗口已有渲染器。'
+
+[functions.layout_rect_create]
+brief = '创建矩形布局并挂到 <code>parent</code>（为空时挂到当前根布局），<code>color</code> 为填充色、默认无边框；分配失败返回 <code>NULL</code>。'
+
+[functions.layout_label_create]
+brief = '创建文字标签并挂到 <code>parent</code>（为空时挂到当前根布局）；<code>context</code> 会被复制，<code>text_align</code> 指定文字在标签内的位置。字体为空、宽高非正或分配失败时返回 <code>NULL</code>。'
+
+[functions.layout_button_clear]
+brief = '释放按钮拥有的全部判定框和判定框数组；由 <code>LAYOUT_EV_CLEAR</code> 自动调用，调用后按钮不再持有判定框。'
+
+[functions.layout_button_mouse]
+brief = '先对齐祖先布局，再更新按钮的悬停/按下状态并在状态变化时调用 <code>callback(status,data)</code>；默认在判定框内按下后松开即触发，<code>need_bounce</code> 可改为按下即触发或要求仍在判定框内松开，子布局的鼠标遍历仍由 <code>layout_mouse()</code> 处理。'
+
+[functions.layout_button_event]
+brief = '按钮布局的事件入口：把更新、清理和鼠标更新分别分派给 <code>layout_update()</code>、<code>layout_button_clear()</code> 和 <code>layout_button_mouse()</code>，其他事件返回 <code>LAYOUT_EVENT_UNHANDLED</code>。'
+
+[functions.layout_list_draw]
+brief = '绘制列表当前视口内的子布局：从起始项 <code>i</code> 开始，完全位于视口前或视口后的项目跳过。'
+
+[functions.layout_list_update]
+brief = '更新列表：刷新可滚动状态并夹紧滚动偏移，按当前偏移重新排列从起始项开始的可见子布局，并递归更新它们的子树。'
+
+[functions.layout_list_clear]
+brief = '删除列表拥有的全部子布局，清空子布局数组并重置滚动位置和可滚动状态；由 <code>LAYOUT_EV_CLEAR</code> 调用。'
+
+[functions.layout_list_mouse]
+brief = '处理列表的滚轮滚动并把鼠标事件派发给视口内的子布局；只有可滚动且鼠标在列表内时才消费滚轮。'
+
+[functions.layout_list_set_slide]
+brief = '把列表滚动到指定的绝对偏移（逻辑像素）；不可滚动时忽略，越界会夹到有效范围。'
+
+[functions.layout_vlist_draw]
+brief = '绘制虚拟列表当前可见且已生成的项目，尚未生成的逻辑项会被跳过。'
+
+[functions.layout_vlist_update]
+brief = '更新虚拟列表：刷新可滚动状态，按需生成可见项并淘汰离视口最远的缓存项，再定位并更新可见项及其子树。'
+
+[functions.layout_vlist_clear]
+brief = '删除虚拟列表缓存中的全部已生成项，释放槽位数组和前缀和数组，并重置滚动位置与可滚动状态；由 <code>LAYOUT_EV_CLEAR</code> 调用。'
+
+[functions.layout_vlist_mouse]
+brief = '处理虚拟列表的滚轮滚动并把鼠标事件派发给可见的已生成项；只有可滚动且鼠标在列表内时才消费滚轮。'
+
+[functions.layout_vlist_get_slide]
+brief = '返回虚拟列表当前的绝对滚动偏移；为空或不可滚动时返回 0。'
+
+[functions.layout_vlist_get_content_height]
+brief = '返回虚拟列表内容在排列方向上的总长度（含前后留白和所有逻辑项），为空时返回 0；可直接交给滑块。'
+
+[functions.layout_vlist_set_slide]
+brief = '把虚拟列表滚动到指定的绝对偏移；不可滚动时忽略，越界会夹到有效范围，可见项在下一次更新或鼠标遍历时同步。'
+
+[functions.layout_tab_draw]
+brief = '绘制标签页的整页内容布局，子布局随 <code>to_draw</code> 的当前位置绘制并受标签页视口裁剪。'
+
+[functions.layout_tab_update]
+brief = '更新标签页：按当前滚动偏移排列并更新整页内容，自动高度时按子布局下边界计算整页高度（至少为视口高度），再夹紧滚动偏移并重新定位。'
+
+[functions.layout_tab_clear]
+brief = '删除标签页内容布局中的全部子布局，清空内容数组并重置滚动位置和可滚动状态；由 <code>LAYOUT_EV_CLEAR</code> 调用。'
+
+[functions.layout_tab_mouse]
+brief = '把鼠标事件派发给标签页视口内的内容子布局，完全位于视口外的子布局跳过；子布局未消费滚轮时由标签页自己滚动。'
+
+[functions.layout_tab_get_slide]
+brief = '返回标签页当前的滚动偏移；为空或不可滚动时返回 0。'
+
+[functions.layout_tab_set_slide]
+brief = '把标签页滚动到指定的绝对偏移（逻辑像素）；不可滚动时忽略，越界会夹到有效范围。'
+
+[functions.layout_subwindow_get_content]
+brief = '返回子窗口的内容容器布局，供调用方调整内容大小、对齐或添加子布局；<code>subwindow</code> 为空时返回 <code>NULL</code>。'
+
+[functions.layout_subwindow_set_dismiss]
+brief = '运行时切换点击子窗口背景时的关闭行为，并清除背景上的按下状态；传 <code>NULL</code> 忽略。'
+
+[functions.layout_subwindow_enable]
+brief = '打开子窗口：设为父布局的 overlay、登记到所属窗口并启动进入动画，同时取消输入焦点；已打开、未挂接或父布局的 overlay 已被其他布局占用时不生效，登记失败会撤销接管。'
+
+[functions.layout_subwindow_disable]
+brief = '关闭子窗口：先恢复父布局绘制并启动退出动画，动画结束后禁用子窗口并把鼠标交还父布局；未打开或未挂接时忽略。'
+
+[functions.layout_scroll_drag]
+brief = '把 <code>delta</code> 逻辑像素滚动（正数滚向内容末尾）到 <code>layout_scroll_begin()</code> 锁定的最内层滚动容器并返回 1；没有锁定目标、增量为 0 或目标类型不支持时返回 0，左键按住时滚动前会先取消原位置按压。'
+
+[functions.layout_scroll_end]
+brief = '结束拖动滚动并解除 <code>layout_scroll_begin()</code> 锁定的滚动容器。'
+
+[functions.layout_root_mouse]
+brief = '执行本帧鼠标遍历：先识别右键按下沿，再递归派发鼠标事件到整棵布局树，最后清空本帧滚轮增量（滚轮只在本次遍历中生效）。'
+
+[functions.layout_root_update]
+brief = '更新整棵布局树：同步窗口逻辑尺寸、按宽度或强制模式更新窗口模式并广播变化，然后执行鼠标遍历、根布局更新和子布局递归更新，最后更新消息控件。'
+
+[functions.layout_root_draw]
+brief = '开始选区帧并递归绘制根布局及子布局，最后结束选区帧并更新悬停光标和焦点；需在渲染器就绪后调用。'
+
+[functions.layout_root_get]
+brief = '返回当前窗口根布局的只读指针；根布局归窗口所有，窗口关闭后失效。'
+
+[functions.layout_root_get_layout]
+brief = '返回当前窗口根布局的可写指针，用于挂接顶层布局；根布局归窗口所有，窗口关闭后失效。'
+
+[functions.layout_root_width]
+brief = '返回当前窗口根布局的逻辑宽度。'
+
+[functions.layout_root_height]
+brief = '返回当前窗口根布局的逻辑高度。'
+
+# ---------- 函数（selection.h） ----------
+
+[functions.selection_mouse]
+brief = '根据鼠标左键和位置推进选区手势，返回 <code>SELECTION_BEGIN</code>、<code>SELECTION_EXTEND</code>、<code>SELECTION_WORD</code>、<code>SELECTION_CLICK</code> 或 <code>SELECTION_NONE</code>；按下需在文本内才开始跟踪，Shift 按下判为扩展，400 毫秒内同位置的第二次按下判为选词。'
+
+[functions.selection_word]
+brief = '计算 <code>pos</code> 所在词的字节范围并写入 <code>start</code>/<code>end</code>；字母、数字、下划线和 UTF-8 非 ASCII 字节视为单词字符，<code>pos</code> 越界时夹到最后一个字节。'
+
+[functions.selection_copy]
+brief = '把 <code>text</code> 的 <code>[start,end)</code> 字节区间复制到系统剪贴板；区间为空或越界、或设置剪贴板失败时返回 0，成功返回非零。'
+
+[functions.selection_draw]
+brief = '用指定颜色（<code>0xRRGGBBAA</code>）以混合模式填充矩形，用于绘制选区高亮；会保存并恢复渲染器原来的混合模式。'
+
+[functions.selection_frame_end]
+brief = '结束一帧选区处理：记录本帧左键状态，在没有可见选区时清除焦点，并根据 <code>hover</code> 切换手形/文本光标或恢复默认光标。'
+
+[functions.selection_quit]
+brief = '释放选区模块：销毁三类右键菜单和缓存的系统光标，清空上下文目标与焦点并结束选区帧；由 <code>sdlgui_quit()</code> 调用。'
+
+[functions.selection_key_event]
+brief = '有文本选区焦点时处理快捷键：Esc 清除焦点，Ctrl/Command+A 全选，Ctrl/Command+C 复制选区；处理成功返回 1，否则返回 0（复制失败也返回 0）。'
+
+[functions.selection_text_clear]
+brief = '清理文字草稿的选区状态：通知右键菜单目标已移除，释放 TTF 文本、源文副本和链接缓存；若它正持有焦点则清除焦点。'
+
+[functions.selection_view_measure]
+brief = '按 <code>width_limit</code> 计算换行后的文本高度并写回 <code>text->height</code>，首次调用还会建立选区状态并识别链接；成功返回 1，失败返回 0。'
+
+[functions.selection_view_draw]
+brief = '按 <code>offset</code> 指定的滚动偏移把文本可见区域缓存为纹理并绘制，同时绘制选区高亮与链接；需要已有选区状态（可先调用 <code>selection_view_measure()</code>），<code>width_limit</code> 或 <code>height_limit</code> 非正时不绘制。'
+
+[functions.selection_text_draw]
+brief = '绘制可选择或带链接的文本，并处理指针命中、拖选、双击选词、右键菜单以及链接悬停/下划线和点击打开；窄模式下轻触选区也可打开菜单。当 <code>selectable</code>、<code>url_highlight</code> 和 <code>url_jump</code> 都为 0 时只清空选区状态并返回。'
+
+[functions.selection_right_click_pending]
+brief = '返回本帧是否检测到尚未消费的右键按下沿；需先由 <code>selection_mouse_frame_begin()</code> 记录右键状态。'
+
+[functions.selection_right_click_consume]
+brief = '把本帧的右键按下沿标记为已消费，之后 <code>selection_right_click_pending()</code> 返回 0。'
+
+[functions.selection_menu_open_text]
+brief = '在 <code>(x,y)</code> 处为普通文本选区打开右键菜单（仅包含复制）；没有有效选区或创建菜单失败时不显示。'
+
+[functions.selection_menu_open_input]
+brief = '在 <code>(x,y)</code> 处为输入框打开右键菜单：有选区时显示剪切/复制/粘贴，没有选区时以光标位置为插入点只显示粘贴；菜单创建失败时不显示。'
+
+[functions.selection_menu_contains_point]
+brief = '判断点 <code>(x,y)</code> 是否落在当前启用的右键菜单矩形内；没有启用菜单时返回 0。'
+
+[functions.selection_context_target_removed]
+brief = '右键菜单目标被销毁时调用：清除保存的文本或输入框指针，两者都已清除时隐藏菜单；传 <code>NULL</code> 忽略。'
+
+# ---------- 函数（vwindow.h） ----------
+
+[functions.vwindow_is_embedded]
+brief = '判断虚拟窗口是否为内嵌子窗口形态：内嵌返回非零，独立窗口返回 0。'
+
+[functions.vwindow_window]
+brief = '返回虚拟窗口对应的底层窗口：内嵌形态返回宿主窗口，独立形态返回自身窗口；参数为空或对象尚未初始化时返回 <code>NULL</code>。'
+
+[functions.vwindow_root]
+brief = '返回虚拟窗口的内容根布局：内嵌形态为子窗口内容层，独立形态为窗口根布局；参数为空或对象尚未初始化时返回 <code>NULL</code>。'
+
+[functions.vwindow_set_current]
+brief = '把虚拟窗口的底层窗口设为当前窗口，成功返回 1，窗口无效或切换失败返回 0。'
+
+[functions.vwindow_set_dismiss]
+brief = '设置内嵌虚拟窗口点击内容外背景时的退出行为；只对已创建的内嵌子窗口生效，独立窗口和空参数忽略。'
+
+[functions.vwindow_confirm_create]
+brief = '创建文本确认窗口：从 <code>parent</code> 找到所属窗口，窄模式创建从下向上滑入的内嵌子窗口，宽模式用 <code>SDLGUI_DEFAULT_WINDOW_FLAG</code> 创建独立窗口并强制宽样式；窗口含可滚动文本框、取消/确认按钮和可选复选框（<code>checkbox</code> 为 <code>NULL</code> 时不创建，否则创建复选框并用非空字符串作标签）。默认和最小尺寸读取主题 <code>[confirm]</code> 的 <code>default_width</code>、<code>default_height</code>、<code>min_width</code>、<code>min_height</code>（缺省 480×640、320×240），按钮触发后先关闭窗口再调用 <code>vwindow_confirm_callback_func</code>（可为 <code>NULL</code>）；成功返回时恢复调用前的当前窗口，失败返回 <code>NULL</code>。'
+
+[functions.vwindow_message_box_create]
+brief = '创建基础消息框：显示一条可换行、可选择的文本和取消/确认按钮，没有复选框；窄模式创建内嵌子窗口，宽模式创建独立窗口并强制宽样式。内嵌宽度取宿主根宽度的 <code>message_box.max_width_offset</code> 倍，独立窗口宽度为 <code>message_box.width</code> 且不可调整大小，高度均按文本自适应；触发按钮后先关闭窗口再调用 <code>vwindow_message_box_callback_func</code>（可为 <code>NULL</code>），成功返回时恢复调用前的当前窗口，失败返回 <code>NULL</code>。'
+
+# SDLGUI 文档生成补充说明：src/widget.h、src/input.h 中缺少源码头注释的公开符号。
+# 由 tools/docgen/notes-parts/part4.toml 提供；不包含 [headers.*] 与 [index]。
+# 字符串中的 HTML 会原样输出。
+
+# ---------- 函数（widget.h） ----------
+
+[functions.widget_checkbox_create]
+brief = '用主题的 <code>checkbox.size</code>、圆角、配色和动画时长创建复选框；点击切换后调用 <code>callback(on,data)</code>，失败返回 NULL。'
+
+[functions.widget_checkbox_set_text]
+brief = '设置复选框右侧文字并复制保存，传 NULL 或空串时清除文字；不会触发点击回调，成功返回 1，失败返回 0。'
+
+[functions.widget_checkbox_text_create]
+brief = '创建左侧复选框加右侧文字的控件，整块区域可点击切换；<code>text</code> 支持 <code>\icon</code> 标记，传 NULL 或空串时只显示复选框，点击切换后调用 <code>callback(on,data)</code>，失败返回 NULL。'
+
+[functions.widget_checkbox_text_set_text]
+brief = '重建复选框行的文字纹理（支持 <code>\icon</code> 标记）；传 NULL 或空串清除文字，成功返回 1，失败返回 0，不触发回调。'
+
+[functions.widget_selector_set_item_width]
+brief = '设置选择器每项宽度并重排项目标签与滑块；宽度非正数或没有项目时忽略，不触发切换回调。'
+
+[functions.widget_progress_create]
+brief = '用主题的 <code>progress.height/rrect/track/fill</code> 和动画时长创建横向进度条；<code>value</code> 截断到 0 到 1，失败返回 NULL。'
+
+[functions.widget_progress_create_raw]
+brief = '不读取主题创建横向进度条：显式传入宽高、圆角、轨道色和填充色，动画周期固定为 1400 毫秒；<code>value</code> 截断到 0 到 1，失败返回 NULL。'
+
+[functions.widget_progress_set_value]
+brief = '设置进度比例并截断到 0 到 1（NaN 按 0 处理）；值达到 1、已用 <code>widget_progress_set_busy()</code> 开启 busy 且动画时长非 0 时启动循环动画。'
+
+[functions.widget_progress_get_value]
+brief = '返回当前进度比例（0 到 1）；参数为 NULL 时返回 0。'
+
+[functions.widget_slider_get]
+brief = '返回当前滚动偏移（绝对逻辑像素）；参数为 NULL 时返回 0。'
+
+[functions.widget_textbox_create]
+brief = '创建只读多行文本框，自动换行并内置纵向滑块；复制传入的 UTF-8 文字（NULL 表示空文本），父布局为 NULL 时挂到当前根布局；宽高非正或字体不可用时返回 NULL。'
+
+[functions.widget_textbox_set_text]
+brief = '替换文本框内容并复制保存（NULL 表示空文本），清除选区并滚回顶部；成功返回 1，失败返回 0。'
+
+[functions.widget_textbox_text]
+brief = '返回文本框当前内容的借用指针；替换内容或销毁控件后失效，参数为 NULL 时返回 NULL。'
+
+[functions.widget_textbox_selection_range]
+brief = '读取选区字节范围 <code>[start,end)</code>；有选区返回非零，没有选区或控件无效返回 0。'
+
+[functions.widget_item_with_button_create]
+brief = '创建右侧带按钮的通用行项；按钮宽度取主题 <code>switch.width</code>，<code>text</code> 和 <code>description</code> 会被复制，失败返回 NULL。'
+
+[functions.widget_item_list_create]
+brief = '按 <code>count</code> 调用 <code>create_item(index,data)</code> 生成行项并放入内部列表；宽高非正、已有项目却没有创建回调，或任一行项创建失败时返回 NULL。'
+
+[functions.widget_item_list_get_list]
+brief = '返回行项列表内部的 <code>layout_list_t</code> 指针；参数为 NULL 时返回 NULL，列表由行项列表管理。'
+
+[functions.widget_messages_update]
+brief = '更新根布局上的临时消息：推进淡入/停留/淡出、重新计算宽度与堆叠位置，并移除到期消息；根布局更新时已自动调用。'
+
+[functions.widget_menu_add_item]
+brief = '向菜单添加菜单项（不带用户数据）。同名可变参数宏可追加用户数据，并在支持的编译器下识别 <code>void (*)(void *)</code> 简化回调；返回新项，失败返回 NULL。'
+
+[functions.widget_menu_add_item_data]
+brief = '向菜单添加带用户数据的菜单项；触发时先关闭菜单，再调用 <code>callback(BUTTON_STATUS_TRIGGER,data)</code>。返回新项，失败返回 NULL。'
+
+[functions.widget_menu_add_item_simple]
+brief = '添加使用 <code>void (*)(void *)</code> 回调的简化菜单项；触发时先关闭菜单，再以 NULL 用户数据调用回调。返回新项，失败返回 NULL。'
+
+[functions.widget_menu_add_item_simple_data]
+brief = '添加带用户数据的简化菜单项；触发时先关闭菜单，再调用 <code>callback(data)</code>。返回新项，失败返回 NULL。'
+
+[functions.widget_menu_add]
+brief = '向菜单添加菜单项，是 <code>widget_menu_add_item()</code> 的别名；同名宏支持 3/4 个参数和简化回调。返回新项，失败返回 NULL。'
+
+[functions.widget_menu_add_data]
+brief = '向菜单添加带用户数据的菜单项，等价于 <code>widget_menu_add_item_data()</code>；返回新项，失败返回 NULL。'
+
+[functions.widget_menu_add_action]
+brief = '向菜单添加动作菜单项，等价于 <code>widget_menu_add_item()</code>；同名宏支持 3/4 个参数和简化回调。返回新项，失败返回 NULL。'
+
+[functions.widget_menu_add_action_data]
+brief = '向菜单添加带用户数据的动作菜单项，等价于 <code>widget_menu_add_item_data()</code>；返回新项，失败返回 NULL。'
+
+[functions.widget_menu_enable]
+brief = '在鼠标当前位置启用菜单并挂到当前根布局；已启用时只更新位置，挂接失败时保持禁用。'
+
+[functions.widget_menu_enable_at]
+brief = '在指定逻辑坐标 (x,y) 启用菜单并挂到当前根布局，然后重新布局；已启用时只更新锚点，挂接失败时保持禁用。'
+
+[functions.widget_menu_disable]
+brief = '隐藏菜单并从根布局摘下；菜单对象和菜单项保留，可再次启用。'
+
+[functions.widget_menu_show]
+brief = '在指定位置显示菜单，等价于 <code>widget_menu_enable_at()</code>。'
+
+[functions.widget_menu_hide]
+brief = '隐藏菜单，等价于 <code>widget_menu_disable()</code>。'
+
+[functions.widget_menu_set_position]
+brief = '设置菜单锚点位置（逻辑坐标）并立即同步布局；菜单启用后会据此定位并限制在根布局内。'
+
+[functions.widget_menu_clear]
+brief = '移除并释放所有菜单项，保留菜单对象；之后可继续添加项目。'
+
+[functions.widget_menu_destroy]
+brief = '从根布局摘下并释放菜单及其全部项目；参数为 NULL 时忽略。'
+
+[functions.widget_table_set_column_weight]
+brief = '为列数固定的表格设置指定列的有限正权重；列可增删、下标越界、权重非有限正数或内存不足时返回 0，成功返回 1。未设置的行列及表头权重为 1。'
+
+[functions.widget_table_get_cell_align]
+brief = '返回数据格的水平对齐方式（<code>ALIGN_START</code>/<code>ALIGN_CENTER</code>/<code>ALIGN_END</code>）；越界时返回 <code>ALIGN_FREE</code>。'
+
+[functions.widget_table_set_cell]
+brief = '设置数据格文字并复制保存；越界返回 0，成功返回 1，只读表格也可由程序填充。'
+
+[functions.widget_table_get_cell]
+brief = '返回数据格文字的借用指针；越界返回 NULL，内容在编辑、增删行列或销毁后失效。'
+
+[functions.widget_table_set_horizontal_header]
+brief = '设置横表头指定列的文字；没有横表头或列下标越界时返回 0，成功返回 1。'
+
+[functions.widget_table_set_vertical_header]
+brief = '设置纵表头指定行的文字；没有纵表头或行下标越界时返回 0，成功返回 1。'
+
+[functions.widget_table_get_horizontal_header]
+brief = '返回横表头指定列文字的借用指针；没有横表头或列下标越界时返回 NULL。'
+
+[functions.widget_table_get_vertical_header]
+brief = '返回纵表头指定行文字的借用指针；没有纵表头或行下标越界时返回 NULL。'
+
+[functions.widget_table_remove_row]
+brief = '删除数据区指定行（下标必须小于当前行数）；数据区不可编辑或不允许增删行时返回 0，成功返回 1，允许删至空表。'
+
+[functions.widget_table_insert_column]
+brief = '在指定位置插入一列（下标可为当前列数，即末尾）；数据区不可编辑或不允许增删列时返回 0，成功返回 1。'
+
+[functions.widget_table_remove_column]
+brief = '删除数据区指定列（下标必须小于当前列数）；数据区不可编辑或不允许增删列时返回 0，成功返回 1。'
+
+[functions.widget_controller_point_create]
+brief = '创建手柄光标控件，读取主题 <code>controller_point</code> 的图标、尺寸、移动/滚动速度、配色和动画时长；<code>parent</code> 为 NULL 时挂到当前根布局，默认隐藏，失败返回 NULL。'
+
+[functions.widget_controller_point_get_position]
+brief = '读取光标圆心坐标（窗口逻辑坐标）；<code>x</code> 或 <code>y</code> 可单独传 NULL，<code>point</code> 为 NULL 时忽略。'
+
+# ---------- 函数（input.h） ----------
+
+[functions.layout_input_focus]
+brief = '让输入框获得当前窗口焦点并启动文本输入；会清除其他输入框的选区并更新输入法候选窗位置，参数为 NULL 时忽略。'
+
+[functions.layout_input_blur]
+brief = '取消当前窗口输入框的焦点并停止文本输入；当前没有焦点输入框时无操作。'
+
+[functions.layout_input_text]
+brief = '返回输入框当前 UTF-8 文本的借用指针；参数为 NULL 或没有缓冲区时返回空串，编辑后指针失效。'
+
+[functions.layout_input_length]
+brief = '返回当前文本的 UTF-8 字节数；参数为 NULL 时返回 0。'
+
+[functions.layout_input_cursor]
+brief = '返回光标所在的 UTF-8 字节下标；参数为 NULL 时返回 0。'
+
+[functions.layout_input_is_focused]
+brief = '判断输入框是否拥有焦点；参数为 NULL 时返回 0。'
+
+[functions.layout_input_select_all]
+brief = '选中全部文本、把光标移到末尾并滚动到可见处；文本为空时清除选区，参数无效时忽略。'
+
+[functions.layout_input_clear_selection]
+brief = '清除输入框选区并收起选区状态；若当前窗口的选区属于该输入框，也会释放窗口的选区引用。'
+
+[functions.layout_input_cut_selection]
+brief = '剪切选区到系统剪贴板并删除选区（即使写入剪贴板失败也会删除）；没有选区或写入失败返回 0，成功返回非 0。'
+
+[functions.input_widget_draw_selection]
+brief = '绘制输入框控件的选区高亮，裁剪到文字区并随横向滚动移动；没有选区时不绘制，供自绘背景的组合控件复用。'
+
+[functions.widget_input_get_text]
+brief = '返回输入框控件当前文本的借用指针；控件无效时返回空串，编辑后指针失效。'
+
+[functions.widget_input_set_placeholder]
+brief = '设置占位文字并复制保存，传 NULL 或空串时清除；占位文字只在输入内容为空时显示，不改变实际文本。'
+
+[functions.widget_input_set_max_bytes]
+brief = '设置输入框最大 UTF-8 字节数并立即截断到字符边界；0 表示不限制，控件无效时忽略。'
+
+[functions.widget_input_focus]
+brief = '让输入框控件获得键盘焦点并重启光标闪烁计时；控件无效时忽略。'
+
+[functions.widget_input_blur]
+brief = '让输入框控件失去焦点并停止文本输入；控件未聚焦或无效时无操作。'
+
+[functions.widget_input_is_focused]
+brief = '判断输入框控件是否拥有键盘焦点；控件无效时返回 0。'
+
+[functions.widget_input_set_caret_blink]
+brief = '设置光标亮灭周期（毫秒），0 表示常亮；设置后立即重置闪烁计时。'
+
+[functions.widget_input_set_selection_color]
+brief = '设置选区高亮颜色（<code>0xRRGGBBAA</code>，含 alpha）；控件为 NULL 时忽略。'
+
+# ---------- 类型（widget.h） ----------
+
+[types.widget_button_t]
+brief = '主题化按钮控件，管理圆角背景、文字纹理、悬停/按下配色与状态动画，并保存点击回调和用户数据；用户回调仅在按钮触发时调用。'
+
+[types.widget_switch_t]
+brief = '主题化开关控件。轨道与旋钮按切换进度做动画，保存离/开配色、动画时长和状态回调；旋钮纹理借用调用方，程序化设置不触发回调。'
+
+[types.widget_checkbox_t]
+brief = '主题化复选框控件。用方框、描边和勾号纹理表现开关动画，可带右侧文字；点击切换后调用回调，程序化设置不触发回调。'
+
+[types.widget_size_func]
+brief = 'tabs 的尺寸回调。创建和更新时以可用/当前宽高作为 w、h 的初值调用，改为正值时覆盖对应尺寸；保持或改为非正数时沿用原尺寸。'
+
+[types.widget_tabs_t]
+brief = '标签页容器。管理页面数组和当前页，并保存、转发外部 selector 的回调；孤立 selector 会挂到 tabs 上并随其管理，页面也由 tabs 接管。'
+
+[types.widget_selector_callback_func]
+brief = '选择器切换回调。<code>now</code> 是切换后的项目下标，<code>from</code> 是切换前的下标，<code>data</code> 是创建时传入的用户数据。'
+
+[types.widget_selector_t]
+brief = '横向或纵向选择器。复制保存项目文字并绘制轨道、滑块和切换动画，点击切换时调用回调。'
+
+[types.widget_sidebar_item_t]
+brief = '侧栏导航项的创建描述：<code>text</code> 为显示文字，<code>icon</code> 为图标名或文件路径（相对主题 <code>icon_path</code> 解析）。只在创建侧栏时读取。'
+
+[types.widget_sidebar_entry_t]
+brief = '侧栏内部保存的导航项，持有复制后的图标名/文件和图标加文字纹理，用于主题切换后重新取图。'
+
+[types.widget_sidebar_t]
+brief = '左侧导航栏控件。包含标题、导航项、页面容器 <code>tabs</code> 和可选的 <code>controls</code> 控件区；展开宽度、配色及动画读取主题 <code>[sidebar]</code> 表。'
+
+[types.widget_slider_t]
+brief = '滚动滑块控件。按内容总长度与视口比例计算滑块长度和偏移，支持横向/纵向拖拽；鼠标悬停或拖拽时保持显示，可配置延时淡出，回调收到绝对滚动偏移。'
+
+[types.widget_item_t]
+brief = '通用设置行：左侧主文字和可选描述，右侧可放开关、按钮、选择器或标签页入口等子控件；文字会被复制，右侧控件由行项管理。'
+
+[types.widget_item_list_t]
+brief = '行项列表：按 <code>count</code> 调用 <code>create_item</code> 生成全部行项并交给内部 <code>layout_list_t</code> 管理，背景在主题 <code>item.background</code> 两项间交替。'
+
+[types.widget_message_t]
+brief = '临时提示消息：在根布局底部显示圆角背景和文字，按主题时长淡入、停留再淡出，到期后由 <code>widget_messages_update()</code> 移除。'
+
+[types.widget_menu_callback_func]
+brief = '菜单项回调，是 <code>button_callback_func</code> 的别名；菜单项触发时收到 <code>BUTTON_STATUS_TRIGGER</code> 和注册的用户数据。'
+
+[types.widget_menu_item_t]
+brief = '菜单项：保存文字、文字纹理、悬停高亮和回调，通常由菜单的添加接口创建并加入菜单。'
+
+[types.widget_menu_t]
+brief = '弹出菜单控件。未启用时不挂接布局，启用时挂到根布局并按锚点定位：宽布局纵向排列，窄布局在锚点上方横向排列，超出根布局时出现滚动箭头。'
+
+[types.widget_table_t]
+brief = '表格控件：由输入框单元格组成的网格、可选横/纵表头和增删行列按钮构成；行数、列数及下标均不含表头，编辑和增删权限在创建时确定。'
+
+# ---------- 类型（input.h） ----------
+
+[types.layout_input_t]
+brief = '输入框布局：处理焦点、键盘输入、选区、横向滚动和文字 draft，背景与光标由外部绘制；文本和光标位置按 UTF-8 字节计。'
+
+[types.widget_input_t]
+brief = '主题化输入框控件：在 <code>layout_input_t</code> 上增加圆角背景、焦点边框渐变、占位文字、闪烁光标、左侧图标、清除按钮和选区；内部输入布局、背景和占位文字等由控件管理，左侧图标默认借用调用方纹理。'
+
+# ---------- 宏（widget.h） ----------
+
+[macros.WIDGET_MENU_ENABLE_PICK]
+brief = '参数选择辅助宏：从参数列表中取出第四个参数 <code>NAME</code>，供 <code>widget_menu_enable(...)</code> 在单参数和双参数形式之间分派；定义 <code>SDLGUI_NO_WIDGET_MENU_ENABLE_MACRO</code> 时整组启用宏不定义。'
+
+[macros.WIDGET_MENU_ADD_CALL]
+brief = '菜单项添加的通用调用宏：自动把 <code>void (*)(void *)</code> 回调分派到 simple 版本，其余按 <code>button_callback_func</code> 处理；GCC/Clang 或 C11 下用 <code>_Generic</code> 识别，其他编译器统一按按钮回调转换。'
+
+[macros.WIDGET_MENU_ADD_PICK]
+brief = '参数选择辅助宏：取出第五个参数 <code>NAME</code>，供菜单添加宏在 3 个和 4 个参数之间分派；定义 <code>SDLGUI_NO_WIDGET_MENU_ADD_MACRO</code> 时整组添加宏不定义。'
+
+[macros.WIDGET_MENU_ADD3]
+brief = '3 参数菜单添加入口：把用户数据补为 <code>NULL</code>，再调用 <code>WIDGET_MENU_ADD_CALL</code>。'
+
+[macros.WIDGET_MENU_ADD4]
+brief = '4 参数菜单添加入口：把回调和用户数据交给 <code>WIDGET_MENU_ADD_CALL</code>。'

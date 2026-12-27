@@ -1,0 +1,13 @@
+<!DOCTYPE HTML PUBLIC "-//W3C//DTD HTML 4.01 Transitional//EN" "http://www.w3.org/TR/html4/loose.dtd">
+<html lang="zh-CN"><head>
+<meta http-equiv="Content-Type" content="text/html; charset=utf-8">
+<title>layout_clip_begin</title>
+<link rel="stylesheet" href="../style.css">
+</head><body>
+<div class="breadcrumb"><a href="../index.html">SDLGUI 参考手册</a> / <a href="../sdlgui_common.html">sdlgui_common.h</a> / <a href="group-layout.html">布局基础</a> / layout_clip_begin</div>
+<h1>layout_clip_begin</h1>
+<p class="meta"><span class="kind">函数</span> · <a href="../sdlgui_common.html">sdlgui_common.h</a> · <a href="group-layout.html">布局基础</a> · 定义于 <code>sdlgui_common.h:168</code></p>
+<p>把当前窗口渲染器的裁剪区限制在 [x,x+w) × [y,y+h) 内，已有裁剪区时取交集，负宽高先规范化并向外取整到像素。成功返回 1 并把原裁剪状态写入 old/had_clip 供 <code>layout_clip_end()</code> 恢复；无渲染器、区域为空或设置失败返回 0。需要先选中当前窗口。</p>
+<pre class="language-c"><code>int layout_clip_begin(float x, float y, float w, float h, SDL_Rect *old, int *had_clip);</code></pre>
+<div class="footer"><a href="../index.html">SDLGUI 参考手册</a> · <a href="../sdlgui_common.html">sdlgui_common.h</a> · <a href="group-layout.html">布局基础</a></div>
+</body></html>

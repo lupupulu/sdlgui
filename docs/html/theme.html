@@ -1,0 +1,24 @@
+<!DOCTYPE HTML PUBLIC "-//W3C//DTD HTML 4.01 Transitional//EN" "http://www.w3.org/TR/html4/loose.dtd">
+<html lang="zh-CN"><head>
+<meta http-equiv="Content-Type" content="text/html; charset=utf-8">
+<title>theme.h - themes, fonts and icons</title>
+<link rel="stylesheet" href="style.css">
+</head><body>
+<div class="breadcrumb"><a href="index.html">SDLGUI 参考手册</a> / theme.h</div>
+<h1>theme.h</h1>
+<p class="subtitle">主题配置、字体和图标</p>
+<p class="lead">加载主题配置和配色切片，按系统亮暗切换，缓存字体和图标，并提供颜色、尺寸、时长、文字颜色、字体族和图标查询。</p>
+<ul class="tips">
+<li>当前主题配置版本是 0.0.4；版本缺失或不受支持时加载失败并保留原主题。</li>
+<li>颜色使用 <code>0xRRGGBBAA</code>；<code>theme_get_color()</code> 读取当前切片颜色，<code>theme_get_size()</code> 和 <code>theme_get_time()</code> 读取主配置。</li>
+<li>字体缓存按字体族、字重和样式复用，返回的 <code>TTF_Font</code> 归缓存所有，调用方不要关闭或修改样式。</li>
+<li>主题图标按逻辑尺寸栅格化并缓存，找不到文件时回退到内嵌的 lost 图标。</li>
+</ul>
+<h2>分组</h2>
+<table class="symbol-table"><tr><th>分组</th><th>符号数</th></tr>
+<tr><td><a href="theme/group-config.html">主题配置</a></td><td>19</td></tr>
+<tr><td><a href="theme/group-font.html">字体</a></td><td>5</td></tr>
+<tr><td><a href="theme/group-icon.html">图标</a></td><td>1</td></tr>
+</table>
+<div class="footer"><a href="index.html">SDLGUI 参考手册</a></div>
+</body></html>

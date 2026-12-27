@@ -2,6 +2,8 @@
 CC ?= cc
 AR ?= ar
 PYTHON ?= python3
+DOXYGEN ?= doxygen
+CHMCMD ?= $(or $(shell command -v chmcmd),$(wildcard .t/chmtool/usr/bin/chmcmd),$(wildcard ../CDS/.t/chmtool/usr/bin/chmcmd),chmcmd)
 INSTALL ?= install
 PREFIX ?= /usr/local
 LIBDIR ?= $(PREFIX)/lib
@@ -11,6 +13,12 @@ DESTDIR ?=
 CDS_TAG := v0.5.1
 CDS_REPO ?= $(if $(wildcard ../CDS/.git),$(abspath ../CDS),https://github.com/lupupulu/CDS.git)
 UNAME_S := $(shell uname -s)
+DOCGEN := tools/docgen/gen_docs.py
+DOXYFILE := tools/docgen/Doxyfile
+NOTES := tools/docgen/notes.toml
+DOCS_STAMP := docs/.docs.stamp
+DOCS_CHM := docs/SDLGUI.chm
+DOC_HEADERS = $(addprefix src/,$(HEADERS))
 
 # 不依赖 pkg-config：只链接运行所需的库，默认从系统头文件/库目录查找。
 # 安装在自定义前缀时，通过 CPPFLAGS 和 LDFLAGS/LDLIBS 追加 -I/-L 等参数。
@@ -67,7 +75,7 @@ SHARED_LDFLAGS := -shared
 SHARED_RPATH := -Wl,-rpath,'$$ORIGIN'
 endif
 
-.PHONY: all shared prepare-cds test check clean android install uninstall package archlinux
+.PHONY: all shared prepare-cds test check clean android install uninstall package archlinux docs html chm
 all: build/libsdlgui.a build/sdlgui-theme-check
 shared: $(SHARED_LIB)
 
@@ -162,6 +170,20 @@ build/theme-check: tests/theme_check.c build/libsdlgui.a
 build/sdlgui-theme-check: src/sdlgui-theme-check/main.c build/libsdlgui.a
 	$(CC) $(LDFLAGS) $(CPPFLAGS) $(CFLAGS) $< build/libsdlgui.a -o $@ $(LDLIBS)
 
+# 公开头文件参考手册：Doxygen 只产出 XML，页面由 gen_docs.py 生成。
+html: $(DOCS_STAMP)
+docs: html chm
+chm: $(DOCS_CHM)
+
+$(DOCS_STAMP): $(DOC_HEADERS) $(DOCGEN) $(NOTES) $(DOXYFILE) Makefile | build
+	"$(DOXYGEN)" $(DOXYFILE)
+	"$(PYTHON)" "$(DOCGEN)" --xml build/docgen/xml --out docs --notes $(NOTES) $(DOC_HEADERS)
+	@touch $@
+
+# 在切换到 docs 前解析编译器路径，支持相对路径和含空格的安装目录。
+$(DOCS_CHM): $(DOCS_STAMP)
+	"$(PYTHON)" -c "import os,shutil,subprocess,sys; tool=shutil.which(sys.argv[1]); tool or sys.exit('chmcmd not found: '+sys.argv[1]); subprocess.run([os.path.abspath(tool),'--no-html-scan','sdlgui.hhp'],cwd='docs',check=True); sys.exit(0 if os.path.getsize(sys.argv[2]) else 1)" "$(CHMCMD)" "$(DOCS_CHM)"
+
 build/embedded-check: tests/embedded_check.c build/libsdlgui.a
 	$(CC) $(LDFLAGS) $(CPPFLAGS) $(CFLAGS) $< build/libsdlgui.a -o $@ $(LDLIBS)
 
@@ -187,6 +209,6 @@ test: build/showcase
 	./build/showcase
 
 clean:
-	rm -rf build
+	rm -rf build docs
 
 -include $(OBJS:.o=.d) build/showcase.d build/showcase-shared.d build/locale-check.d build/theme-check.d build/sdlgui-theme-check.d build/embedded-check.d build/vlist-check.d build/window-check.d

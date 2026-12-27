@@ -1,0 +1,56 @@
+<!DOCTYPE HTML PUBLIC "-//W3C//DTD HTML 4.01 Transitional//EN" "http://www.w3.org/TR/html4/loose.dtd">
+<html lang="zh-CN"><head>
+<meta http-equiv="Content-Type" content="text/html; charset=utf-8">
+<title>widget_slider_t</title>
+<link rel="stylesheet" href="../style.css">
+</head><body>
+<div class="breadcrumb"><a href="../index.html">SDLGUI 参考手册</a> / <a href="../widget.html">widget.h</a> / <a href="group-progress.html">进度与滑块</a> / widget_slider_t</div>
+<h1>widget_slider_t</h1>
+<p class="meta"><span class="kind">结构体</span> · <a href="../widget.html">widget.h</a> · <a href="group-progress.html">进度与滑块</a> · 定义于 <code>widget.h:350</code></p>
+<p>滚动滑块控件。按内容总长度与视口比例计算滑块长度和偏移，支持横向/纵向拖拽；鼠标悬停或拖拽时保持显示，可配置延时淡出，回调收到绝对滚动偏移。</p>
+<pre class="language-c"><code>typedef struct widget_slider_t {
+    layout_t l;
+    draft_rrect_t *slider;
+    uint64_t lasting_time;  /* 多少 ms 后开始逐渐消失，0 为始终保持绘制 */
+    uint64_t slider_animation_time;
+    float all_height;  /* 内容总长度（竖向为高度，横向为宽度） */
+    float least_height;  /* 滑块最小长度 */
+    float offset;  /* 当前滚动偏移 */
+    unsigned direction:1;  /* 0=竖向 1=横向 */
+    unsigned dragging:1;
+    unsigned last_left:1;
+    widget_slider_callback_func callback;
+    void *data;
+} widget_slider_t;</code></pre>
+<h2>成员</h2>
+<h3>l</h3>
+<p class="member-type"><code>layout_t</code></p>
+<h3>slider</h3>
+<p class="member-type"><code>draft_rrect_t *</code></p>
+<h3>lasting_time</h3>
+<p class="member-type"><code>uint64_t</code></p>
+<p>多少 ms 后开始逐渐消失，0 为始终保持绘制</p>
+<h3>slider_animation_time</h3>
+<p class="member-type"><code>uint64_t</code></p>
+<h3>all_height</h3>
+<p class="member-type"><code>float</code></p>
+<p>内容总长度（竖向为高度，横向为宽度）</p>
+<h3>least_height</h3>
+<p class="member-type"><code>float</code></p>
+<p>滑块最小长度</p>
+<h3>offset</h3>
+<p class="member-type"><code>float</code></p>
+<p>当前滚动偏移</p>
+<h3>direction:1</h3>
+<p class="member-type"><code>unsigned</code></p>
+<p>0=竖向 1=横向</p>
+<h3>dragging:1</h3>
+<p class="member-type"><code>unsigned</code></p>
+<h3>last_left:1</h3>
+<p class="member-type"><code>unsigned</code></p>
+<h3>callback</h3>
+<p class="member-type"><code>widget_slider_callback_func</code></p>
+<h3>data</h3>
+<p class="member-type"><code>void *</code></p>
+<div class="footer"><a href="../index.html">SDLGUI 参考手册</a> · <a href="../widget.html">widget.h</a> · <a href="group-progress.html">进度与滑块</a></div>
+</body></html>

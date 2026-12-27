@@ -1,0 +1,13 @@
+<!DOCTYPE HTML PUBLIC "-//W3C//DTD HTML 4.01 Transitional//EN" "http://www.w3.org/TR/html4/loose.dtd">
+<html lang="zh-CN"><head>
+<meta http-equiv="Content-Type" content="text/html; charset=utf-8">
+<title>input_key_filter_func</title>
+<link rel="stylesheet" href="../style.css">
+</head><body>
+<div class="breadcrumb"><a href="../index.html">SDLGUI 参考手册</a> / <a href="../input.html">input.h</a> / input_key_filter_func</div>
+<h1>input_key_filter_func</h1>
+<p class="meta"><span class="kind">类型别名</span> · <a href="../input.html">input.h</a> · 定义于 <code>input.h:49</code></p>
+<p>按键过滤器：在输入框处理文本/编辑键之前调用，返回非 0 表示已消费。 组合控件（下拉补全、快捷键）用它拦截 Up/Down/Tab/Esc。</p>
+<pre class="language-c"><code>typedef int (*input_key_filter_func)(struct layout_input_t *input, const SDL_Event *event, void *data);</code></pre>
+<div class="footer"><a href="../index.html">SDLGUI 参考手册</a> · <a href="../input.html">input.h</a></div>
+</body></html>

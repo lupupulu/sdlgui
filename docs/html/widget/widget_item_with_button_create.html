@@ -1,0 +1,20 @@
+<!DOCTYPE HTML PUBLIC "-//W3C//DTD HTML 4.01 Transitional//EN" "http://www.w3.org/TR/html4/loose.dtd">
+<html lang="zh-CN"><head>
+<meta http-equiv="Content-Type" content="text/html; charset=utf-8">
+<title>widget_item_with_button_create</title>
+<link rel="stylesheet" href="../style.css">
+</head><body>
+<div class="breadcrumb"><a href="../index.html">SDLGUI 参考手册</a> / <a href="../widget.html">widget.h</a> / <a href="group-item.html">行项与列表</a> / widget_item_with_button_create</div>
+<h1>widget_item_with_button_create</h1>
+<p class="meta"><span class="kind">函数</span> · <a href="../widget.html">widget.h</a> · <a href="group-item.html">行项与列表</a> · 定义于 <code>widget.h:433</code></p>
+<p>创建右侧带按钮的通用行项；按钮宽度取主题 <code>switch.width</code>，<code>text</code> 和 <code>description</code> 会被复制，失败返回 NULL。</p>
+<pre class="language-c"><code>widget_item_t *widget_item_with_button_create(
+    void *parent,
+    const char *text,
+    const char *description,
+    const char *button,
+    button_callback_func callback,
+    void *data
+);</code></pre>
+<div class="footer"><a href="../index.html">SDLGUI 参考手册</a> · <a href="../widget.html">widget.h</a> · <a href="group-item.html">行项与列表</a></div>
+</body></html>

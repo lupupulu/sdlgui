@@ -24,6 +24,43 @@
 
 #include "sdlgui_common.h"
 
+typedef enum {
+    LAYOUT_WINDOW_AUTO=-1,
+    LAYOUT_WINDOW_NARROW,
+    LAYOUT_WINDOW_WIDE
+}layout_window_mode_t;
+
+/* 布局类型 ID；LAYOUT_INPUT 在 input.h。 */
+enum {
+    LAYOUT_DEFAULT=1,
+    LAYOUT_WINDOW=2,
+    LAYOUT_RECT=3,
+    LAYOUT_LABEL=4,
+    LAYOUT_BUTTON=5,
+    LAYOUT_LIST=6,
+    LAYOUT_VLIST=7,
+    LAYOUT_TAB=8,
+    LAYOUT_SUBWINDOW=10
+};
+
+struct sdlgui_window_state_t;
+
+/* 窗口上下文：根布局 l、SDL 窗口和渲染器。state 指向窗口的内部运行状态，
+ * 由 sdlgui_internal.h 定义，调用方不要直接访问。 */
+typedef struct layout_window_t{
+    layout_t l; /* 根布局，必须是第一个成员 */
+    struct layout_window_t *next; /* 窗口链表中的下一个窗口 */
+    SDL_Window *window; /* 当前窗口；嵌入模式借用宿主窗口 */
+    SDL_Renderer *renderer; /* 当前渲染器；嵌入模式借用宿主渲染器 */
+    int owned_storage; /* 非 0 时窗口系统在关闭后释放此存储 */
+    layout_window_mode_t window_mode; /* 当前生效的宽窄模式 */
+    layout_window_mode_t forced_window_mode; /* AUTO 自动按宽度判断，否则强制宽/窄 */
+    int gamepad_disabled; /* 非 0 时该窗口禁用手柄支持，手柄光标隐藏并释放模拟按键 */
+    struct sdlgui_window_state_t *state; /* 内部运行状态，调用方不要访问 */
+}layout_window_t;
+extern const layout_type_t layout_window_type[];
+extern const layout_type_t layout_type[];
+
 /* 逻辑宽度达到分界值即为宽模式。设置在下一次根布局更新时生效。 */
 #define LAYOUT_DEFAULT_WIDE_WIDTH 808
 layout_window_mode_t layout_window_mode(void);
@@ -53,19 +90,21 @@ void layout_set_animation(layout_t *layout,int enabled);
 void layout_mouse(void *l);  /* 调用子布局的 mouse，并递归遍历子布局的子树 */
 
 
-struct layout_rect_t{
+typedef struct layout_rect_t{
     layout_t l;
     uint32_t color;
     uint32_t border_color; /* alpha 为 0 时不绘制边框 */
-}; // 测试用矩形布局
+}layout_rect_t; // 测试用矩形布局
+extern const layout_type_t layout_rect_type[];
 void layout_rect_draw(void *l);
 layout_rect_t *layout_rect_create(void *parent,float w,float h,align_pos_t align_pos,align_size_t align_size,uint32_t color);
 
-struct layout_label_t{
+typedef struct layout_label_t{
     layout_t l;
     draft_text_t text;        /* 内部文字，随 label 释放；text.context 是复制的文字 */
     unsigned fade_end:1;     /* 单行显示，超宽时右端渐隐 */
-};
+}layout_label_t;
+extern const layout_type_t layout_label_type[];
 
 /* 在 label 内显示一段会按 w 换行、按 h 裁剪的文字。
  * text_align 使用位置对齐，未指定的轴从标签左侧或顶部开始。
@@ -74,7 +113,7 @@ void layout_label_draw(void *l);
 layout_label_t *layout_label_create(void *parent,float w,float h,align_pos_t align_pos,align_size_t align_size,
     align_pos_t text_align,TTF_Font *font,const char *context,uint32_t color);
 
-struct layout_button_t{
+typedef struct layout_button_t{
     layout_t l;
     unsigned sublayout_resizable:1;
     unsigned left_last_state:1; // 鼠标左键上次状态
@@ -89,7 +128,8 @@ struct layout_button_t{
 
     button_callback_func callback;
     void *data;
-};
+}layout_button_t;
+extern const layout_type_t layout_button_type[];
 
 /* 可变参数是若干 bbox 指针，以 NULL 结尾；所有权交给按钮，layout_button_clear() 会释放。 */
 layout_button_t *layout_button_create(void *parent,float w,float h,align_pos_t align_pos,align_size_t align_size,button_callback_func callback,void *data,...);
@@ -105,7 +145,7 @@ int layout_button_event(void *p,layout_event_t ev,...);
 
 
 
-struct layout_list_t{
+typedef struct layout_list_t{
     layout_t l;
 
     unsigned direction:1;       // 延伸方向 0:竖向 1:横向
@@ -128,7 +168,8 @@ struct layout_list_t{
      * 同时让内容滚动时可以从它底下经过。 */
     float front_offset;
     float back_offset;
-};
+}layout_list_t;
+extern const layout_type_t layout_list_type[];
 
 /* create 时传入的子布局会从原 parent 摘下并交给 list 管理；
  * layout_list_clear() 负责释放它们。direction=0 竖向排列，非 0 横向排列。 */
@@ -164,7 +205,7 @@ typedef float (*layout_vlist_extent_func)(size_t index,void *data);
  * 未设置 extent_func 时所有项目沿排列方向的长度与第一项一致（生成时读取
  * 第一项尺寸），第一项需带有非零的排列方向尺寸；设置 extent_func 后按索引
  * 计算每项长度。 */
-struct layout_vlist_t{
+typedef struct layout_vlist_t{
     layout_t l;
 
     unsigned direction:1;       // 延伸方向 0:竖向 1:横向
@@ -188,7 +229,8 @@ struct layout_vlist_t{
         layout_t *item;
         size_t index;
     } *slots;
-};
+}layout_vlist_t;
+extern const layout_type_t layout_vlist_type[];
 
 /* count 为逻辑项目总数，max_generated 为最多保存的生成项目数。
  * count>0 时会在构造时调用一次 create_item(0,data) 以确定项目长度。
@@ -225,7 +267,7 @@ int layout_vlist_reset(layout_vlist_t *l,size_t count);
  *   子布局挂在 to_draw 下，所以 align 是相对整页计算的，不受当前滚动位置影响；
  * - now 是当前滚动偏移，front_offset/back_offset 是内容前后留白。
  * 子布局的 y 会随 to_draw.y 一起移动，绘制和鼠标命中都被 l 的视口裁剪。 */
-struct layout_tab_t{
+typedef struct layout_tab_t{
     layout_t l;
 
     layout_t to_draw;
@@ -236,7 +278,8 @@ struct layout_tab_t{
 
     unsigned auto_height:1;  // 1: 按子布局下边界自动计算整页高度
     unsigned can_be_slided:1;
-};
+}layout_tab_t;
+extern const layout_type_t layout_tab_type[];
 
 /* content_height>0 时固定整页高度；<=0 时按子布局自动计算（至少为视口高度）。
  * 变参是若干 layout_t*，以 NULL 结尾；子布局归 tab 所有。 */
@@ -276,7 +319,7 @@ typedef enum {
     LAYOUT_SUBWINDOW_DISMISS_LAST=2    /* 仅当该子窗口是最后一层时退出 */
 }layout_subwindow_dismiss_t;
 
-struct layout_subwindow_t{
+typedef struct layout_subwindow_t{
     layout_rect_t l;        /* 与父布局同大的背景层，负责动画和绘制 */
     layout_t *content;      /* 实际内容，可自定位置和大小，归子窗口所有 */
     bbox_t *bbox;           /* 与父布局同大的点击判定框 */
@@ -290,7 +333,8 @@ struct layout_subwindow_t{
     unsigned delete_on_close:1;
     unsigned left_last_state:1;
     unsigned pressed_inside:1;
-};
+}layout_subwindow_t;
+extern const layout_type_t layout_subwindow_type[];
 
 /* 创建时隐藏，content 使用 w/h 及 align_pos/align_size 定位在子窗口背景内。
  * enter 决定进入/退出动画，dismiss 决定点击内容外背景时的行为，duration 是

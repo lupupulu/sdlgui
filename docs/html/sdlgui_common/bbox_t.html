@@ -1,0 +1,18 @@
+<!DOCTYPE HTML PUBLIC "-//W3C//DTD HTML 4.01 Transitional//EN" "http://www.w3.org/TR/html4/loose.dtd">
+<html lang="zh-CN"><head>
+<meta http-equiv="Content-Type" content="text/html; charset=utf-8">
+<title>bbox_t</title>
+<link rel="stylesheet" href="../style.css">
+</head><body>
+<div class="breadcrumb"><a href="../index.html">SDLGUI 参考手册</a> / <a href="../sdlgui_common.html">sdlgui_common.h</a> / <a href="group-bbox.html">命中判定</a> / bbox_t</div>
+<h1>bbox_t</h1>
+<p class="meta"><span class="kind">结构体</span> · <a href="../sdlgui_common.html">sdlgui_common.h</a> · <a href="group-bbox.html">命中判定</a> · 定义于 <code>sdlgui_common.h:342</code></p>
+<p>命中判定框的公共前缀，由 <code>SUBLAYOUT_DEF</code> 字段和 check 回调组成；check 接收判定框自身和鼠标窗口坐标 (x,y)，命中返回非 0。它不进入布局树，由按钮等按需调用。</p>
+<pre class="language-c"><code>typedef struct bbox_t {
+    SUBLAYOUT_DEF bbox_check_func check;
+} bbox_t;</code></pre>
+<h2>成员</h2>
+<h3>check</h3>
+<p class="member-type"><code>SUBLAYOUT_DEF bbox_check_func</code></p>
+<div class="footer"><a href="../index.html">SDLGUI 参考手册</a> · <a href="../sdlgui_common.html">sdlgui_common.h</a> · <a href="group-bbox.html">命中判定</a></div>
+</body></html>

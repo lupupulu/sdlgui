@@ -5,3 +5,7 @@ __pycache__/
 
 # SVG 导出的位图
 *.[pP][nN][gG]
+
+# 生成的文档时间戳与 Windows 帮助文件
+docs/.docs.stamp
+*.chm

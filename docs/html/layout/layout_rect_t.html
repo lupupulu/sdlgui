@@ -1,0 +1,25 @@
+<!DOCTYPE HTML PUBLIC "-//W3C//DTD HTML 4.01 Transitional//EN" "http://www.w3.org/TR/html4/loose.dtd">
+<html lang="zh-CN"><head>
+<meta http-equiv="Content-Type" content="text/html; charset=utf-8">
+<title>layout_rect_t</title>
+<link rel="stylesheet" href="../style.css">
+</head><body>
+<div class="breadcrumb"><a href="../index.html">SDLGUI 参考手册</a> / <a href="../layout.html">layout.h</a> / layout_rect_t</div>
+<h1>layout_rect_t</h1>
+<p class="meta"><span class="kind">结构体</span> · <a href="../layout.html">layout.h</a> · 定义于 <code>layout.h:93</code></p>
+<p>测试或背景用的纯色矩形布局：绘制 <code>color</code> 填充，<code>border_color</code> 的 alpha 非 0 时再描边。</p>
+<pre class="language-c"><code>typedef struct layout_rect_t {
+    layout_t l;
+    uint32_t color;
+    uint32_t border_color;  /* alpha 为 0 时不绘制边框 */
+} layout_rect_t;</code></pre>
+<h2>成员</h2>
+<h3>l</h3>
+<p class="member-type"><code>layout_t</code></p>
+<h3>color</h3>
+<p class="member-type"><code>uint32_t</code></p>
+<h3>border_color</h3>
+<p class="member-type"><code>uint32_t</code></p>
+<p>alpha 为 0 时不绘制边框</p>
+<div class="footer"><a href="../index.html">SDLGUI 参考手册</a> · <a href="../layout.html">layout.h</a></div>
+</body></html>

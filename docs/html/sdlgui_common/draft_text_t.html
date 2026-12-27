@@ -1,0 +1,77 @@
+<!DOCTYPE HTML PUBLIC "-//W3C//DTD HTML 4.01 Transitional//EN" "http://www.w3.org/TR/html4/loose.dtd">
+<html lang="zh-CN"><head>
+<meta http-equiv="Content-Type" content="text/html; charset=utf-8">
+<title>draft_text_t</title>
+<link rel="stylesheet" href="../style.css">
+</head><body>
+<div class="breadcrumb"><a href="../index.html">SDLGUI 参考手册</a> / <a href="../sdlgui_common.html">sdlgui_common.h</a> / <a href="group-draft.html">绘制草稿</a> / draft_text_t</div>
+<h1>draft_text_t</h1>
+<p class="meta"><span class="kind">结构体</span> · <a href="../sdlgui_common.html">sdlgui_common.h</a> · <a href="group-draft.html">绘制草稿</a> · 定义于 <code>sdlgui_common.h:250</code></p>
+<p>文字绘制草稿；记录多行、可变更、居中墨迹、可选中、URL 高亮/跳转等开关，以及字体、借用文本 context、宽高限制、颜色、缓存纹理和选区。width/height 是最终渲染尺寸，width_limit/height_limit 为 0 时不限制；由 <code>draft_create_text()</code> 或 <code>draft_text_init()</code> 初始化。</p>
+<pre class="language-c"><code>typedef struct draft_text_t {
+    SUBLAYOUT_DEF unsigned can_enter:1;  /* 允许多行显示 */
+    unsigned can_change:1;  /* 显示内容可以发生变化 */
+    unsigned center_ink:1;  /* 缓存单行文字时按可见字形的高度对齐，按 width_limit 裁剪。 */
+    unsigned selectable:1;  /* 是否可以选择文字 */
+    unsigned url_highlight:1;  /* 是否高亮url */
+    unsigned url_jump:1;  /* 是否可以单击用浏览器或文件管理器打开url */
+    unsigned url_ctrl_jump:1;  /* 是否需要按住ctrl/command触发url */
+    TTF_Font *font;  /* 行高由 TTF_GetFontHeight(font) 在绘制时读取 */
+    char *context;  /* 借用调用方的字符串，create 不复制也不负责释放 */
+    float width_limit;  /* SUBLAYOUT_DEF 里的 width/height 是最终渲染尺寸； 下面两个只是约束，0 表示不限制。 */
+    float height_limit;
+    uint32_t color;
+    SDL_Texture *cache;  /* can_change=0 时的整段缓存纹理 */
+    float cache_width;
+    float cache_height;
+    float cache_top;
+    struct draft_selection *selection;
+} draft_text_t;</code></pre>
+<h2>成员</h2>
+<h3>can_enter:1</h3>
+<p class="member-type"><code>SUBLAYOUT_DEF unsigned</code></p>
+<p>允许多行显示</p>
+<h3>can_change:1</h3>
+<p class="member-type"><code>unsigned</code></p>
+<p>显示内容可以发生变化</p>
+<h3>center_ink:1</h3>
+<p class="member-type"><code>unsigned</code></p>
+<p>缓存单行文字时按可见字形的高度对齐，按 width_limit 裁剪。</p>
+<h3>selectable:1</h3>
+<p class="member-type"><code>unsigned</code></p>
+<p>是否可以选择文字</p>
+<h3>url_highlight:1</h3>
+<p class="member-type"><code>unsigned</code></p>
+<p>是否高亮url</p>
+<h3>url_jump:1</h3>
+<p class="member-type"><code>unsigned</code></p>
+<p>是否可以单击用浏览器或文件管理器打开url</p>
+<h3>url_ctrl_jump:1</h3>
+<p class="member-type"><code>unsigned</code></p>
+<p>是否需要按住ctrl/command触发url</p>
+<h3>font</h3>
+<p class="member-type"><code>TTF_Font *</code></p>
+<p>行高由 TTF_GetFontHeight(font) 在绘制时读取</p>
+<h3>context</h3>
+<p class="member-type"><code>char *</code></p>
+<p>借用调用方的字符串，create 不复制也不负责释放</p>
+<h3>width_limit</h3>
+<p class="member-type"><code>float</code></p>
+<p>SUBLAYOUT_DEF 里的 width/height 是最终渲染尺寸； 下面两个只是约束，0 表示不限制。</p>
+<h3>height_limit</h3>
+<p class="member-type"><code>float</code></p>
+<h3>color</h3>
+<p class="member-type"><code>uint32_t</code></p>
+<h3>cache</h3>
+<p class="member-type"><code>SDL_Texture *</code></p>
+<p>can_change=0 时的整段缓存纹理</p>
+<h3>cache_width</h3>
+<p class="member-type"><code>float</code></p>
+<h3>cache_height</h3>
+<p class="member-type"><code>float</code></p>
+<h3>cache_top</h3>
+<p class="member-type"><code>float</code></p>
+<h3>selection</h3>
+<p class="member-type"><code>struct draft_selection *</code></p>
+<div class="footer"><a href="../index.html">SDLGUI 参考手册</a> · <a href="../sdlgui_common.html">sdlgui_common.h</a> · <a href="group-draft.html">绘制草稿</a></div>
+</body></html>

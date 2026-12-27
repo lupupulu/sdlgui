@@ -27,6 +27,16 @@
 #include "sdlgui_common.h"
 #include "selection.h"
 
+struct layout_input_t;
+
+/* 输入框相关类型 ID。 */
+enum {
+    LAYOUT_INPUT=9,
+    WIDGET_INPUT=0x1010,
+    INPUT_PLACEHOLDER=0x1100,
+    INPUT_OVERLAY=0x1101
+};
+
 /* 输入框布局处理鼠标形状、焦点、键盘输入和文字 draft；
  * 背景与光标由外部绘制，文字通过内部 draft 绘制。
  * 外部可以通过 layout_input_text()/layout_input_cursor()/layout_input_is_focused()
@@ -36,14 +46,14 @@ typedef void (*input_callback_func)(const char *text,void *data);
 
 /* 按键过滤器：在输入框处理文本/编辑键之前调用，返回非 0 表示已消费。
  * 组合控件（下拉补全、快捷键）用它拦截 Up/Down/Tab/Esc。 */
-typedef int (*input_key_filter_func)(layout_input_t *input,const SDL_Event *event,void *data);
+typedef int (*input_key_filter_func)(struct layout_input_t *input,const SDL_Event *event,void *data);
 
 /* CDS/input.h 的行缓冲区：文字与光标位置都由它维护。
  * 这里只前置声明，避免把 CDS 头文件（以及它重复的 size_t typedef）
  * 带进所有包含 sdlgui 的源文件。 */
 struct input_buffer_t;
 
-struct layout_input_t{
+typedef struct layout_input_t{
     layout_t l;
 
     struct input_buffer_t *buffer; /* 文本与光标：CDS 行编辑（data/pos），归本布局所有 */
@@ -67,7 +77,8 @@ struct layout_input_t{
 
     unsigned focused:1;
     unsigned last_left:1;
-};
+}layout_input_t;
+extern const layout_type_t layout_input_type[];
 
 /* 创建输入框布局；text 可为 NULL，font 必须非 NULL；
  * max_bytes=0 表示不限制文本字节数。 */
@@ -145,7 +156,7 @@ void input_cursor_suppress(void);
 
 typedef void (*input_change_func)(const char *text,void *data);
 
-struct widget_input_t{
+typedef struct widget_input_t{
     layout_t l;
 
     layout_input_t *input;       /* 文字、焦点、键盘与输入法，归控件所有 */
@@ -210,7 +221,10 @@ struct widget_input_t{
     void *change_data;
     input_callback_func submit_callback;
     void *submit_data;
-};
+}widget_input_t;
+extern const layout_type_t widget_input_type[];
+extern const layout_type_t input_placeholder_type[];
+extern const layout_type_t input_overlay_type[];
 
 /* 组合控件自绘输入框背景时复用选区绘制和其他输入事件。 */
 int input_widget_event(void *p,layout_event_t ev,...);

@@ -1,0 +1,54 @@
+<!DOCTYPE HTML PUBLIC "-//W3C//DTD HTML 4.01 Transitional//EN" "http://www.w3.org/TR/html4/loose.dtd">
+<html lang="zh-CN"><head>
+<meta http-equiv="Content-Type" content="text/html; charset=utf-8">
+<title>SDLGUI Reference</title>
+<link rel="stylesheet" href="style.css">
+</head><body>
+<h1>SDLGUI 参考手册</h1>
+<p class="lead">SDLGUI 是基于 SDL3、SDL3_ttf 和 SDL3_image 的 C99 界面库：窗口、布局、控件、主题、选区和输入由同一棵布局树管理，公开头文件不包含内部使用的 CDS 头文件。</p>
+<ul class="tips">
+<li>当前库版本为 v0.0.4；主题配置版本由 <code>theme.h</code> 和 <code>assets/default/config.toml</code> 共同约定为 0.0.4。</li>
+<li><code>sdlgui.h</code> 汇总常用入口；只使用某个模块时也可以直接包含对应头文件，例如 <code>theme.h</code>、<code>layout.h</code>、<code>widget.h</code>。</li>
+<li>布局对象使用 <code>layout_base()</code> 访问共同字段；实例名和部分字符串是借用指针，生命周期由调用方或所属控件管理。</li>
+<li>控件创建函数返回的指针在布局删除前有效；事件处理、绘制和构造纹理前先选中对应窗口。</li>
+<li>内置类型 ID、类型链数组和类型名按模块保存在各自头文件和 create 函数附近；新增类型不需要修改 <code>sdlgui_common.h</code>。</li>
+</ul>
+<h2>模块</h2>
+<table class="symbol-table"><tr><th>头文件</th><th>内容</th><th>规模</th></tr>
+<tr><td><a href="sdlgui.html">sdlgui.h</a></td><td>库入口、窗口和运行上下文</td><td>50 个函数 · 5 个宏</td></tr>
+<tr><td><a href="sdlgui_fwd.html">sdlgui_fwd.h</a></td><td>SDL 类型前向声明</td><td>7 个类型</td></tr>
+<tr><td><a href="sdlgui_i18n.html">sdlgui_i18n.h</a></td><td>gettext 域名与翻译目录</td><td>2 个函数 · 7 个宏</td></tr>
+<tr><td><a href="theme.html">theme.h</a></td><td>主题配置、字体和图标</td><td>3 个类型 · 22 个函数</td></tr>
+<tr><td><a href="sdlgui_common.html">sdlgui_common.h</a></td><td>布局基础类型、绘制草稿与命中判定</td><td>24 个类型 · 50 个函数 · 27 个宏</td></tr>
+<tr><td><a href="layout.html">layout.h</a></td><td>窗口上下文、布局、列表、标签页与子窗口</td><td>13 个类型 · 79 个函数 · 1 个宏</td></tr>
+<tr><td><a href="widget.html">widget.h</a></td><td>主题化控件</td><td>25 个类型 · 86 个函数 · 5 个宏</td></tr>
+<tr><td><a href="input.html">input.h</a></td><td>输入框布局与输入框控件</td><td>5 个类型 · 47 个函数</td></tr>
+<tr><td><a href="selection.html">selection.h</a></td><td>文本选择、选区和剪贴板</td><td>3 个类型 · 21 个函数</td></tr>
+<tr><td><a href="vwindow.html">vwindow.h</a></td><td>按宽窄模式创建内嵌子窗口或独立窗口</td><td>5 个类型 · 10 个函数</td></tr>
+</table>
+<h2>快速开始</h2>
+<pre class="language-c"><code>#include &lt;SDL3/SDL.h&gt;
+#include &lt;sdlgui/sdlgui.h&gt;
+
+int main(void){
+    sdlgui_init("SDLGUI",640,480,NULL,NULL);
+    widget_progress_create(
+        NULL,200.0f,ALIGN_POS_CENTER,ALIGN_SIZE_FIXED,0.6f
+    );
+    int running=1;
+    SDL_Event event;
+    while(running){
+        while(SDL_PollEvent(&amp;event)){
+            if(!sdlgui_handle_event(&amp;event)){
+                running=0;
+            }
+        }
+        sdlgui_render_frame();
+    }
+    sdlgui_quit();
+    return 0;
+}
+</code></pre>
+<p>使用 <code>#include &lt;sdlgui/sdlgui.h&gt;</code> 并链接 <code>-lsdlgui</code>；<code>sdlgui.h</code> 会包含全部公开布局和控件接口。</p>
+<div class="footer">由 tools/docgen/gen_docs.py 生成；打开任意函数或结构体页面查看详情。</div>
+</body></html>

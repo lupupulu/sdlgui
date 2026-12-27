@@ -1,0 +1,39 @@
+<!DOCTYPE HTML PUBLIC "-//W3C//DTD HTML 4.01 Transitional//EN" "http://www.w3.org/TR/html4/loose.dtd">
+<html lang="zh-CN"><head>
+<meta http-equiv="Content-Type" content="text/html; charset=utf-8">
+<title>vwindow_confirm_t</title>
+<link rel="stylesheet" href="../style.css">
+</head><body>
+<div class="breadcrumb"><a href="../index.html">SDLGUI 参考手册</a> / <a href="../vwindow.html">vwindow.h</a> / vwindow_confirm_t</div>
+<h1>vwindow_confirm_t</h1>
+<p class="meta"><span class="kind">结构体</span> · <a href="../vwindow.html">vwindow.h</a> · 定义于 <code>vwindow.h:78</code></p>
+<p>文本确认窗口：从 parent 节点找到所属窗口和根布局；窄模式挂接并打开从下向上 滑入的内嵌子窗口，宽模式创建默认尺寸和 SDLGUI_DEFAULT_WINDOW_FLAG 的独立窗口 并强制使用宽样式；默认和最小尺寸读取主题的 confirm.default_width、 default_height、min_width、min_height，缺失时使用内置默认值。checkbox 为 NULL 时不创建复选框，非 NULL（包括空串）时创建复选框，非空字符串作为复选框标签。 取消或确认按钮触发后回调 callback(窗口,confirm)，confirm 为 1 表示确认、0 表示 取消，随后自动关闭窗口；回调为 NULL 时只关闭。</p>
+<pre class="language-c"><code>typedef struct vwindow_confirm_t {
+    vwindow_t l;
+    widget_textbox_t *textbox;
+    widget_button_t *confirm;
+    widget_button_t *cancel;
+    widget_checkbox_t *checkbox;
+    draft_texture_t *checkbox_text;
+    vwindow_confirm_callback_func callback;
+    void *data;
+} vwindow_confirm_t;</code></pre>
+<h2>成员</h2>
+<h3>l</h3>
+<p class="member-type"><code>vwindow_t</code></p>
+<h3>textbox</h3>
+<p class="member-type"><code>widget_textbox_t *</code></p>
+<h3>confirm</h3>
+<p class="member-type"><code>widget_button_t *</code></p>
+<h3>cancel</h3>
+<p class="member-type"><code>widget_button_t *</code></p>
+<h3>checkbox</h3>
+<p class="member-type"><code>widget_checkbox_t *</code></p>
+<h3>checkbox_text</h3>
+<p class="member-type"><code>draft_texture_t *</code></p>
+<h3>callback</h3>
+<p class="member-type"><code>vwindow_confirm_callback_func</code></p>
+<h3>data</h3>
+<p class="member-type"><code>void *</code></p>
+<div class="footer"><a href="../index.html">SDLGUI 参考手册</a> · <a href="../vwindow.html">vwindow.h</a></div>
+</body></html>

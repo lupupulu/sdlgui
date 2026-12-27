@@ -1,0 +1,45 @@
+<!DOCTYPE HTML PUBLIC "-//W3C//DTD HTML 4.01 Transitional//EN" "http://www.w3.org/TR/html4/loose.dtd">
+<html lang="zh-CN"><head>
+<meta http-equiv="Content-Type" content="text/html; charset=utf-8">
+<title>widget_menu_item_t</title>
+<link rel="stylesheet" href="../style.css">
+</head><body>
+<div class="breadcrumb"><a href="../index.html">SDLGUI 参考手册</a> / <a href="../widget.html">widget.h</a> / <a href="group-menu.html">菜单</a> / widget_menu_item_t</div>
+<h1>widget_menu_item_t</h1>
+<p class="meta"><span class="kind">结构体</span> · <a href="../widget.html">widget.h</a> · <a href="group-menu.html">菜单</a> · 定义于 <code>widget.h:481</code></p>
+<p>菜单项：保存文字、文字纹理、悬停高亮和回调，通常由菜单的添加接口创建并加入菜单。</p>
+<pre class="language-c"><code>typedef struct widget_menu_item_t {
+    layout_button_t l;
+    struct widget_menu_t *menu;
+    char *text;
+    draft_texture_t *label;
+    draft_rrect_part_t *highlight;
+    button_callback_func callback;
+    void(*) simple_callback;
+    void *data;
+    float content_width;
+    unsigned hover:1;
+} widget_menu_item_t;</code></pre>
+<h2>成员</h2>
+<h3>l</h3>
+<p class="member-type"><code>layout_button_t</code></p>
+<h3>menu</h3>
+<p class="member-type"><code>struct widget_menu_t *</code></p>
+<h3>text</h3>
+<p class="member-type"><code>char *</code></p>
+<h3>label</h3>
+<p class="member-type"><code>draft_texture_t *</code></p>
+<h3>highlight</h3>
+<p class="member-type"><code>draft_rrect_part_t *</code></p>
+<h3>callback</h3>
+<p class="member-type"><code>button_callback_func</code></p>
+<h3>simple_callback</h3>
+<p class="member-type"><code>void(*)</code></p>
+<h3>data</h3>
+<p class="member-type"><code>void *</code></p>
+<h3>content_width</h3>
+<p class="member-type"><code>float</code></p>
+<h3>hover:1</h3>
+<p class="member-type"><code>unsigned</code></p>
+<div class="footer"><a href="../index.html">SDLGUI 参考手册</a> · <a href="../widget.html">widget.h</a> · <a href="group-menu.html">菜单</a></div>
+</body></html>

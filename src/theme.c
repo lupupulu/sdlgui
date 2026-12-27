@@ -38,6 +38,7 @@
 #include "theme_data.h"
 #include "sdlgui_i18n.h"
 #include "fontlookup.h"
+#include "sdlgui_internal.h"
 #include "CDS/darray.h"
 #include "CDS/rbtree.h"
 #include "CDS/confc.h"
@@ -811,9 +812,9 @@ static void theme_tint_icon(SDL_Texture *texture){
 
 void theme_window_clear(void){
     theme_release_icon_cache();
-    if(sdlgui_current->builtin_lost_texture!=NULL){
-        SDL_DestroyTexture(sdlgui_current->builtin_lost_texture);
-        sdlgui_current->builtin_lost_texture=NULL;
+    if(sdlgui_current->state->builtin_lost_texture!=NULL){
+        SDL_DestroyTexture(sdlgui_current->state->builtin_lost_texture);
+        sdlgui_current->state->builtin_lost_texture=NULL;
     }
 }
 
@@ -1308,16 +1309,16 @@ static SDL_Texture *theme_texture_from_surface(SDL_Surface *surface){
 }
 
 static int theme_create_builtin_lost(void){
-    if(sdlgui_current->builtin_lost_texture!=NULL){
+    if(sdlgui_current->state->builtin_lost_texture!=NULL){
         return 1;
     }
-    sdlgui_current->builtin_lost_texture=theme_texture_from_surface(theme_builtin_lost_surface());
-    if(sdlgui_current->builtin_lost_texture==NULL){
+    sdlgui_current->state->builtin_lost_texture=theme_texture_from_surface(theme_builtin_lost_surface());
+    if(sdlgui_current->state->builtin_lost_texture==NULL){
         SDL_LogError(SDL_LOG_CATEGORY_APPLICATION,
                      _("theme_init: failed to create the built-in lost icon"));
         return 0;
     }
-    SDL_SetTextureScaleMode(sdlgui_current->builtin_lost_texture,SDL_SCALEMODE_NEAREST);
+    SDL_SetTextureScaleMode(sdlgui_current->state->builtin_lost_texture,SDL_SCALEMODE_NEAREST);
     return 1;
 }
 
@@ -1347,10 +1348,10 @@ static int theme_icon_pair_cmp(const icon_pair_t *a,const icon_pair_t *b){
 /* 缓存按 (file, size) 升序排列，返回第一个不小于 key 的位置 */
 static size_t theme_icon_cache_lower_bound(const icon_pair_t *key){
     size_t lo=0;
-    size_t hi=sdlgui_current->icon_cache.size;
+    size_t hi=sdlgui_current->state->icon_cache.size;
     while(lo<hi){
         size_t mid=lo+(hi-lo)/2;
-        if(theme_icon_pair_cmp(&sdlgui_current->icon_cache.arr[mid],key)<0){
+        if(theme_icon_pair_cmp(&sdlgui_current->state->icon_cache.arr[mid],key)<0){
             lo=mid+1;
         }else{
             hi=mid;
@@ -1362,27 +1363,27 @@ static size_t theme_icon_cache_lower_bound(const icon_pair_t *key){
 static icon_pair_t *theme_icon_cache_find(const char *file,float size){
     icon_pair_t key={.file=(char *)file,.size=size};
     size_t pos=theme_icon_cache_lower_bound(&key);
-    if(pos<sdlgui_current->icon_cache.size&&theme_icon_pair_cmp(&sdlgui_current->icon_cache.arr[pos],&key)==0){
-        return &sdlgui_current->icon_cache.arr[pos];
+    if(pos<sdlgui_current->state->icon_cache.size&&theme_icon_pair_cmp(&sdlgui_current->state->icon_cache.arr[pos],&key)==0){
+        return &sdlgui_current->state->icon_cache.arr[pos];
     }
     return NULL;
 }
 
 static int theme_icon_cache_insert(icon_pair_t *entry){
     icon_pair_t key={.file=entry->file,.size=entry->size};
-    return da_add_loc(sizeof(*entry),&sdlgui_current->icon_cache,entry,theme_icon_cache_lower_bound(&key));
+    return da_add_loc(sizeof(*entry),&sdlgui_current->state->icon_cache,entry,theme_icon_cache_lower_bound(&key));
 }
 
 static void theme_release_icon_cache(void){
-    for(size_t i=0;i<sdlgui_current->icon_cache.size;i++){
-        icon_pair_t *entry=&sdlgui_current->icon_cache.arr[i];
+    for(size_t i=0;i<sdlgui_current->state->icon_cache.size;i++){
+        icon_pair_t *entry=&sdlgui_current->state->icon_cache.arr[i];
         if(entry->owns_texture&&entry->texture!=NULL){
             SDL_DestroyTexture(entry->texture);
         }
         free(entry->file);
         free(entry->path);
     }
-    da_clear(&sdlgui_current->icon_cache);
+    da_clear(&sdlgui_current->state->icon_cache);
 }
 
 static int theme_ends_with(const char *name,const char *extension){
@@ -1527,7 +1528,7 @@ SDL_Texture *theme_obtain_icon(const char *file,float size){
             free(path);
             return NULL;
         }
-        texture=sdlgui_current->builtin_lost_texture;
+        texture=sdlgui_current->state->builtin_lost_texture;
         if(!theme_icon_file_is_knob(file)){
             SDL_LogWarn(SDL_LOG_CATEGORY_APPLICATION,
                         _("theme_obtain_icon: icon %s not found; using the embedded lost icon"),file);

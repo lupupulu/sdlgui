@@ -1,0 +1,37 @@
+<!DOCTYPE HTML PUBLIC "-//W3C//DTD HTML 4.01 Transitional//EN" "http://www.w3.org/TR/html4/loose.dtd">
+<html lang="zh-CN"><head>
+<meta http-equiv="Content-Type" content="text/html; charset=utf-8">
+<title>draft_icon_text_t</title>
+<link rel="stylesheet" href="../style.css">
+</head><body>
+<div class="breadcrumb"><a href="../index.html">SDLGUI 参考手册</a> / <a href="../sdlgui_common.html">sdlgui_common.h</a> / <a href="group-draft.html">绘制草稿</a> / draft_icon_text_t</div>
+<h1>draft_icon_text_t</h1>
+<p class="meta"><span class="kind">结构体</span> · <a href="../sdlgui_common.html">sdlgui_common.h</a> · <a href="group-draft.html">绘制草稿</a> · 定义于 <code>sdlgui_common.h:293</code></p>
+<p>一个图标加一段文字的草稿。图标纹理借用，文字由本 draft 复制并释放； 文字固定排在图标右侧 gap 处，text_alpha 只影响文字（0-255）。 show_text 为 0 时只绘制图标，宽高也收缩到图标大小。</p>
+<pre class="language-c"><code>typedef struct draft_icon_text_t {
+    SUBLAYOUT_DEF SDL_Texture *icon;  /* 借用；NULL 时只绘制文字 */
+    float icon_size;  /* 图标逻辑边长 */
+    float gap;  /* 图标与文字的间距 */
+    uint8_t text_alpha;
+    unsigned show_text:1;
+    draft_text_t text;  /* 内部文字，随本 draft 一起释放 */
+} draft_icon_text_t;</code></pre>
+<h2>成员</h2>
+<h3>icon</h3>
+<p class="member-type"><code>SUBLAYOUT_DEF SDL_Texture *</code></p>
+<p>借用；NULL 时只绘制文字</p>
+<h3>icon_size</h3>
+<p class="member-type"><code>float</code></p>
+<p>图标逻辑边长</p>
+<h3>gap</h3>
+<p class="member-type"><code>float</code></p>
+<p>图标与文字的间距</p>
+<h3>text_alpha</h3>
+<p class="member-type"><code>uint8_t</code></p>
+<h3>show_text:1</h3>
+<p class="member-type"><code>unsigned</code></p>
+<h3>text</h3>
+<p class="member-type"><code>draft_text_t</code></p>
+<p>内部文字，随本 draft 一起释放</p>
+<div class="footer"><a href="../index.html">SDLGUI 参考手册</a> · <a href="../sdlgui_common.html">sdlgui_common.h</a> · <a href="group-draft.html">绘制草稿</a></div>
+</body></html>

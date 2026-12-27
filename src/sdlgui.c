@@ -28,6 +28,7 @@
 #include "input.h"
 #include "sdlgui_i18n.h"
 #include "fontlookup.h"
+#include "sdlgui_internal.h"
 #include "CDS/confc.h"
 #include <locale.h>
 #include <stdio.h>
@@ -144,19 +145,19 @@ static int fontconfig_ready=0;
 #endif
 
 int sdlgui_is_embedded(void){
-    return sdlgui_current->embedded;
+    return sdlgui_current->state->embedded;
 }
 
 float sdlgui_get_scale(void){
-    return sdlgui_current->ui_scale;
+    return sdlgui_current->state->ui_scale;
 }
 
 void sdlgui_get_logical_size(int *width,int *height){
     if(width!=NULL){
-        *width=sdlgui_current->logical_width;
+        *width=sdlgui_current->state->logical_width;
     }
     if(height!=NULL){
-        *height=sdlgui_current->logical_height;
+        *height=sdlgui_current->state->logical_height;
     }
 }
 
@@ -169,12 +170,12 @@ void sdlgui_sync_render_geometry(void){
         return;
     }
 
-    if(sdlgui_current->embedded){
+    if(sdlgui_current->state->embedded){
         /* 宿主控制逻辑分辨率和视口，不能改写游戏的呈现模式。 */
         SDL_Rect viewport;
         if(SDL_GetRenderViewport(sdlgui_current->renderer,&viewport)){
-            sdlgui_current->logical_width=viewport.w;
-            sdlgui_current->logical_height=viewport.h;
+            sdlgui_current->state->logical_width=viewport.w;
+            sdlgui_current->state->logical_height=viewport.h;
         }
         return;
     }
@@ -185,24 +186,24 @@ void sdlgui_sync_render_geometry(void){
     }
 
 #ifdef SDL_PLATFORM_ANDROID
-    if(!sdlgui_current->ui_scale_locked){
+    if(!sdlgui_current->state->ui_scale_locked){
         float density=SDL_GetWindowDisplayScale(sdlgui_current->window);
         if(density>0.0f){
-            sdlgui_current->ui_scale=density;
+            sdlgui_current->state->ui_scale=density;
         }
     }
-    if(sdlgui_current->ui_scale<=0.0f){
-        sdlgui_current->ui_scale=1.0f;
+    if(sdlgui_current->state->ui_scale<=0.0f){
+        sdlgui_current->state->ui_scale=1.0f;
     }
-    int logical_w=(int)SDL_roundf((float)w/sdlgui_current->ui_scale);
-    int logical_h=(int)SDL_roundf((float)h/sdlgui_current->ui_scale);
+    int logical_w=(int)SDL_roundf((float)w/sdlgui_current->state->ui_scale);
+    int logical_h=(int)SDL_roundf((float)h/sdlgui_current->state->ui_scale);
     if(logical_w<1||logical_h<1){
         return;
     }
-    if(logical_w!=sdlgui_current->logical_width||logical_h!=sdlgui_current->logical_height){
+    if(logical_w!=sdlgui_current->state->logical_width||logical_h!=sdlgui_current->state->logical_height){
         if(SDL_SetRenderLogicalPresentation(sdlgui_current->renderer,logical_w,logical_h,SDL_LOGICAL_PRESENTATION_STRETCH)){
-            sdlgui_current->logical_width=logical_w;
-            sdlgui_current->logical_height=logical_h;
+            sdlgui_current->state->logical_width=logical_w;
+            sdlgui_current->state->logical_height=logical_h;
         }else{
             SDL_LogWarn(SDL_LOG_CATEGORY_APPLICATION,
                         _("SetRenderLogicalPresentation failed: %s"),SDL_GetError());
@@ -214,15 +215,15 @@ void sdlgui_sync_render_geometry(void){
         float scale=(float)pixel_w/(float)w;
         /* 字体和文字纹理在启动时按当时的缩放栅格化；之后换显示器只调整
          * 逻辑呈现，避免纹理尺寸和坐标比例对不上（会裁掉一半文字）。 */
-        if(scale>0.0f&&!sdlgui_current->ui_scale_locked){
-            sdlgui_current->ui_scale=scale;
+        if(scale>0.0f&&!sdlgui_current->state->ui_scale_locked){
+            sdlgui_current->state->ui_scale=scale;
         }
     }
 
-    if(w!=sdlgui_current->logical_width||h!=sdlgui_current->logical_height){
+    if(w!=sdlgui_current->state->logical_width||h!=sdlgui_current->state->logical_height){
         if(SDL_SetRenderLogicalPresentation(sdlgui_current->renderer,w,h,SDL_LOGICAL_PRESENTATION_STRETCH)){
-            sdlgui_current->logical_width=w;
-            sdlgui_current->logical_height=h;
+            sdlgui_current->state->logical_width=w;
+            sdlgui_current->state->logical_height=h;
         }else{
             SDL_LogWarn(SDL_LOG_CATEGORY_APPLICATION,
                         _("SetRenderLogicalPresentation failed: %s"),SDL_GetError());
@@ -239,64 +240,64 @@ void sdlgui_window_cursor(SDL_Cursor *cursor){
 }
 
 void sdlgui_set_mouse_pos(float x,float y){
-    if(sdlgui_current->mouse_pos[0]!=x||sdlgui_current->mouse_pos[1]!=y){
-        sdlgui_current->pointer_activity++;
+    if(sdlgui_current->state->mouse_pos[0]!=x||sdlgui_current->state->mouse_pos[1]!=y){
+        sdlgui_current->state->pointer_activity++;
     }
-    sdlgui_current->mouse_pos[0]=x;
-    sdlgui_current->mouse_pos[1]=y;
+    sdlgui_current->state->mouse_pos[0]=x;
+    sdlgui_current->state->mouse_pos[1]=y;
 }
 void sdlgui_set_mouse_wheel(float x,float y){
     if(x!=0.0f||y!=0.0f){
-        sdlgui_current->pointer_activity++;
+        sdlgui_current->state->pointer_activity++;
     }
-    sdlgui_current->mouse_wheel[0]+=x;
-    sdlgui_current->mouse_wheel[1]+=y;
+    sdlgui_current->state->mouse_wheel[0]+=x;
+    sdlgui_current->state->mouse_wheel[1]+=y;
 }
 float sdlgui_get_mouse_x(void){
-    return sdlgui_current->mouse_pos[0];
+    return sdlgui_current->state->mouse_pos[0];
 }
 float sdlgui_get_mouse_y(void){
-    return sdlgui_current->mouse_pos[1];
+    return sdlgui_current->state->mouse_pos[1];
 }
 float sdlgui_get_mouse_wheel_x(void){
-    return sdlgui_current->mouse_wheel[0];
+    return sdlgui_current->state->mouse_wheel[0];
 }
 float sdlgui_get_mouse_wheel_y(void){
-    return sdlgui_current->mouse_wheel[1];
+    return sdlgui_current->state->mouse_wheel[1];
 }
 
 void sdlgui_consume_wheel(void){
-    sdlgui_current->mouse_wheel[0]=0.0f;
-    sdlgui_current->mouse_wheel[1]=0.0f;
+    sdlgui_current->state->mouse_wheel[0]=0.0f;
+    sdlgui_current->state->mouse_wheel[1]=0.0f;
 }
 
 void sdlgui_set_mouse_button(int left,int mid,int right,int x1,int x2){
     int buttons[5]={left?1:0,mid?1:0,right?1:0,x1?1:0,x2?1:0};
     int changed=0;
     for(size_t i=0;i<sizeof(buttons)/sizeof(buttons[0]);i++){
-        if(sdlgui_current->mouse_buttons[i]!=buttons[i]){
+        if(sdlgui_current->state->mouse_buttons[i]!=buttons[i]){
             changed=1;
         }
-        sdlgui_current->mouse_buttons[i]=buttons[i];
+        sdlgui_current->state->mouse_buttons[i]=buttons[i];
     }
     if(changed){
-        sdlgui_current->pointer_activity++;
+        sdlgui_current->state->pointer_activity++;
     }
 }
 int sdlgui_get_mouse_left(void){
-    return sdlgui_current->mouse_buttons[0];
+    return sdlgui_current->state->mouse_buttons[0];
 }
 int sdlgui_get_mouse_mid(void){
-    return sdlgui_current->mouse_buttons[1];
+    return sdlgui_current->state->mouse_buttons[1];
 }
 int sdlgui_get_mouse_right(void){
-    return sdlgui_current->mouse_buttons[2];
+    return sdlgui_current->state->mouse_buttons[2];
 }
 int sdlgui_get_mouse_x1(void){
-    return sdlgui_current->mouse_buttons[3];
+    return sdlgui_current->state->mouse_buttons[3];
 }
 int sdlgui_get_mouse_x2(void){
-    return sdlgui_current->mouse_buttons[4];
+    return sdlgui_current->state->mouse_buttons[4];
 }
 
 
@@ -485,10 +486,10 @@ int sdlgui_init_video(void){
 static int sdlgui_init_layout(void){
     sdlgui_current->l.window_id=SDL_GetWindowID(sdlgui_current->window);
     sdlgui_sync_render_geometry();
-    if(sdlgui_current->logical_width<=0||sdlgui_current->logical_height<=0){
+    if(sdlgui_current->state->logical_width<=0||sdlgui_current->state->logical_height<=0){
         return SDL_SetError(_("Invalid SDLGUI render size"));
     }
-    layout_root_resize(sdlgui_current->logical_width,sdlgui_current->logical_height);
+    layout_root_resize(sdlgui_current->state->logical_width,sdlgui_current->state->logical_height);
     return 1;
 }
 
@@ -497,11 +498,11 @@ int sdlgui_create_window(const char *title,int width,int height){
         return SDL_SetError(_("Initialize SDLGUI video before creating a window"));
     }
     if(!SDL_CreateWindowAndRenderer(title,width,height,
-        SDLGUI_DEFAULT_WINDOW_FLAG,&sdlgui_current->owned_window,&sdlgui_current->owned_renderer)){
+        SDLGUI_DEFAULT_WINDOW_FLAG,&sdlgui_current->state->owned_window,&sdlgui_current->state->owned_renderer)){
         return 0;
     }
-    sdlgui_current->window=sdlgui_current->owned_window;
-    sdlgui_current->renderer=sdlgui_current->owned_renderer;
+    sdlgui_current->window=sdlgui_current->state->owned_window;
+    sdlgui_current->renderer=sdlgui_current->state->owned_renderer;
     SDL_SetRenderVSync(sdlgui_current->renderer,1);
 #ifdef SDL_PLATFORM_ANDROID
     SDL_AddEventWatch(sdlgui_android_pointer_watch,NULL);
@@ -515,11 +516,11 @@ int sdlgui_attach_renderer(SDL_Window *w,SDL_Renderer *r){
     }
     sdlgui_current->window=w;
     sdlgui_current->renderer=r;
-    sdlgui_current->embedded=1;
+    sdlgui_current->state->embedded=1;
     if(!sdlgui_init_layout()){
         sdlgui_current->window=NULL;
         sdlgui_current->renderer=NULL;
-        sdlgui_current->embedded=0;
+        sdlgui_current->state->embedded=0;
         return 0;
     }
     return 1;
@@ -553,8 +554,8 @@ int sdlgui_init_theme(const char *theme){
     if(theme==NULL||theme[0]!='\0'){
         sdlgui_theme_init(theme);
     }
-    sdlgui_current->ui_scale_locked=1;
-    if(!sdlgui_current->embedded){
+    sdlgui_current->state->ui_scale_locked=1;
+    if(!sdlgui_current->state->embedded){
         sdlgui_setup_ctype();
     }
     gui_ready=1;
@@ -609,14 +610,31 @@ void sdlgui_init(const char *title,int width,int height,const char *iconpath,con
 }
 
 /* 主窗口静态存储，兼容初始化前的布局操作。附加窗口按创建顺序的逆序回收。 */
-#define WINDOW_INITIALIZER { \
-    .l={.type=layout_window_type,.son_resizable=1,.enable=1,.active=1,.event=layout_default_event}, \
-    .ui_scale=1.0f,.wide_width=LAYOUT_DEFAULT_WIDE_WIDTH, \
-    .forced_window_mode=LAYOUT_WINDOW_AUTO \
-}
-static layout_window_t main_window=WINDOW_INITIALIZER;
+const layout_type_t layout_window_type[]={LAYOUT_WINDOW,LAYOUT_DEFAULT,TYPE_END};
+
+static sdlgui_window_state_t main_window_state={
+    .ui_scale=1.0f,
+    .wide_width=LAYOUT_DEFAULT_WIDE_WIDTH
+};
+static layout_window_t main_window={
+    .l={.type=layout_window_type,.son_resizable=1,.enable=1,.active=1,.event=layout_default_event},
+    .forced_window_mode=LAYOUT_WINDOW_AUTO,
+    .state=&main_window_state
+};
 layout_window_t *sdlgui_current=&main_window;
 static int dispatch_depth;
+
+static void sdlgui_window_reset(layout_window_t *w,sdlgui_window_state_t *state){
+    *w=(layout_window_t){
+        .l={.type=layout_window_type,.son_resizable=1,.enable=1,.active=1,.event=layout_default_event},
+        .forced_window_mode=LAYOUT_WINDOW_AUTO,
+        .state=state
+    };
+    *state=(sdlgui_window_state_t){
+        .ui_scale=1.0f,
+        .wide_width=LAYOUT_DEFAULT_WIDE_WIDTH
+    };
+}
 
 layout_window_t *sdlgui_window_main(void){
     return &main_window;
@@ -637,7 +655,7 @@ layout_window_t *sdlgui_window_find(SDL_WindowID id){
 
 int sdlgui_window_set_current(layout_window_t *w){
     for(layout_window_t *it=&main_window;it;it=it->next){
-        if(it==w&&!it->closing){
+        if(it==w&&!it->state->closing){
             sdlgui_current=w;
             return 1;
         }
@@ -667,35 +685,35 @@ static void sdlgui_window_clear(void){
             theme_window_clear();
         }
     }
-    if(sdlgui_current->owned_renderer!=NULL){
-        SDL_DestroyRenderer(sdlgui_current->owned_renderer);
-        sdlgui_current->owned_renderer=NULL;
+    if(sdlgui_current->state->owned_renderer!=NULL){
+        SDL_DestroyRenderer(sdlgui_current->state->owned_renderer);
+        sdlgui_current->state->owned_renderer=NULL;
     }
-    if(sdlgui_current->owned_window!=NULL){
-        SDL_DestroyWindow(sdlgui_current->owned_window);
-        sdlgui_current->owned_window=NULL;
+    if(sdlgui_current->state->owned_window!=NULL){
+        SDL_DestroyWindow(sdlgui_current->state->owned_window);
+        sdlgui_current->state->owned_window=NULL;
     }
-    free(sdlgui_current->subwindows);
-    sdlgui_current->subwindows=NULL;
-    sdlgui_current->subwindow_count=0;
-    sdlgui_current->subwindow_capacity=0;
-    sdlgui_current->back_pressed=0;
-    sdlgui_current->back_press_time=0;
+    free(sdlgui_current->state->subwindows);
+    sdlgui_current->state->subwindows=NULL;
+    sdlgui_current->state->subwindow_count=0;
+    sdlgui_current->state->subwindow_capacity=0;
+    sdlgui_current->state->back_pressed=0;
+    sdlgui_current->state->back_press_time=0;
     sdlgui_current->renderer=NULL;
     sdlgui_current->window=NULL;
 }
 
-static int sdlgui_window_init(layout_window_t *w,const char *title,int width,int height,SDL_WindowFlags flags){
-    if(!gui_ready||main_window.embedded){
+static int sdlgui_window_init(layout_window_t *w,sdlgui_window_state_t *state,const char *title,int width,int height,SDL_WindowFlags flags){
+    if(!gui_ready||main_window.state->embedded){
         SDL_SetError(_("Initialize a standalone SDLGUI window first"));
         return 0;
     }
-    *w=(layout_window_t)WINDOW_INITIALIZER;
-    if(!SDL_CreateWindowAndRenderer(title,width,height,flags,&w->owned_window,&w->owned_renderer)){
+    sdlgui_window_reset(w,state);
+    if(!SDL_CreateWindowAndRenderer(title,width,height,flags,&state->owned_window,&state->owned_renderer)){
         return 0;
     }
-    w->window=w->owned_window;
-    w->renderer=w->owned_renderer;
+    w->window=state->owned_window;
+    w->renderer=state->owned_renderer;
     layout_window_t *previous=sdlgui_current;
     sdlgui_current=w;
     if(!sdlgui_init_layout()){
@@ -703,7 +721,7 @@ static int sdlgui_window_init(layout_window_t *w,const char *title,int width,int
         sdlgui_current=previous;
         return 0;
     }
-    w->ui_scale_locked=1;
+    state->ui_scale_locked=1;
     sdlgui_current=previous;
     w->next=main_window.next;
     main_window.next=w;
@@ -714,11 +732,21 @@ int sdlgui_window_create_in(layout_window_t *storage,const char *title,int width
     if(storage==NULL){
         return SDL_SetError(_("Window storage is required"));
     }
-    return sdlgui_window_init(storage,title,width,height,flags);
+    sdlgui_window_state_t *state=calloc(1,sizeof(*state));
+    if(state==NULL){
+        SDL_OutOfMemory();
+        return 0;
+    }
+    if(!sdlgui_window_init(storage,state,title,width,height,flags)){
+        storage->state=NULL;
+        free(state);
+        return 0;
+    }
+    return 1;
 }
 
 layout_window_t *sdlgui_window_create(const char *title,int width,int height,SDL_WindowFlags flags){
-    if(!gui_ready||main_window.embedded){
+    if(!gui_ready||main_window.state->embedded){
         SDL_SetError(_("Initialize a standalone SDLGUI window first"));
         return NULL;
     }
@@ -727,7 +755,14 @@ layout_window_t *sdlgui_window_create(const char *title,int width,int height,SDL
         SDL_OutOfMemory();
         return NULL;
     }
-    if(!sdlgui_window_init(w,title,width,height,flags)){
+    sdlgui_window_state_t *state=calloc(1,sizeof(*state));
+    if(state==NULL){
+        SDL_OutOfMemory();
+        free(w);
+        return NULL;
+    }
+    if(!sdlgui_window_init(w,state,title,width,height,flags)){
+        free(state);
         free(w);
         return NULL;
     }
@@ -737,7 +772,7 @@ layout_window_t *sdlgui_window_create(const char *title,int width,int height,SDL
 
 void sdlgui_window_close(layout_window_t *w){
     if(w&&w!=&main_window){
-        w->closing=1;
+        w->state->closing=1;
     }
 }
 
@@ -746,7 +781,7 @@ static void sdlgui_collect_windows(int all){
     layout_window_t **link=&main_window.next;
     while(*link){
         layout_window_t *w=*link;
-        if(!all&&!w->closing){
+        if(!all&&!w->state->closing){
             link=&w->next;
             continue;
         }
@@ -757,6 +792,9 @@ static void sdlgui_collect_windows(int all){
         sdlgui_current=w;
         sdlgui_window_clear();
         sdlgui_current=previous;
+        sdlgui_window_state_t *state=w->state;
+        w->state=NULL;
+        free(state);
         if(w->owned_storage){
             free(w);
         }
@@ -769,7 +807,7 @@ void sdlgui_quit(void){
         sdlgui_disable_live_resize();
     }
 #ifdef SDL_PLATFORM_ANDROID
-    if(sdlgui_current->owned_window!=NULL){
+    if(sdlgui_current->state->owned_window!=NULL){
         SDL_RemoveEventWatch(sdlgui_android_pointer_watch,NULL);
     }
 #endif
@@ -795,7 +833,7 @@ void sdlgui_quit(void){
         SDL_Quit();
         standalone=0;
     }
-    main_window=(layout_window_t)WINDOW_INITIALIZER;
+    sdlgui_window_reset(&main_window,&main_window_state);
 }
 
 void sdlgui_message(const char *text){
@@ -872,7 +910,7 @@ void sdlgui_set_min_window_size(int width,int height){
  * 在事件入队前统一换算，控件拿到的坐标和桌面平台一致。 */
 static bool SDLCALL sdlgui_android_pointer_watch(void *userdata,SDL_Event *event){
     (void)userdata;
-    float scale=sdlgui_current->ui_scale>0.0f?sdlgui_current->ui_scale:1.0f;
+    float scale=sdlgui_current->state->ui_scale>0.0f?sdlgui_current->state->ui_scale:1.0f;
     switch(event->type){
     case SDL_EVENT_MOUSE_MOTION:
         event->motion.x/=scale;
@@ -899,7 +937,7 @@ static bool SDLCALL sdlgui_android_pointer_watch(void *userdata,SDL_Event *event
 static int sdlgui_dispatch_event(const SDL_Event *event){
     /* 宿主仍需原始事件，坐标换算只作用于本地副本。 */
     SDL_Event local;
-    if(sdlgui_current->embedded){
+    if(sdlgui_current->state->embedded){
         if(event->type==SDL_EVENT_MOUSE_MOTION||event->type==SDL_EVENT_MOUSE_BUTTON_DOWN||
             event->type==SDL_EVENT_MOUSE_BUTTON_UP||event->type==SDL_EVENT_MOUSE_WHEEL){
             local=*event;
@@ -914,35 +952,35 @@ static int sdlgui_dispatch_event(const SDL_Event *event){
      * 手指坐标是窗口归一化坐标，乘逻辑窗口尺寸换算成 dp。 */
     {
 
-        if(event->type==SDL_EVENT_FINGER_DOWN&&!sdlgui_current->touch_active){
+        if(event->type==SDL_EVENT_FINGER_DOWN&&!sdlgui_current->state->touch_active){
             int logical_w=0,logical_h=0;
             sdlgui_get_logical_size(&logical_w,&logical_h);
-            sdlgui_current->touch_active=1;
-            sdlgui_current->touch_moved=0;
-            sdlgui_current->touch_start_x=event->tfinger.x;
-            sdlgui_current->touch_start_y=event->tfinger.y;
-            sdlgui_current->touch_last_y=event->tfinger.y;
+            sdlgui_current->state->touch_active=1;
+            sdlgui_current->state->touch_moved=0;
+            sdlgui_current->state->touch_start_x=event->tfinger.x;
+            sdlgui_current->state->touch_start_y=event->tfinger.y;
+            sdlgui_current->state->touch_last_y=event->tfinger.y;
             /* 滚动目标在手指按下时确定，滑动过程中不随布局移动重新命中。 */
-            float touch_x=sdlgui_current->touch_start_x*(float)logical_w;
-            float touch_y=sdlgui_current->touch_start_y*(float)logical_h;
+            float touch_x=sdlgui_current->state->touch_start_x*(float)logical_w;
+            float touch_y=sdlgui_current->state->touch_start_y*(float)logical_h;
             if(selection_handle_at(touch_x,touch_y)){
-                sdlgui_current->selection_handle_drag=1;
+                sdlgui_current->state->selection_handle_drag=1;
             }else{
                 layout_scroll_begin(touch_x,touch_y);
             }
-        }else if(event->type==SDL_EVENT_FINGER_MOTION&&sdlgui_current->touch_active){
+        }else if(event->type==SDL_EVENT_FINGER_MOTION&&sdlgui_current->state->touch_active){
             int logical_w=0,logical_h=0;
             sdlgui_get_logical_size(&logical_w,&logical_h);
-            if(sdlgui_current->selection_handle_drag){
-                sdlgui_current->touch_moved=0;
-            }else if(!sdlgui_current->touch_moved&&SDL_fabsf((event->tfinger.y-sdlgui_current->touch_start_y)*(float)logical_h)>10.0f){
-                sdlgui_current->touch_moved=1;
+            if(sdlgui_current->state->selection_handle_drag){
+                sdlgui_current->state->touch_moved=0;
+            }else if(!sdlgui_current->state->touch_moved&&SDL_fabsf((event->tfinger.y-sdlgui_current->state->touch_start_y)*(float)logical_h)>10.0f){
+                sdlgui_current->state->touch_moved=1;
             }
-            if(sdlgui_current->touch_moved){
-                float delta=-(event->tfinger.y-sdlgui_current->touch_last_y)*(float)logical_h;
+            if(sdlgui_current->state->touch_moved){
+                float delta=-(event->tfinger.y-sdlgui_current->state->touch_last_y)*(float)logical_h;
                 layout_scroll_drag(delta);
             }
-            sdlgui_current->touch_last_y=event->tfinger.y;
+            sdlgui_current->state->touch_last_y=event->tfinger.y;
         }else if(event->type==SDL_EVENT_FINGER_UP||event->type==SDL_EVENT_FINGER_CANCELED){
             if(event->type==SDL_EVENT_FINGER_CANCELED){
                 sdlgui_set_mouse_pos(-1,-1);
@@ -950,9 +988,9 @@ static int sdlgui_dispatch_event(const SDL_Event *event){
                 layout_root_mouse();
             }
             layout_scroll_end();
-            sdlgui_current->touch_active=0;
-            sdlgui_current->touch_moved=0;
-            sdlgui_current->selection_handle_drag=0;
+            sdlgui_current->state->touch_active=0;
+            sdlgui_current->state->touch_moved=0;
+            sdlgui_current->state->selection_handle_drag=0;
         }
     }
     /* 触屏没有悬停帧，短按的两个事件也可能在同一帧到达。 */
@@ -983,7 +1021,7 @@ static int sdlgui_dispatch_event(const SDL_Event *event){
 
     switch(event->type){
     case SDL_EVENT_WINDOW_CLOSE_REQUESTED:
-        if(sdlgui_current->embedded){
+        if(sdlgui_current->state->embedded){
             return 1;
         }
         if(sdlgui_current==&main_window){
@@ -992,14 +1030,14 @@ static int sdlgui_dispatch_event(const SDL_Event *event){
         sdlgui_window_close(sdlgui_current);
         return 1;
     case SDL_EVENT_WINDOW_FOCUS_LOST:
-        memset(sdlgui_current->mouse_buttons,0,sizeof(sdlgui_current->mouse_buttons));
+        memset(sdlgui_current->state->mouse_buttons,0,sizeof(sdlgui_current->state->mouse_buttons));
         layout_scroll_end();
-        sdlgui_current->selection_handle_drag=0;
-        sdlgui_current->back_pressed=0;
+        sdlgui_current->state->selection_handle_drag=0;
+        sdlgui_current->state->back_pressed=0;
         break;
     case SDL_EVENT_WINDOW_MOUSE_LEAVE:
         sdlgui_set_mouse_pos(-1,-1);
-        sdlgui_current->pointer_activity++;
+        sdlgui_current->state->pointer_activity++;
         break;
     case SDL_EVENT_QUIT:
         return 0;
@@ -1010,13 +1048,13 @@ static int sdlgui_dispatch_event(const SDL_Event *event){
                 return 1;
             }
             uint64_t now=SDL_GetTicks();
-            if(sdlgui_current->back_pressed&&
-                now-sdlgui_current->back_press_time<=SDLGUI_BACK_EXIT_INTERVAL){
-                sdlgui_current->back_pressed=0;
+            if(sdlgui_current->state->back_pressed&&
+                now-sdlgui_current->state->back_press_time<=SDLGUI_BACK_EXIT_INTERVAL){
+                sdlgui_current->state->back_pressed=0;
                 return 0;
             }
-            sdlgui_current->back_pressed=1;
-            sdlgui_current->back_press_time=now;
+            sdlgui_current->state->back_pressed=1;
+            sdlgui_current->state->back_press_time=now;
             return 1;
         }
         break;
@@ -1031,19 +1069,19 @@ static int sdlgui_dispatch_event(const SDL_Event *event){
     case SDL_EVENT_MOUSE_MOTION:
         if(w!=NULL&&event->motion.windowID==SDL_GetWindowID(w)){
             sdlgui_set_mouse_pos(event->motion.x,event->motion.y);
-            sdlgui_current->pointer_activity++;
+            sdlgui_current->state->pointer_activity++;
         }
         break;
     case SDL_EVENT_MOUSE_BUTTON_DOWN:
     case SDL_EVENT_MOUSE_BUTTON_UP:
         if(w!=NULL&&event->button.windowID==SDL_GetWindowID(w)){
             sdlgui_set_mouse_pos(event->button.x,event->button.y);
-            sdlgui_current->pointer_activity++;
+            sdlgui_current->state->pointer_activity++;
             uint8_t button=event->button.button;
             if(button>=SDL_BUTTON_LEFT&&button<=SDL_BUTTON_X2){
                 int down=event->type==SDL_EVENT_MOUSE_BUTTON_DOWN;
-                int changed=sdlgui_current->mouse_buttons[button-1]!=down;
-                sdlgui_current->mouse_buttons[button-1]=down;
+                int changed=sdlgui_current->state->mouse_buttons[button-1]!=down;
+                sdlgui_current->state->mouse_buttons[button-1]=down;
                 /* 在下一次移动覆盖按键坐标前派发，保留拖选起点和松开位置。 */
                 if(button==SDL_BUTTON_LEFT&&changed){
                     layout_root_mouse();
@@ -1055,14 +1093,14 @@ static int sdlgui_dispatch_event(const SDL_Event *event){
         if(w!=NULL&&event->wheel.windowID==SDL_GetWindowID(w)){
             sdlgui_set_mouse_pos(event->wheel.mouse_x,event->wheel.mouse_y);
             sdlgui_set_mouse_wheel(event->wheel.x,event->wheel.y);
-            sdlgui_current->pointer_activity++;
+            sdlgui_current->state->pointer_activity++;
         }
         break;
     case SDL_EVENT_FINGER_DOWN:
     case SDL_EVENT_FINGER_MOTION:
     case SDL_EVENT_FINGER_UP:
     case SDL_EVENT_FINGER_CANCELED:
-        sdlgui_current->pointer_activity++;
+        sdlgui_current->state->pointer_activity++;
         break;
     default:
         break;
@@ -1109,7 +1147,7 @@ int sdlgui_handle_event(const SDL_Event *event){
     SDL_WindowID id=sdlgui_event_window_id(event);
     if(id){
         layout_window_t *w=sdlgui_window_find(id);
-        if(!w||w->closing){
+        if(!w||w->state->closing){
             return 1;
         }
         sdlgui_current=w;
@@ -1140,10 +1178,10 @@ void sdlgui_render_overlay(void){
 }
 
 static void sdlgui_render_current(void){
-    if(sdlgui_current->renderer==NULL||sdlgui_current->rendering){
+    if(sdlgui_current->renderer==NULL||sdlgui_current->state->rendering){
         return;
     }
-    sdlgui_current->rendering=1;
+    sdlgui_current->state->rendering=1;
 
     /* 先同步窗口尺寸和逻辑呈现，再清屏/绘制。缩放窗口时如果先清屏、
      * 后更新逻辑尺寸，这一帧会按旧尺寸绘制，下一帧才恢复，看起来像
@@ -1159,7 +1197,7 @@ static void sdlgui_render_current(void){
     layout_root_draw();
 
     SDL_RenderPresent(sdlgui_current->renderer);
-    sdlgui_current->rendering=0;
+    sdlgui_current->state->rendering=0;
 }
 
 void sdlgui_render_frame(void){
@@ -1169,7 +1207,7 @@ void sdlgui_render_frame(void){
     dispatch_depth++;
     layout_window_t *previous=sdlgui_current;
     for(layout_window_t *w=&main_window;w;w=w->next){
-        if(!w->closing&&!w->embedded){
+        if(!w->state->closing&&!w->state->embedded){
             sdlgui_current=w;
             sdlgui_render_current();
         }
@@ -1197,7 +1235,7 @@ static bool SDLCALL sdlgui_live_resize_watch(void *userdata,SDL_Event *event){
         return true;
     }
     layout_window_t *w=sdlgui_window_find(event->window.windowID);
-    if(w&&!w->closing&&!w->embedded){
+    if(w&&!w->state->closing&&!w->state->embedded){
         layout_window_t *previous=sdlgui_current;
         dispatch_depth++;
         sdlgui_current=w;
@@ -1209,7 +1247,7 @@ static bool SDLCALL sdlgui_live_resize_watch(void *userdata,SDL_Event *event){
 }
 
 void sdlgui_enable_live_resize(void){
-    if(!live_resize&&!sdlgui_current->embedded){
+    if(!live_resize&&!sdlgui_current->state->embedded){
         live_resize=SDL_AddEventWatch(sdlgui_live_resize_watch,NULL);
     }
 }

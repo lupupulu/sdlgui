@@ -1,0 +1,69 @@
+<!DOCTYPE HTML PUBLIC "-//W3C//DTD HTML 4.01 Transitional//EN" "http://www.w3.org/TR/html4/loose.dtd">
+<html lang="zh-CN"><head>
+<meta http-equiv="Content-Type" content="text/html; charset=utf-8">
+<title>layout_vlist_t</title>
+<link rel="stylesheet" href="../style.css">
+</head><body>
+<div class="breadcrumb"><a href="../index.html">SDLGUI 参考手册</a> / <a href="../layout.html">layout.h</a> / layout_vlist_t</div>
+<h1>layout_vlist_t</h1>
+<p class="meta"><span class="kind">结构体</span> · <a href="../layout.html">layout.h</a> · 定义于 <code>layout.h:208</code></p>
+<p>list 的虚拟化变体：逻辑上有 count 项，但只按需调用 create_item() 生成可见项，并最多保存 max_generated 个已生成项目。滚动离开视口的 项目会保留在缓存中，超过上限时淘汰最远的缓存项。 未设置 extent_func 时所有项目沿排列方向的长度与第一项一致（生成时读取 第一项尺寸），第一项需带有非零的排列方向尺寸；设置 extent_func 后按索引 计算每项长度。</p>
+<pre class="language-c"><code>typedef struct layout_vlist_t {
+    layout_t l;
+    unsigned direction:1;  /* 延伸方向 0:竖向 1:横向 */
+    unsigned can_be_slided:1;  /* 内容超出视口时可滚动 */
+    size_t count;  /* 逻辑项目总数 */
+    size_t max_generated;  /* 最多同时保存的生成项目数 */
+    size_t generated;  /* 当前保存的生成项目数 */
+    float item_extent;  /* 没有 extent_func 时每项的固定长度 */
+    float slide;  /* 当前绝对滚动偏移 */
+    float front_offset;
+    float back_offset;
+    layout_vlist_item_func create_item;
+    layout_vlist_extent_func extent_func;  /* 可选：按索引计算项目长度 */
+    float *offsets;  /* extent_func 非空时 count+1 个前缀和 */
+    void *data;
+    struct { layout_t *item; size_t index } slots;
+} layout_vlist_t;</code></pre>
+<h2>成员</h2>
+<h3>l</h3>
+<p class="member-type"><code>layout_t</code></p>
+<h3>direction:1</h3>
+<p class="member-type"><code>unsigned</code></p>
+<p>延伸方向 0:竖向 1:横向</p>
+<h3>can_be_slided:1</h3>
+<p class="member-type"><code>unsigned</code></p>
+<p>内容超出视口时可滚动</p>
+<h3>count</h3>
+<p class="member-type"><code>size_t</code></p>
+<p>逻辑项目总数</p>
+<h3>max_generated</h3>
+<p class="member-type"><code>size_t</code></p>
+<p>最多同时保存的生成项目数</p>
+<h3>generated</h3>
+<p class="member-type"><code>size_t</code></p>
+<p>当前保存的生成项目数</p>
+<h3>item_extent</h3>
+<p class="member-type"><code>float</code></p>
+<p>没有 extent_func 时每项的固定长度</p>
+<h3>slide</h3>
+<p class="member-type"><code>float</code></p>
+<p>当前绝对滚动偏移</p>
+<h3>front_offset</h3>
+<p class="member-type"><code>float</code></p>
+<h3>back_offset</h3>
+<p class="member-type"><code>float</code></p>
+<h3>create_item</h3>
+<p class="member-type"><code>layout_vlist_item_func</code></p>
+<h3>extent_func</h3>
+<p class="member-type"><code>layout_vlist_extent_func</code></p>
+<p>可选：按索引计算项目长度</p>
+<h3>offsets</h3>
+<p class="member-type"><code>float *</code></p>
+<p>extent_func 非空时 count+1 个前缀和</p>
+<h3>data</h3>
+<p class="member-type"><code>void *</code></p>
+<h3>slots</h3>
+<p class="member-type"><code>struct { layout_t *item; size_t index }</code></p>
+<div class="footer"><a href="../index.html">SDLGUI 参考手册</a> · <a href="../layout.html">layout.h</a></div>
+</body></html>

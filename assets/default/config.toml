@@ -1,20 +1,20 @@
-# SDLGUI 主题配置。各配色切片共享这里的字体、尺寸、动画和图标。
+# SDLGUI theme configuration. All color slices share the fonts, sizes, animations and icons defined here.
 version = "0.0.4"
 name = "default"
 description = "Breeze-inspired light and dark theme."
-# 启动时系统配色未知或没有对应切片，就使用此切片。
+# Use this slice when the system color scheme is unknown at startup or no matching slice exists.
 default = "light"
-# 按标题、副标题、正文、描述排列；缺少的级别沿用最后一项。字号单位为 pt。
+# Ordered as title, subtitle, body and description; missing levels fall back to the last entry. Font sizes are in pt.
 fonts = ["sans-serif", "sans-serif", "sans-serif", "sans-serif"]
 text_size = [18, 14, 13, 11]
-# 行高和控件尺寸单位为 px。图标路径相对于本文件，默认为 icon。
+# Line heights and widget sizes are in px. Icon paths are relative to this file and default to icon.
 
-# 键为切片名，文件路径相对于本文件。light 和 dark 跟随系统配色。
+# Keys are slice names; file paths are relative to this file. light and dark follow the system color scheme.
 [slices]
 light = "light.toml"
 dark = "dark.toml"
 
-# animation_time 单位为 ms。rrect 是圆角半径，0 为直角，负值按短边取全圆角。
+# animation_time is in ms. rrect is the corner radius: 0 for square corners, negative for fully rounded corners (half the short side).
 [button]
 height = 32.0
 animation_time = 150
@@ -24,7 +24,7 @@ rrect = 5.0
 animation_time = 150
 height = 20.0
 width = 40.0
-icon_height = 0 # 0 表示跟随轨道高度
+icon_height = 0 # 0 follows the track height
 rrect = -1
 
 [checkbox]
@@ -38,16 +38,16 @@ gap = 8.0
 [controller_point]
 size = 20.0
 animation_time = 150
-speed = 600.0 # 左摇杆满偏时每秒移动的逻辑像素
-scroll_speed = 10.0 # 右摇杆满偏时每秒滚动的滚轮单位
+speed = 600.0 # logical pixels per second at full left-stick deflection
+scroll_speed = 10.0 # wheel units per second at full right-stick deflection
 
 [selector]
 item_width = 80.0
 rrect = 5.0
 
 [sidebar]
-width = 192.0 # 侧栏首次展开时的宽度
-animation_time = 500 # 展开/紧凑切换时长，0 表示立即切换
+width = 192.0 # initial expanded width of the sidebar
+animation_time = 500 # expand/compact transition time; 0 switches immediately
 
 [progress]
 animation_time = 1400
@@ -65,8 +65,8 @@ animation_time = 0
 
 [message]
 max_width_offset = 0.9
-animation_time = 200 # 渐入/渐出持续时长
-last_time = 2000 # 持续时长
+animation_time = 200 # fade-in/fade-out duration
+last_time = 2000 # visible duration
 rrect = 12
 
 [item]

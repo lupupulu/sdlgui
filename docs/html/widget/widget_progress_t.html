@@ -1,0 +1,39 @@
+<!DOCTYPE HTML PUBLIC "-//W3C//DTD HTML 4.01 Transitional//EN" "http://www.w3.org/TR/html4/loose.dtd">
+<html lang="zh-CN"><head>
+<meta http-equiv="Content-Type" content="text/html; charset=utf-8">
+<title>widget_progress_t</title>
+<link rel="stylesheet" href="../style.css">
+</head><body>
+<div class="breadcrumb"><a href="../index.html">SDLGUI 参考手册</a> / <a href="../widget.html">widget.h</a> / <a href="group-progress.html">进度与滑块</a> / widget_progress_t</div>
+<h1>widget_progress_t</h1>
+<p class="meta"><span class="kind">结构体</span> · <a href="../widget.html">widget.h</a> · <a href="group-progress.html">进度与滑块</a> · 定义于 <code>widget.h:326</code></p>
+<p>横向进度条，value 为 0 到 1 的完成比例，超出范围时截断。</p>
+<pre class="language-c"><code>typedef struct widget_progress_t {
+    layout_t l;
+    float value;
+    float radius;
+    uint32_t track_color;
+    uint32_t fill_color;
+    uint64_t animation_time;
+    float phase;
+    unsigned busy:1;
+} widget_progress_t;</code></pre>
+<h2>成员</h2>
+<h3>l</h3>
+<p class="member-type"><code>layout_t</code></p>
+<h3>value</h3>
+<p class="member-type"><code>float</code></p>
+<h3>radius</h3>
+<p class="member-type"><code>float</code></p>
+<h3>track_color</h3>
+<p class="member-type"><code>uint32_t</code></p>
+<h3>fill_color</h3>
+<p class="member-type"><code>uint32_t</code></p>
+<h3>animation_time</h3>
+<p class="member-type"><code>uint64_t</code></p>
+<h3>phase</h3>
+<p class="member-type"><code>float</code></p>
+<h3>busy:1</h3>
+<p class="member-type"><code>unsigned</code></p>
+<div class="footer"><a href="../index.html">SDLGUI 参考手册</a> · <a href="../widget.html">widget.h</a> · <a href="group-progress.html">进度与滑块</a></div>
+</body></html>

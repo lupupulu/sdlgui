@@ -36,7 +36,7 @@ if git -C "$root" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
     fi
 fi
 if [ -z "$version" ]; then
-    version=0.0.3
+    version=0.0.4
 fi
 if [ -n "${PKGVER:-}" ]; then
     version=$PKGVER
