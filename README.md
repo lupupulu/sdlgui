@@ -58,6 +58,7 @@ make BUILD=RELEASE test # 使用用户和系统主题，与 make test 相同
 make shared     # 动态库 build/libsdlgui.so（macOS 为 .dylib，Windows 为 .dll + .dll.a）
 make check      # 无窗口测试静态和动态链接，验证控件、选区、主题切换和窗口模式
 make test       # 编译并运行控件展示页 build/showcase
+make BUILD=DEBUG game-test # 运行 SDL3 双挡板对战 Orbit Rally，测试内嵌界面
 make build/showcase-shared   # 链接动态库的展示页，验证 .so 可用
 make docs       # 生成 docs/html 参考手册和 docs/SDLGUI.chm（需要 doxygen 和 chmcmd）
 make install     # 安装动态库、公开头文件和默认主题
@@ -105,6 +106,8 @@ Linux/macOS 下 CDS 以隐藏可见性编译进动态库，不会把 `confc_*`�
 生成 CHM 需要 `chmcmd`，可以通过 `CHMCMD=/path/to/chmcmd` 指定。
 
 ## 接入已有 SDL3 游戏或应用
+
+[双挡板对战 Orbit Rally](tests/game_test.c) 使用 SDL3 绘制场景，使用 SDLGUI 叠加菜单和计分按钮。运行 `make BUILD=DEBUG game-test`，用 W/S 或上下方向键控制左侧挡板，与右侧电脑对战。球穿过中线金色区域会加速，先得 5 分获胜。按 Esc 或点击计分按钮暂停，在菜单中勾选 Faster CPU 可提高电脑挡板的移动速度。缩放窗口可检查控件与鼠标位置是否对齐。`make check` 会在双倍尺寸的隐藏窗口中模拟点击并验证游戏状态。
 
 宿主已有 `SDL_Window` 和对应的 `SDL_Renderer` 时，在主线程调用 `sdlgui_init_embedded()`。SDLGUI 借用这两个对象，沿用宿主的视口、逻辑分辨率、垂直同步和语言环境。当前只支持一个活动的 SDLGUI 界面。
 
@@ -537,3 +540,5 @@ sudo pacman -S base base-devel git python sdl3 sdl3_ttf sdl3_image fontconfig
 - `-Wall -Wextra -Wshadow` 无警告
 - 确保 `make check` 通过
 - 明确说明该修改是否会导致原有的函数声明和结构体发生改变
+
+嵌入视频或远程桌面时，可用 `sdlgui_fit_rect()` 等比居中显示，再用 `sdlgui_rect_pixel()` 将逻辑坐标转换为源像素坐标。

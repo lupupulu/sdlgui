@@ -78,6 +78,14 @@
 <param name="Local" value="html/sdlgui/sdlgui_prepare_assets.html">
 </OBJECT>
 <LI><OBJECT type="text/sitemap">
+<param name="Name" value="sdlgui_fit_rect">
+<param name="Local" value="html/sdlgui/sdlgui_fit_rect.html">
+</OBJECT>
+<LI><OBJECT type="text/sitemap">
+<param name="Name" value="sdlgui_rect_pixel">
+<param name="Local" value="html/sdlgui/sdlgui_rect_pixel.html">
+</OBJECT>
+<LI><OBJECT type="text/sitemap">
 <param name="Name" value="SDLGUI_DEFAULT_WINDOW_FLAG">
 <param name="Local" value="html/sdlgui/SDLGUI_DEFAULT_WINDOW_FLAG.html">
 </OBJECT>

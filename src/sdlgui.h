@@ -161,6 +161,11 @@ int sdlgui_get_mouse_x2(void);
 int sdlgui_handle_event(const SDL_Event *event);
 /* 在宿主绘制场景后更新并叠加 UI，不清屏、不提交帧。 */
 void sdlgui_render_overlay(void);
+/* 等比居中放入逻辑区域，尺寸无效时返回空矩形。 */
+SDL_FRect sdlgui_fit_rect(SDL_FRect bounds,int width,int height);
+/* 将逻辑坐标映射到源像素，留白区域返回 0。 */
+int sdlgui_rect_pixel(SDL_FRect rect,int width,int height,float x,float y,int *px,int *py);
+
 /* 依次更新并呈现所有独立窗口，帧末回收已请求关闭的附加窗口。 */
 void sdlgui_render_frame(void);
 /* macOS 拖动窗口边缘时的 live resize 事件 watch。 */

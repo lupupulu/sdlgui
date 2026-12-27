@@ -28,6 +28,8 @@ html/sdlgui/sdlgui_quit.html
 html/sdlgui/sdlgui_message.html
 html/sdlgui/sdlgui_set_min_window_size.html
 html/sdlgui/sdlgui_prepare_assets.html
+html/sdlgui/sdlgui_fit_rect.html
+html/sdlgui/sdlgui_rect_pixel.html
 html/sdlgui/SDLGUI_DEFAULT_WINDOW_FLAG.html
 html/sdlgui/SDLGUI_THEME_PATH.html
 html/sdlgui/SDLGUI_LOCAL_LOCALE_PATH.html

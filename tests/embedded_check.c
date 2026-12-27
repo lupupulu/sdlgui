@@ -14,6 +14,11 @@
 }while(0)
 
 int main(void){
+    SDL_FRect fit=sdlgui_fit_rect((SDL_FRect){.w=320,.h=240},640,360);
+    int x,y;
+    CHECK(fit.y==30&&fit.h==180);
+    CHECK(!sdlgui_rect_pixel(fit,640,360,0,29,&x,&y));
+    CHECK(sdlgui_rect_pixel(fit,640,360,160,120,&x,&y)&&x==320&&y==180);
     SDL_Window *w=NULL;
     SDL_Renderer *r=NULL;
     CHECK(SDL_Init(SDL_INIT_VIDEO)&&TTF_Init());

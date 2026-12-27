@@ -1258,3 +1258,21 @@ void sdlgui_disable_live_resize(void){
         live_resize=0;
     }
 }
+
+SDL_FRect sdlgui_fit_rect(SDL_FRect bounds,int width,int height){
+    if(width<=0||height<=0||bounds.w<=0||bounds.h<=0){
+        return (SDL_FRect){0};
+    }
+    float scale=SDL_min(bounds.w/width,bounds.h/height);
+    float w=width*scale,h=height*scale;
+    return (SDL_FRect){.x=bounds.x+(bounds.w-w)/2,.y=bounds.y+(bounds.h-h)/2,.w=w,.h=h};
+}
+
+int sdlgui_rect_pixel(SDL_FRect rect,int width,int height,float x,float y,int *px,int *py){
+    if(!px||!py||width<=0||height<=0||!(x>=rect.x&&x<rect.x+rect.w&&y>=rect.y&&y<rect.y+rect.h)){
+        return 0;
+    }
+    *px=SDL_min((int)((x-rect.x)/rect.w*width),width-1);
+    *py=SDL_min((int)((y-rect.y)/rect.h*height),height-1);
+    return 1;
+}
