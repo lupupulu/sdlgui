@@ -159,7 +159,7 @@ build/theme-check: tests/theme_check.c build/libsdlgui.a
 	$(CC) $(LDFLAGS) $(CPPFLAGS) $(CFLAGS) $< build/libsdlgui.a -o $@ $(LDLIBS)
 
 # 主题检查工具：报告主题位置、可用性和字体路径。
-build/sdlgui-theme-check: src/sdlgui_theme_check/main.c build/libsdlgui.a
+build/sdlgui-theme-check: src/sdlgui-theme-check/main.c build/libsdlgui.a
 	$(CC) $(LDFLAGS) $(CPPFLAGS) $(CFLAGS) $< build/libsdlgui.a -o $@ $(LDLIBS)
 
 build/embedded-check: tests/embedded_check.c build/libsdlgui.a
