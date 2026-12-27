@@ -61,15 +61,10 @@ void vwindow_close(vwindow_t *vwindow);
 
 typedef void(*vwindow_confirm_callback_func)(vwindow_confirm_t*,int);
 
-#define VWINDOW_CONFIRM_DEFAULT_WIDTH 480.0f
-#define VWINDOW_CONFIRM_DEFAULT_HEIGHT 640.0f
-#define VWINDOW_CONFIRM_MIN_WIDTH 320.0f
-#define VWINDOW_CONFIRM_MIN_HEIGHT 240.0f
-
 /* 文本确认窗口：从 parent 节点找到所属窗口和根布局；窄模式挂接并打开从下向上
  * 滑入的内嵌子窗口，宽模式创建默认尺寸和 SDLGUI_DEFAULT_WINDOW_FLAG 的独立窗口
- * 并强制使用宽样式；默认和最小尺寸读取主题的 vwindow_confirm.default_width、
- * default_height、min_width、min_height，缺失时使用本头文件的默认值。checkbox 为
+ * 并强制使用宽样式；默认和最小尺寸读取主题的 confirm.default_width、
+ * default_height、min_width、min_height，缺失时使用内置默认值。checkbox 为
  * NULL 时不创建复选框，非 NULL（包括空串）时创建复选框，非空字符串作为复选框标签。
  * 取消或确认按钮触发后回调 callback(窗口,confirm)，confirm 为 1 表示确认、0 表示
  * 取消，随后自动关闭窗口；回调为 NULL 时只关闭。 */
@@ -89,13 +84,11 @@ vwindow_confirm_t *vwindow_confirm_create(void *parent,const char *title,
 
 typedef void(*vwindow_message_box_callback_func)(vwindow_message_box_t*,int);
 
-#define VWINDOW_MESSAGE_BOX_DEFAULT_WIDTH 240.0f
-#define VWINDOW_MESSAGE_BOX_DEFAULT_HEIGHT 80.0f
-
 /* 基础消息框：类似 Windows 消息框，显示一条可换行、可选择的文本和取消/确认
- * 按钮，没有复选框。窄模式从下向上滑入，宽模式创建默认固定尺寸且不可调整大小
- * 的独立窗口并强制使用宽样式。按钮触发后先关闭窗口，再回调 callback(窗口,confirm)，
- * confirm 为 1 表示确认、0 表示取消。 */
+ * 按钮，没有复选框。窄模式从下向上滑入，宽度取宿主根宽度的 message_box.max_width_offset
+ * 倍；宽模式创建宽度为 message_box.width 的不可调整大小独立窗口并强制使用宽样式，
+ * 高度按文本自适应。按钮触发后先关闭窗口，再回调 callback(窗口,confirm)，confirm 为
+ * 1 表示确认、0 表示取消。 */
 struct vwindow_message_box_t{
     vwindow_t l;
     layout_label_t *message;

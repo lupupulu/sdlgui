@@ -245,7 +245,7 @@ static void vwindow_confirm_accept_click(int status,void *data){
     }
 }
 
-static float vwindow_confirm_size(const char *key,float fallback){
+static float vwindow_theme_size(const char *key,float fallback){
     float size=theme_get_size(key);
     return size>0.0f?size:fallback;
 }
@@ -254,14 +254,10 @@ vwindow_confirm_t *vwindow_confirm_create(void *parent,const char *title,
     const char *text,const char *checkbox,const char *cancel_text,const char *confirm_text,
     vwindow_confirm_callback_func callback,void *data){
     /* 窄模式的内容从下向上滑入；确认窗口不允许点背景直接关闭。 */
-    float default_width=vwindow_confirm_size("vwindow_confirm.default_width",
-        VWINDOW_CONFIRM_DEFAULT_WIDTH);
-    float default_height=vwindow_confirm_size("vwindow_confirm.default_height",
-        VWINDOW_CONFIRM_DEFAULT_HEIGHT);
-    float min_width=vwindow_confirm_size("vwindow_confirm.min_width",
-        VWINDOW_CONFIRM_MIN_WIDTH);
-    float min_height=vwindow_confirm_size("vwindow_confirm.min_height",
-        VWINDOW_CONFIRM_MIN_HEIGHT);
+    float default_width=vwindow_theme_size("confirm.default_width",480.0f);
+    float default_height=vwindow_theme_size("confirm.default_height",640.0f);
+    float min_width=vwindow_theme_size("confirm.min_width",320.0f);
+    float min_height=vwindow_theme_size("confirm.min_height",240.0f);
     vwindow_confirm_t *view=(vwindow_confirm_t *)vwindow_create(sizeof(*view),parent,title,
         SDLGUI_DEFAULT_WINDOW_FLAG,(int)SDL_roundf(min_width),(int)SDL_roundf(min_height),
         LAYOUT_SUBWINDOW_ENTER_BOTTOM,LAYOUT_SUBWINDOW_DISMISS_NONE,
@@ -374,13 +370,41 @@ static void vwindow_message_box_confirm_click(int status,void *data){
 vwindow_message_box_t *vwindow_message_box_create(void *parent,const char *title,
     const char *message,const char *cancel_text,const char *confirm_text,
     vwindow_message_box_callback_func callback,void *data){
-    /* 消息框固定大小：沿用默认标志，但不设置可调整大小。 */
+    float width=vwindow_theme_size("message_box.width",240.0f);
+    float width_offset=vwindow_theme_size("message_box.max_width_offset",0.85f);
+    width_offset=SDL_min(1.0f,width_offset);
+    float margin=16.0f;
+    float gap=8.0f;
+    float button_height=theme_get_size("button.height");
+    if(button_height<1.0f){
+        button_height=1.0f;
+    }
+    TTF_Font *font=theme_obtain_font(theme_get_font(TEXT_CONTEXT),
+        theme_get_text_size(TEXT_CONTEXT));
+    layout_window_t *owner=vwindow_parent_window(parent);
+    if(owner==NULL){
+        SDL_SetError(_("VWindow host window not found"));
+        return NULL;
+    }
+    int embedded=owner->window_mode==LAYOUT_WINDOW_NARROW;
+    float top=embedded?12.0f:8.0f;
+    float bottom=embedded?12.0f:10.0f;
+    float content_width=width;
+    if(embedded){
+        layout_t *owner_root=sdlgui_window_root(owner);
+        float owner_width=owner_root!=NULL?owner_root->width:0.0f;
+        content_width=SDL_max(1.0f,owner_width*width_offset);
+    }
+    float label_width=SDL_max(1.0f,content_width-margin*2.0f);
+    float label_height=vwindow_message_measure(font,message,label_width);
+    float content_height=top+label_height+gap+button_height+bottom;
+    /* 消息框固定宽度和非可调整标志；高度按文本测量结果自适应。 */
     SDL_WindowFlags flags=SDLGUI_DEFAULT_WINDOW_FLAG&~SDL_WINDOW_RESIZABLE;
     vwindow_message_box_t *view=(vwindow_message_box_t *)vwindow_create(sizeof(*view),
         parent,title,flags,
-        (int)VWINDOW_MESSAGE_BOX_DEFAULT_WIDTH,(int)VWINDOW_MESSAGE_BOX_DEFAULT_HEIGHT,
+        (int)SDL_roundf(width),(int)SDL_roundf(content_height),
         LAYOUT_SUBWINDOW_ENTER_BOTTOM,LAYOUT_SUBWINDOW_DISMISS_NONE,
-        VWINDOW_MESSAGE_BOX_DEFAULT_WIDTH,VWINDOW_MESSAGE_BOX_DEFAULT_HEIGHT,
+        embedded?content_width:width,content_height,
         ALIGN_POS_TOP_LEFT,ALIGN_SIZE_FILL);
     if(view==NULL){
         return NULL;
@@ -399,50 +423,20 @@ vwindow_message_box_t *vwindow_message_box_create(void *parent,const char *title
         window->forced_window_mode=LAYOUT_WINDOW_WIDE;
         layout_root_resize((int)layout_root_width(),(int)layout_root_height());
     }
-
-    float margin=16.0f;
-    float gap=8.0f;
-    float bottom=10.0f;
-    float label_y=8.0f;
-    float label_width=SDL_max(1.0f,VWINDOW_MESSAGE_BOX_DEFAULT_WIDTH-margin*2.0f);
-    float label_height=1.0f;
-    float button_width=1.0f;
-    TTF_Font *font=theme_obtain_font(theme_get_font(TEXT_CONTEXT),
-        theme_get_text_size(TEXT_CONTEXT));
     if(vwindow_is_embedded(&view->l)){
         layout_subwindow_t *subwindow=(layout_subwindow_t *)&view->l;
         subwindow->duration=0;
-        float top=12.0f;
-        bottom=12.0f;
-        float button_height=theme_get_size("button.height");
-        if(button_height<1.0f){
-            button_height=1.0f;
-        }
-        float content_width=layout_root_width()*0.85f;
-        label_width=SDL_max(1.0f,content_width-margin*2.0f);
-        label_y=top;
-        label_height=vwindow_message_measure(font,message,label_width);
-        float content_height=top+label_height+gap+button_height+bottom;
         root->align_pos=ALIGN_POS_CENTER;
-        root->align_size=ALIGN_SIZE(ALIGN_SCALE,ALIGN_FIXED,0.85f,content_height);
+        root->align_size=ALIGN_SIZE(ALIGN_SCALE,ALIGN_FIXED,width_offset,content_height);
         layout_align((sublayout_t *)root);
-        button_width=SDL_min(140.0f,
-            (content_width-margin*2.0f-gap)/2.0f);
-    }else{
-        float button_height=theme_get_size("button.height");
-        if(button_height<1.0f){
-            button_height=1.0f;
-        }
-        float reserved=8.0f+button_height+bottom+6.0f;
-        label_height=SDL_max(1.0f,VWINDOW_MESSAGE_BOX_DEFAULT_HEIGHT-reserved);
-        button_width=SDL_min(140.0f,
-            (VWINDOW_MESSAGE_BOX_DEFAULT_WIDTH-margin*2.0f-gap)/2.0f);
     }
+    float button_width=SDL_min(140.0f,
+        (content_width-margin*2.0f-gap)/2.0f);
     if(button_width<1.0f){
         button_width=1.0f;
     }
     view->message=layout_label_create(root,label_width,label_height,
-        ALIGN_POS(ALIGN_START,ALIGN_START,margin,label_y),
+        ALIGN_POS(ALIGN_START,ALIGN_START,margin,top),
         ALIGN_SIZE(ALIGN_OFFSET,ALIGN_FIXED,-margin*2.0f,label_height),
         ALIGN_POS_TOP_LEFT,font,message,theme_get_text_color(TEXT_CONTEXT)
     );

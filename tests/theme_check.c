@@ -32,10 +32,12 @@ int main(void){
     CHECK(theme_get_size("controller_point.speed")==600.0f);
     CHECK(theme_get_size("controller_point.scroll_speed")==10.0f);
     CHECK(theme_get_time("controller_point.animation_time")==150);
-    CHECK(theme_get_size("vwindow_confirm.default_width")==480.0f);
-    CHECK(theme_get_size("vwindow_confirm.default_height")==640.0f);
-    CHECK(theme_get_size("vwindow_confirm.min_width")==320.0f);
-    CHECK(theme_get_size("vwindow_confirm.min_height")==240.0f);
+    CHECK(theme_get_size("confirm.default_width")==480.0f);
+    CHECK(theme_get_size("confirm.default_height")==640.0f);
+    CHECK(theme_get_size("confirm.min_width")==320.0f);
+    CHECK(theme_get_size("confirm.min_height")==240.0f);
+    CHECK(theme_get_size("message_box.width")==240.0f);
+    CHECK(theme_get_size("message_box.max_width_offset")==0.85f);
     CHECK(theme_get_size("button.rrect")==0.0f);
     CHECK(theme_get_size("item.height")==40.0f);
     CHECK(theme_get_text_size(TEXT_TITLE)==18.0f);
@@ -64,7 +66,8 @@ int main(void){
 
     CHECK(load_theme("version='0.0.4'\nname='current'\ntext_size=[18,14,13,10]\n"
         "[button]\nheight=26\nanimation_time=4294967297\n[slider]\nwidth=11\n"
-        "[vwindow_confirm]\ndefault_width=400\ndefault_height=500\nmin_width=300\nmin_height=200\n"
+        "[confirm]\ndefault_width=400\ndefault_height=500\nmin_width=300\nmin_height=200\n"
+        "[message_box]\nwidth=300\nmax_width_offset=0.8\n"
         "[slices]\ncurrent='test-slice.toml'\n",palette));
     CHECK(theme_select_slice("current"));
     CHECK(theme_get_color("color.2")==0x333333FF);
@@ -72,10 +75,12 @@ int main(void){
     CHECK(theme_get_size("progress.height")==0.0f);
     CHECK(theme_get_size("button.height")==26.0f);
     CHECK(theme_get_time("button.animation_time")==UINT64_C(4294967297));
-    CHECK(theme_get_size("vwindow_confirm.default_width")==400.0f);
-    CHECK(theme_get_size("vwindow_confirm.default_height")==500.0f);
-    CHECK(theme_get_size("vwindow_confirm.min_width")==300.0f);
-    CHECK(theme_get_size("vwindow_confirm.min_height")==200.0f);
+    CHECK(theme_get_size("confirm.default_width")==400.0f);
+    CHECK(theme_get_size("confirm.default_height")==500.0f);
+    CHECK(theme_get_size("confirm.min_width")==300.0f);
+    CHECK(theme_get_size("confirm.min_height")==200.0f);
+    CHECK(theme_get_size("message_box.width")==300.0f);
+    CHECK(theme_get_size("message_box.max_width_offset")==0.8f);
     CHECK(theme_get_text_size(TEXT_DESCRIPTION)==10.0f);
     CHECK(theme_get_color_at("item.background",0,0)==0x123456FF);
     CHECK(theme_get_color_at("item.background",1,0)==0x654321FF);

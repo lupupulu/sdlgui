@@ -400,12 +400,14 @@ static int check_vwindow(layout_window_t *main,SDL_WindowID id){
     layout_window_t *text_window=vwindow_window(&text->l);
     CHECK(text_window!=NULL&&text_window->forced_window_mode==LAYOUT_WINDOW_WIDE);
     layout_root_update();
-    CHECK(layout_root_width()==VWINDOW_CONFIRM_DEFAULT_WIDTH&&
-        layout_root_height()==VWINDOW_CONFIRM_DEFAULT_HEIGHT&&
+    float confirm_width=theme_get_size("confirm.default_width");
+    float confirm_height=theme_get_size("confirm.default_height");
+    CHECK(layout_root_width()==confirm_width&&
+        layout_root_height()==confirm_height&&
         layout_window_mode()==LAYOUT_WINDOW_WIDE);
     SDL_GetWindowMinimumSize(sdlgui_get_window(),&min_width,&min_height);
-    CHECK(min_width==(int)VWINDOW_CONFIRM_MIN_WIDTH&&
-        min_height==(int)VWINDOW_CONFIRM_MIN_HEIGHT);
+    CHECK(min_width==(int)theme_get_size("confirm.min_width")&&
+        min_height==(int)theme_get_size("confirm.min_height"));
     layout_t *toggle=(layout_t *)text->checkbox->l.l.parent;
     CHECK(layout_is(toggle,WIDGET_CHECKBOX_TEXT)&&
         toggle->y+toggle->height<=layout_base(text->cancel)->y);
@@ -413,7 +415,7 @@ static int check_vwindow(layout_window_t *main,SDL_WindowID id){
     layout_root_update();
     CHECK(layout_window_mode()==LAYOUT_WINDOW_WIDE);
     SDL_SetWindowSize(sdlgui_get_window(),
-        (int)VWINDOW_CONFIRM_DEFAULT_WIDTH,(int)VWINDOW_CONFIRM_DEFAULT_HEIGHT);
+        (int)confirm_width,(int)confirm_height);
     layout_root_update();
     SDL_WindowID text_id=SDL_GetWindowID(sdlgui_get_window());
     sdlgui_render_frame();
@@ -440,13 +442,14 @@ static int check_vwindow(layout_window_t *main,SDL_WindowID id){
     layout_window_t *box_window=vwindow_window(&box->l);
     CHECK(box_window!=NULL&&box_window->forced_window_mode==LAYOUT_WINDOW_WIDE);
     layout_root_update();
-    CHECK(layout_root_width()==VWINDOW_MESSAGE_BOX_DEFAULT_WIDTH&&
-        layout_root_height()==VWINDOW_MESSAGE_BOX_DEFAULT_HEIGHT&&
+    float box_width=theme_get_size("message_box.width");
+    float box_height=layout_root_height();
+    CHECK(layout_root_width()==box_width&&
+        box_height>layout_base(box->confirm)->height&&
         layout_window_mode()==LAYOUT_WINDOW_WIDE);
     CHECK((SDL_GetWindowFlags(sdlgui_get_window())&SDL_WINDOW_RESIZABLE)==0);
     SDL_GetWindowMinimumSize(sdlgui_get_window(),&min_width,&min_height);
-    CHECK(min_width==(int)VWINDOW_MESSAGE_BOX_DEFAULT_WIDTH&&
-        min_height==(int)VWINDOW_MESSAGE_BOX_DEFAULT_HEIGHT);
+    CHECK(min_width==(int)box_width&&min_height==(int)box_height);
     SDL_WindowID box_id=SDL_GetWindowID(sdlgui_get_window());
     layout_t *box_confirm=layout_base(box->confirm);
     subwindow_click(box_confirm->x+box_confirm->width/2.0f,
@@ -454,6 +457,25 @@ static int check_vwindow(layout_window_t *main,SDL_WindowID id){
     CHECK(box_result==1);
     sdlgui_render_frame();
     CHECK(sdlgui_window_find(box_id)==NULL);
+    CHECK(sdlgui_window_current()==main);
+
+    /* 消息框高度随文本自适应。 */
+    int long_result=-1;
+    vwindow_message_box_t *long_box=vwindow_message_box_create(layout_root_get_layout(),
+        "vwindow long message","第一行\n第二行\n第三行\n第四行\n第五行","取消","确认",
+        on_vwindow_message_box,&long_result);
+    CHECK(long_box!=NULL);
+    CHECK(!vwindow_is_embedded(&long_box->l));
+    CHECK(vwindow_set_current(&long_box->l));
+    layout_root_update();
+    CHECK(layout_root_width()==box_width&&layout_root_height()>box_height);
+    SDL_WindowID long_id=SDL_GetWindowID(sdlgui_get_window());
+    layout_t *long_confirm=layout_base(long_box->confirm);
+    subwindow_click(long_confirm->x+long_confirm->width/2.0f,
+        long_confirm->y+long_confirm->height/2.0f);
+    CHECK(long_result==1);
+    sdlgui_render_frame();
+    CHECK(sdlgui_window_find(long_id)==NULL);
     CHECK(sdlgui_window_current()==main);
 
     /* 窄模式在主窗口根布局上创建内嵌子窗口。 */
@@ -536,8 +558,9 @@ static int check_vwindow(layout_window_t *main,SDL_WindowID id){
     CHECK(vwindow_set_current(&narrow_box->l));
     layout_root_update();
     layout_t *narrow_box_root=vwindow_root(&narrow_box->l);
+    float box_offset=theme_get_size("message_box.max_width_offset");
     CHECK(narrow_box_root!=NULL&&
-        SDL_fabsf(narrow_box_root->width-narrow->l.width*0.85f)<0.5f&&
+        SDL_fabsf(narrow_box_root->width-narrow->l.width*box_offset)<0.5f&&
         narrow_box_root->height>layout_base(narrow_box->confirm)->height);
     layout_t *narrow_cancel=layout_base(narrow_box->cancel);
     subwindow_click(narrow_cancel->x+narrow_cancel->width/2.0f,
