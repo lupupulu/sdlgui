@@ -75,7 +75,7 @@ SHARED_LDFLAGS := -shared
 SHARED_RPATH := -Wl,-rpath,'$$ORIGIN'
 endif
 
-.PHONY: all shared prepare-cds test check clean android install uninstall package archlinux docs html chm
+.PHONY: all shared prepare-cds test game-test check clean android install uninstall package archlinux docs html chm
 all: build/libsdlgui.a build/sdlgui-theme-check
 shared: $(SHARED_LIB)
 
@@ -184,6 +184,12 @@ $(DOCS_STAMP): $(DOC_HEADERS) $(DOCGEN) $(NOTES) $(DOXYFILE) Makefile | build
 $(DOCS_CHM): $(DOCS_STAMP)
 	"$(PYTHON)" -c "import os,shutil,subprocess,sys; tool=shutil.which(sys.argv[1]); tool or sys.exit('chmcmd not found: '+sys.argv[1]); subprocess.run([os.path.abspath(tool),'--no-html-scan','sdlgui.hhp'],cwd='docs',check=True); sys.exit(0 if os.path.getsize(sys.argv[2]) else 1)" "$(CHMCMD)" "$(DOCS_CHM)"
 
+build/game-test: tests/game_test.c build/libsdlgui.a
+	$(CC) $(LDFLAGS) $(CPPFLAGS) $(CFLAGS) $< build/libsdlgui.a -o $@ $(LDLIBS)
+
+game-test: build/game-test
+	./build/game-test
+
 build/embedded-check: tests/embedded_check.c build/libsdlgui.a
 	$(CC) $(LDFLAGS) $(CPPFLAGS) $(CFLAGS) $< build/libsdlgui.a -o $@ $(LDLIBS)
 
@@ -195,8 +201,9 @@ build/window-check: tests/window_check.c build/libsdlgui.a
 
 # 自动检查使用固定样例，交互展示页遵循构建模式。
 check: export SDLGUI_THEME_PATH := $(CURDIR)/assets
-check: build/window-check build/showcase build/showcase-shared build/locale-check build/theme-check build/sdlgui-theme-check build/embedded-check build/vlist-check
+check: build/window-check build/showcase build/showcase-shared build/locale-check build/theme-check build/sdlgui-theme-check build/embedded-check build/vlist-check build/game-test
 	SDL_VIDEODRIVER=dummy SDL_RENDER_DRIVER=software ./build/embedded-check
+	SDL_VIDEODRIVER=dummy SDL_RENDER_DRIVER=software ./build/game-test --check
 	SDL_VIDEODRIVER=dummy SDL_RENDER_DRIVER=software ./build/window-check
 	./build/theme-check
 	sh tests/locale_check.sh
@@ -211,4 +218,4 @@ test: build/showcase
 clean:
 	rm -rf build docs
 
--include $(OBJS:.o=.d) build/showcase.d build/showcase-shared.d build/locale-check.d build/theme-check.d build/sdlgui-theme-check.d build/embedded-check.d build/vlist-check.d build/window-check.d
+-include $(OBJS:.o=.d) build/showcase.d build/showcase-shared.d build/locale-check.d build/theme-check.d build/sdlgui-theme-check.d build/game-test.d build/embedded-check.d build/vlist-check.d build/window-check.d
