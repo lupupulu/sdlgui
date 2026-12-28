@@ -1234,6 +1234,28 @@ widget_selector_t *widget_selector_create_title(void *parent,align_pos_t align_p
 
 /* ---- tabs ---- */
 
+static void widget_tabs_page_state(widget_tabs_t *tabs,layout_t *page,int selected){
+    if(!layout_is(tabs->l.parent,WIDGET_SIDEBAR)||
+        ((widget_sidebar_t *)tabs->l.parent)->tabs!=tabs){
+        page->enable=selected;
+        page->active=selected;
+        return;
+    }
+
+    int suspended=!selected;
+    if(!page->suspend_initialized||page->suspended!=suspended){
+        page->suspended=suspended;
+        page->suspend_initialized=1;
+        page->active=selected;
+        if(layout_dispatch(page,LAYOUT_EV_SUSPEND)==LAYOUT_EVENT_UNHANDLED){
+            page->enable=selected;
+        }
+        if(suspended){
+            page->active=0;
+        }
+    }
+}
+
 static void widget_tabs_show_page(widget_tabs_t *tabs,size_t index){
     if(tabs==NULL){
         return;
@@ -1245,9 +1267,7 @@ static void widget_tabs_show_page(widget_tabs_t *tabs,size_t index){
         if(page==NULL){
             continue;
         }
-        uint8_t selected=(i==index)?1u:0u;
-        page->enable=selected;
-        page->active=selected;
+        widget_tabs_page_state(tabs,page,i==index);
     }
 }
 
@@ -1387,9 +1407,7 @@ static int widget_tabs_attach_page(widget_tabs_t *tabs,layout_t *page,size_t ind
 
     page->align_pos=ALIGN_POS_FREE;
     page->align_size=ALIGN_SIZE_FIXED;
-    uint8_t selected=(index==tabs->now_page)?1u:0u;
-    page->enable=selected;
-    page->active=selected;
+    widget_tabs_page_state(tabs,page,index==tabs->now_page);
     return 1;
 }
 
@@ -2001,19 +2019,209 @@ static void widget_free_text(draft_text_t *text){
     }
 }
 
+static void widget_sidebar_free_items(widget_sidebar_entry_t *entries,size_t count){
+    for(size_t i=0;i<count;i++){
+        draft_icon_text_clear(entries[i].draft);
+        free(entries[i].draft);
+        SDL_free(entries[i].icon);
+    }
+    free(entries);
+}
+
+static int widget_sidebar_copy_items(widget_sidebar_entry_t *entries,const widget_sidebar_item_t *items,size_t count){
+    TTF_Font *font=theme_obtain_font(theme_get_font(TEXT_CONTEXT),theme_get_text_size(TEXT_CONTEXT));
+    if(font==NULL){
+        return 0;
+    }
+    for(size_t i=0;i<count;i++){
+        if(items[i].icon!=NULL){
+            entries[i].icon=SDL_strdup(items[i].icon);
+            if(entries[i].icon==NULL){
+                return 0;
+            }
+        }
+        entries[i].draft=draft_create_icon_text(
+            ALIGN_POS_FREE,ALIGN_SIZE_FIXED,
+            theme_obtain_icon(items[i].icon,WIDGET_SIDEBAR_ICON_SIZE),WIDGET_SIDEBAR_ICON_SIZE,WIDGET_SIDEBAR_ICON_GAP,
+            font,items[i].text,theme_get_text_color(TEXT_CONTEXT)
+        );
+        if(entries[i].draft==NULL){
+            return 0;
+        }
+    }
+    return 1;
+}
+
+static int widget_sidebar_same_item(const widget_sidebar_entry_t *a,const widget_sidebar_entry_t *b){
+    return SDL_strcmp(a->draft->text.context,b->draft->text.context)==0&&
+        (a->icon==b->icon||(a->icon&&b->icon&&SDL_strcmp(a->icon,b->icon)==0));
+}
+
+/* 先准备新条目和页面映射，所有分配成功后再转移所有权。单项操作按索引
+ * 移动页面；整体替换时先匹配原项，再把同位置未匹配的条目视为改名。 */
+static int widget_sidebar_replace(widget_sidebar_t *view,size_t index,size_t removed,
+    const widget_sidebar_item_t *items,size_t added,int reorder){
+    if(view==NULL||view->l.window_id!=layout_base(sdlgui_window_current())->window_id||
+        index>view->count||removed>view->count-index||(added&&!items)||
+        added>SIZE_MAX/sizeof(widget_sidebar_entry_t)-(view->count-removed)){
+        return 0;
+    }
+    size_t count=view->count-removed+added;
+    widget_tabs_t *tabs=view->tabs;
+    widget_sidebar_entry_t *entries=count?calloc(count,sizeof(*entries)):NULL;
+    layout_t **pages=count?calloc(count,sizeof(*pages)):NULL;
+    size_t *source=count?malloc(count*sizeof(*source)):NULL;
+    uint8_t *used=reorder&&view->count?calloc(view->count,1):NULL;
+    /* 显式指定的页面优先，防止同名项抢占或重复接管同一布局。 */
+    int valid=1;
+    if(pages&&source){
+        for(size_t i=0;i<added;i++){
+            layout_t *page=items[i].layout;
+            if(!page){
+                continue;
+            }
+            source[index+i]=WIDGET_SIDEBAR_NONE;
+            for(size_t j=0;j<i;j++){
+                if(items[j].layout==page){
+                    valid=0;
+                }
+            }
+            for(size_t j=0;j<tabs->page_count;j++){
+                if(tabs->pages[j]==page){
+                    source[index+i]=j;
+                    if(!reorder&&j!=index+i){
+                        valid=0;
+                    }else if(used&&j<view->count){
+                        used[j]=1;
+                    }
+                }
+            }
+            pages[index+i]=page;
+        }
+    }
+    if(!valid||(count&&(!entries||!pages||!source))||(reorder&&view->count&&!used)||
+        (added&&!widget_sidebar_copy_items(entries+index,items,added))||
+        !layout_attach_batch(&tabs->l,pages,count)){
+        if(entries){
+            widget_sidebar_free_items(entries,count);
+        }
+        free(pages);
+        free(source);
+        free(used);
+        return 0;
+    }
+
+    for(size_t i=0;i<count;i++){
+        if(i<index){
+            source[i]=i;
+        }else if(i>=index+added){
+            source[i]=i-added+removed;
+        }else if(pages[i]){
+            continue;
+        }else if(!reorder){
+            source[i]=i-index<removed?i:WIDGET_SIDEBAR_NONE;
+        }else{
+            source[i]=WIDGET_SIDEBAR_NONE;
+            for(size_t j=0;j<view->count;j++){
+                if(!used[j]&&widget_sidebar_same_item(&entries[i],&view->items[j])){
+                    source[i]=j;
+                    used[j]=1;
+                    break;
+                }
+            }
+        }
+    }
+
+    size_t selected=count?SDL_min(tabs->now_page,count-1):0;
+    int retained=0;
+    for(size_t i=0;i<count;i++){
+        size_t old=source[i];
+        if(reorder&&!pages[i]&&old==WIDGET_SIDEBAR_NONE&&i<view->count&&!used[i]){
+            old=i;
+        }
+        if(old==WIDGET_SIDEBAR_NONE){
+            continue;
+        }
+        if(entries[i].draft==NULL){
+            entries[i]=view->items[old];
+            view->items[old]=(widget_sidebar_entry_t){0};
+        }
+        if(old<tabs->page_count){
+            pages[i]=tabs->pages[old];
+            tabs->pages[old]=NULL;
+        }
+        if(old==tabs->now_page){
+            retained=1;
+            selected=i;
+        }
+    }
+    free(source);
+    free(used);
+
+    /* 删除当前页时优先选择其后的有效页面，跳过尚未挂接内容的空槽。 */
+    if(!retained&&count&&!pages[selected]){
+        size_t next=selected;
+        while(next<count&&!pages[next]){
+            next++;
+        }
+        if(next<count){
+            selected=next;
+        }else{
+            while(next>0&&!pages[next-1]){
+                next--;
+            }
+            if(next){
+                selected=next-1;
+            }
+        }
+    }
+
+    layout_t **old_pages=tabs->pages;
+    size_t old_count=tabs->page_count;
+    widget_sidebar_free_items(view->items,view->count);
+    view->items=entries;
+    view->count=count;
+    tabs->pages=pages;
+    tabs->page_count=count;
+    view->owns_press=0;
+    view->pressed=WIDGET_SIDEBAR_NONE;
+    widget_sidebar_set_hover(view,WIDGET_SIDEBAR_NONE);
+    widget_tabs_show_page(tabs,selected);
+    widget_sidebar_update(view);
+    widget_tabs_update(tabs);
+    for(size_t i=old_count;i>0;i--){
+        layout_t *page=old_pages[i-1];
+        if(page!=NULL){
+            layout_detach(page);
+            layout_delete(page);
+        }
+    }
+    free(old_pages);
+    return 1;
+}
+
+int widget_sidebar_set_items(widget_sidebar_t *sidebar,const widget_sidebar_item_t *items,size_t count){
+    return sidebar&&widget_sidebar_replace(sidebar,0,sidebar->count,items,count,1);
+}
+
+int widget_sidebar_set_item(widget_sidebar_t *sidebar,size_t index,const widget_sidebar_item_t *item){
+    return widget_sidebar_replace(sidebar,index,1,item,1,0);
+}
+
+int widget_sidebar_add_item(widget_sidebar_t *sidebar,const widget_sidebar_item_t *item){
+    return sidebar&&widget_sidebar_replace(sidebar,sidebar->count,0,item,1,0);
+}
+
+int widget_sidebar_remove_item(widget_sidebar_t *sidebar,size_t index){
+    return widget_sidebar_replace(sidebar,index,1,NULL,0,0);
+}
+
 static void widget_sidebar_clear(void *p){
     widget_sidebar_t *view=p;
     draft_texture_clear(view->alternate_icon);
     free(view->alternate_icon);
     widget_free_text(view->brand);
-    for(size_t i=0;i<view->count;i++){
-        if(view->items[i].draft!=NULL){
-            draft_icon_text_clear(view->items[i].draft);
-            free(view->items[i].draft);
-        }
-        SDL_free(view->items[i].icon);
-    }
-    free(view->items);
+    widget_sidebar_free_items(view->items,view->count);
 }
 
 static draft_text_t *widget_sidebar_create_text(TTF_Font *font,const char *text,float width,uint32_t color){
@@ -2044,12 +2252,11 @@ const layout_type_t widget_sidebar_type[]={WIDGET_SIDEBAR,LAYOUT_DEFAULT,TYPE_EN
 
 widget_sidebar_t *widget_sidebar_create(layout_t *parent,align_pos_t align_pos,align_size_t align_size,float content_min_width,
     const char *title,const widget_sidebar_item_t *items,size_t count){
-    if(parent==NULL||items==NULL||count==0||count>=WIDGET_SIDEBAR_TOGGLE){
+    if(parent==NULL||(count&&!items)||count>SIZE_MAX/sizeof(widget_sidebar_entry_t)){
         return NULL;
     }
     TTF_Font *title_font=theme_obtain_font(theme_get_font(TEXT_SUBTITLE),theme_get_text_size(TEXT_SUBTITLE));
-    TTF_Font *font=theme_obtain_font(theme_get_font(TEXT_CONTEXT),theme_get_text_size(TEXT_CONTEXT));
-    if(title_font==NULL||font==NULL){
+    if(title_font==NULL){
         return NULL;
     }
 
@@ -2067,10 +2274,9 @@ widget_sidebar_t *widget_sidebar_create(layout_t *parent,align_pos_t align_pos,a
     view->hover=WIDGET_SIDEBAR_NONE;
     view->pressed=WIDGET_SIDEBAR_NONE;
     view->tabs=widget_tabs_create(&view->l,ALIGN_POS_FREE,ALIGN_SIZE_FIXED,NULL,NULL);
-    view->items=calloc(count,sizeof(*view->items));
     view->brand=widget_sidebar_create_text(title_font,title,WIDGET_SIDEBAR_MIN_WIDTH-62.0f,
         theme_get_text_color(TEXT_TITLE));
-    if(view->tabs==NULL||view->items==NULL||view->brand==NULL){
+    if(view->tabs==NULL||view->brand==NULL){
         goto fail;
     }
 
@@ -2092,21 +2298,9 @@ widget_sidebar_t *widget_sidebar_create(layout_t *parent,align_pos_t align_pos,a
     }
     view->alternate_icon->parent=(sublayout_t *)view->toggle;
 
-    view->count=count;
-    for(size_t i=0;i<count;i++){
-        view->items[i].icon=items[i].icon!=NULL?SDL_strdup(items[i].icon):NULL;
-        SDL_Texture *icon=theme_obtain_icon(items[i].icon,WIDGET_SIDEBAR_ICON_SIZE);
-        view->items[i].draft=draft_create_icon_text(
-            ALIGN_POS_FREE,ALIGN_SIZE_FIXED,
-            icon,WIDGET_SIDEBAR_ICON_SIZE,WIDGET_SIDEBAR_ICON_GAP,
-            font,items[i].text,theme_get_text_color(TEXT_CONTEXT)
-        );
-        if(view->items[i].draft==NULL||(items[i].icon!=NULL&&view->items[i].icon==NULL)){
-            goto fail;
-        }
+    if(!widget_sidebar_set_items(view,items,count)){
+        goto fail;
     }
-
-    widget_sidebar_update(view);
     return view;
 
 fail:
@@ -2558,7 +2752,7 @@ widget_slider_t *widget_slider_create(void *parent,align_pos_t align_pos,align_s
     (void)slider_pos;
     (void)slider_size;
 
-    layout_t *p=parent!=NULL?parent:layout_root_get_layout();
+    layout_t *p=parent!=NULL?parent:layout_root_get();
     float thickness=theme_get_size("slider.width");
     if(thickness<=0.0f){
         thickness=8.0f;
@@ -2753,7 +2947,7 @@ widget_textbox_t *widget_textbox_create(void *parent,float w,float h,align_pos_t
         return NULL;
     }
     widget_textbox_t *box=layout_create_typed(
-        widget_textbox_type,sizeof(*box),parent?parent:layout_root_get_layout(),
+        widget_textbox_type,sizeof(*box),parent?parent:layout_root_get(),
         w,h,widget_textbox_event,align_pos,align_size
     );
     if(!box){
@@ -2799,7 +2993,7 @@ static float widget_item_theme_height(void){
 }
 
 static float widget_item_parent_width(void *parent){
-    layout_t *p=parent!=NULL?(layout_t *)parent:layout_root_get_layout();
+    layout_t *p=parent!=NULL?(layout_t *)parent:layout_root_get();
     return p!=NULL?p->width:0.0f;
 }
 
@@ -3998,7 +4192,7 @@ void widget_menu_enable_at(widget_menu_t *menu,float x,float y){
     if(!menu->enabled){
         menu->l.enable=1;
         menu->l.active=1;
-        if(!layout_attach(&menu->l,layout_root_get_layout())){
+        if(!layout_attach(&menu->l,layout_root_get())){
             menu->l.enable=0;
             menu->l.active=0;
             return;
@@ -4114,7 +4308,7 @@ widget_message_t *widget_message_create(const char *text){
     }
 
     widget_message_t *view=layout_create_typed(widget_message_type,
-        sizeof(*view),layout_root_get_layout(),0.0f,0.0f,
+        sizeof(*view),layout_root_get(),0.0f,0.0f,
         widget_message_event,ALIGN_POS_BOTTOM,ALIGN_SIZE_FIXED
     );
     if(view==NULL){
@@ -4168,7 +4362,7 @@ static int widget_message_tick(widget_message_t *view,uint64_t now){
 }
 
 void widget_messages_update(void){
-    layout_t *root=layout_root_get_layout();
+    layout_t *root=layout_root_get();
     uint64_t now=SDL_GetTicks();
     float bottom=24.0f;
 

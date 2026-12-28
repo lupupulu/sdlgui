@@ -315,7 +315,6 @@ html/layout/layout_root_mouse.html
 html/layout/layout_root_update.html
 html/layout/layout_root_draw.html
 html/layout/layout_root_get.html
-html/layout/layout_root_get_layout.html
 html/layout/layout_root_width.html
 html/layout/layout_root_height.html
 html/layout/layout_quit.html
@@ -372,6 +371,10 @@ html/widget/widget_set_tabs.html
 html/widget/widget_set_tab.html
 html/widget/widget_sidebar_create.html
 html/widget/widget_sidebar_get_tabs.html
+html/widget/widget_sidebar_set_items.html
+html/widget/widget_sidebar_set_item.html
+html/widget/widget_sidebar_add_item.html
+html/widget/widget_sidebar_remove_item.html
 html/widget/widget_sidebar_set_collapsible.html
 html/widget/widget_sidebar_set_collapsed.html
 html/widget/widget_sidebar_handle_event.html

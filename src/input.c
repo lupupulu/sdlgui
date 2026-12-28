@@ -2011,7 +2011,7 @@ widget_input_t *widget_input_create(void *parent,float width,align_pos_t align_p
     input_change_func change_callback,void *change_data,
     input_callback_func submit_callback,void *submit_data){
     if(width<=0.0f){
-        layout_t *p=parent!=NULL?(layout_t *)parent:layout_root_get_layout();
+        layout_t *p=parent!=NULL?(layout_t *)parent:layout_root_get();
         width=p!=NULL?p->width:0.0f;
     }
     if(width<=0.0f){
@@ -2089,7 +2089,7 @@ widget_file_input_t *widget_file_input_create(void *parent,float width,align_pos
     input_change_func change_callback,void *change_data,
     input_callback_func submit_callback,void *submit_data){
     if(parent==NULL){
-        parent=layout_root_get_layout();
+        parent=layout_root_get();
     }
     if(width<=0.0f){
         width=layout_base(parent)->width;

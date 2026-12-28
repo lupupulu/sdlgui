@@ -1257,10 +1257,6 @@
 <param name="Local" value="html/layout/layout_root_get.html">
 </OBJECT>
 <LI><OBJECT type="text/sitemap">
-<param name="Name" value="layout_root_get_layout">
-<param name="Local" value="html/layout/layout_root_get_layout.html">
-</OBJECT>
-<LI><OBJECT type="text/sitemap">
 <param name="Name" value="layout_root_width">
 <param name="Local" value="html/layout/layout_root_width.html">
 </OBJECT>
@@ -1488,6 +1484,22 @@
 <LI><OBJECT type="text/sitemap">
 <param name="Name" value="widget_sidebar_get_tabs">
 <param name="Local" value="html/widget/widget_sidebar_get_tabs.html">
+</OBJECT>
+<LI><OBJECT type="text/sitemap">
+<param name="Name" value="widget_sidebar_set_items">
+<param name="Local" value="html/widget/widget_sidebar_set_items.html">
+</OBJECT>
+<LI><OBJECT type="text/sitemap">
+<param name="Name" value="widget_sidebar_set_item">
+<param name="Local" value="html/widget/widget_sidebar_set_item.html">
+</OBJECT>
+<LI><OBJECT type="text/sitemap">
+<param name="Name" value="widget_sidebar_add_item">
+<param name="Local" value="html/widget/widget_sidebar_add_item.html">
+</OBJECT>
+<LI><OBJECT type="text/sitemap">
+<param name="Name" value="widget_sidebar_remove_item">
+<param name="Local" value="html/widget/widget_sidebar_remove_item.html">
 </OBJECT>
 <LI><OBJECT type="text/sitemap">
 <param name="Name" value="widget_sidebar_set_collapsible">

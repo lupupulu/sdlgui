@@ -7,7 +7,7 @@
 <div class="breadcrumb"><a href="../index.html">SDLGUI 参考手册</a> / <a href="../sdlgui_common.html">sdlgui_common.h</a> / <a href="group-base.html">对齐与事件</a> / layout_event_t</div>
 <h1>layout_event_t</h1>
 <p class="meta"><span class="kind">枚举</span> · <a href="../sdlgui_common.html">sdlgui_common.h</a> · <a href="group-base.html">对齐与事件</a> · 定义于 <code>sdlgui_common.h:83</code></p>
-<p>布局事件类型：CLEAR 释放资源，UPDATE 更新布局，DRAW 绘制，MOUSE_UPDATE 更新鼠标状态，ANIMATE 推进动画，PARENT_UPDATE 表示父节点样式或挂接变化，WINDOW_MODE_CHANGED 表示窗口跨过宽窄分界（回调中用 <code>layout_window_mode()</code> 读取当前模式）。</p>
+<p>布局事件类型：CLEAR 释放资源，UPDATE 更新布局，DRAW 绘制，MOUSE_UPDATE 更新鼠标状态，ANIMATE 推进动画，PARENT_UPDATE 表示父节点样式或挂接变化，WINDOW_MODE_CHANGED 表示窗口跨过宽窄分界（回调中用 <code>layout_window_mode()</code> 读取当前模式）。SUSPEND 的 int 参数为 1 时挂起侧栏页面，为 0 时恢复。处理后由页面控制 enable，未处理时侧栏自动禁用或启用页面。</p>
 <pre class="language-c"><code>typedef enum {
     LAYOUT_EV_CLEAR,
     LAYOUT_EV_UPDATE,
@@ -16,6 +16,7 @@
     LAYOUT_EV_ANIMATE,
     LAYOUT_EV_PARENT_UPDATE,
     LAYOUT_EV_WINDOW_MODE_CHANGED,
+    LAYOUT_EV_SUSPEND,
 } layout_event_t;</code></pre>
 <h2>枚举值</h2>
 <table><tr><th>枚举值</th><th>值</th></tr>
@@ -26,6 +27,7 @@
 <tr><td><code>LAYOUT_EV_ANIMATE</code></td><td></td></tr>
 <tr><td><code>LAYOUT_EV_PARENT_UPDATE</code></td><td></td></tr>
 <tr><td><code>LAYOUT_EV_WINDOW_MODE_CHANGED</code></td><td></td></tr>
+<tr><td><code>LAYOUT_EV_SUSPEND</code></td><td></td></tr>
 </table>
 <div class="footer"><a href="../index.html">SDLGUI 参考手册</a> · <a href="../sdlgui_common.html">sdlgui_common.h</a> · <a href="group-base.html">对齐与事件</a></div>
 </body></html>

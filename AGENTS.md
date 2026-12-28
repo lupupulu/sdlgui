@@ -171,6 +171,7 @@ make docs               # 生成 docs/html 和 docs/SDLGUI.chm
 make package            # 用当前源码树制作 Arch Linux 包到 build/archlinux/
 ```
 
+- 每次修改不要都修改文档，当明确要求修改或合并/提交到main时再修改文档。
 - 开发时为所有编译加 `BUILD=DEBUG`；只有发布前才切换到 `BUILD=RELEASE` 验证。
 - 每次 `make` 都要保证没有警告和报错；修改后至少验证默认构建和 `make check`。
 - `make check` 使用固定样例，不需要显示服务器；`make test` 运行交互式展示页。

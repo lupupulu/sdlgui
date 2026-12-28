@@ -4,6 +4,7 @@
 #include "vwindow.h"
 #include "sdlgui_internal.h"
 #include <stdio.h>
+#include <stdarg.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -50,7 +51,7 @@ static int probe_event(void *p,layout_event_t ev,...){
 static layout_input_t *make_input(void){
     TTF_Font *font=theme_obtain_font(NULL,18);
     layout_input_t *input=layout_input_create(
-        layout_root_get_layout(),120,30,ALIGN_POS_CENTER,ALIGN_SIZE_FIXED,"",font,0xffffffff,32,NULL,NULL
+        layout_root_get(),120,30,ALIGN_POS_CENTER,ALIGN_SIZE_FIXED,"",font,0xffffffff,32,NULL,NULL
     );
     if(input){
         input->l.name="search";
@@ -63,7 +64,7 @@ static int check_controller_focus(void){
     SDL_Window *window=sdlgui_get_window();
     CHECK(window!=NULL&&(SDL_GetWindowFlags(window)&SDL_WINDOW_INPUT_FOCUS)!=0);
     widget_controller_point_t *main_point=widget_controller_point_create(
-        layout_root_get_layout(),ALIGN_POS_CENTER,ALIGN_SIZE_FIXED
+        layout_root_get(),ALIGN_POS_CENTER,ALIGN_SIZE_FIXED
     );
     CHECK(main_point!=NULL);
 
@@ -120,7 +121,7 @@ static int check_controller_focus(void){
     CHECK(other!=NULL);
     CHECK(sdlgui_window_set_current(other));
     widget_controller_point_t *other_point=widget_controller_point_create(
-        layout_root_get_layout(),ALIGN_POS_CENTER,ALIGN_SIZE_FIXED
+        layout_root_get(),ALIGN_POS_CENTER,ALIGN_SIZE_FIXED
     );
     CHECK(other_point!=NULL);
     CHECK(sdlgui_window_set_current(sdlgui_window_main()));
@@ -193,7 +194,7 @@ static int check_subwindow_directions(layout_t *root){
 }
 
 static int check_subwindow_dismiss(layout_window_t *window){
-    layout_t *root=layout_root_get_layout();
+    layout_t *root=layout_root_get();
     layout_subwindow_t *subwindow=layout_subwindow_create(root,
         LAYOUT_SUBWINDOW_ENTER_FADE,LAYOUT_SUBWINDOW_DISMISS_NONE,240,
         200.0f,150.0f,ALIGN_POS_CENTER,ALIGN_SIZE_FIXED);
@@ -316,7 +317,7 @@ static int check_window_tabs(layout_window_t *window,SDL_WindowID id){
     layout_input_blur();
     CHECK(window->state->subwindows==NULL&&window->state->subwindow_count==0);
 
-    layout_t *root=layout_root_get_layout();
+    layout_t *root=layout_root_get();
     layout_subwindow_t *outer=layout_subwindow_create(root,
         LAYOUT_SUBWINDOW_ENTER_FADE,LAYOUT_SUBWINDOW_DISMISS_LAST,240,
         100.0f,100.0f,ALIGN_POS_TOP_LEFT,ALIGN_SIZE_FILL);
@@ -363,7 +364,7 @@ static int check_vwindow(layout_window_t *main,SDL_WindowID id){
     CHECK(sdlgui_window_set_current(main));
 
     /* 宽模式创建独立窗口。 */
-    vwindow_t *wide=vwindow_create(sizeof(vwindow_t),layout_root_get_layout(),
+    vwindow_t *wide=vwindow_create(sizeof(vwindow_t),layout_root_get(),
         "vwindow",SDL_WINDOW_HIDDEN,280,180,
         LAYOUT_SUBWINDOW_ENTER_FADE,LAYOUT_SUBWINDOW_DISMISS_LAST,
         320.0f,200.0f,ALIGN_POS_CENTER,ALIGN_SIZE_FIXED);
@@ -393,7 +394,7 @@ static int check_vwindow(layout_window_t *main,SDL_WindowID id){
 
     /* 宽模式文本窗口：带复选框，确认时带回勾选状态。 */
     vwindow_confirm_result_t result={.confirm=-1};
-    vwindow_confirm_t *text=vwindow_confirm_create(layout_root_get_layout(),"vwindow confirm",
+    vwindow_confirm_t *text=vwindow_confirm_create(layout_root_get(),"vwindow confirm",
         "正文内容","记住选择","取消","安装",on_vwindow_confirm_result,&result);
     CHECK(text!=NULL);
     CHECK(!vwindow_is_embedded(&text->l)&&layout_is(text,LAYOUT_WINDOW));
@@ -436,7 +437,7 @@ static int check_vwindow(layout_window_t *main,SDL_WindowID id){
 
     /* 宽模式基础消息框：单条消息和取消/确认按钮。 */
     int box_result=-1;
-    vwindow_message_box_t *box=vwindow_message_box_create(layout_root_get_layout(),
+    vwindow_message_box_t *box=vwindow_message_box_create(layout_root_get(),
         "vwindow message","消息内容","取消","确认",on_vwindow_message_box,&box_result);
     CHECK(box!=NULL);
     CHECK(!vwindow_is_embedded(&box->l)&&layout_is(box,LAYOUT_WINDOW));
@@ -466,7 +467,7 @@ static int check_vwindow(layout_window_t *main,SDL_WindowID id){
 
     /* 消息框高度随文本自适应。 */
     int long_result=-1;
-    vwindow_message_box_t *long_box=vwindow_message_box_create(layout_root_get_layout(),
+    vwindow_message_box_t *long_box=vwindow_message_box_create(layout_root_get(),
         "vwindow long message","第一行\n第二行\n第三行\n第四行\n第五行","取消","确认",
         on_vwindow_message_box,&long_result);
     CHECK(long_box!=NULL);
@@ -596,11 +597,149 @@ static int check_vwindow(layout_window_t *main,SDL_WindowID id){
     return 0;
 }
 
+static int sidebar_page_clears;
+
+static int sidebar_page_event(void *p,layout_event_t ev,...){
+    if(ev==LAYOUT_EV_CLEAR){
+        sidebar_page_clears++;
+        return 0;
+    }
+    return layout_default_event(p,ev);
+}
+
+static int suspend_value,suspend_count,suspend_draws,suspend_updates;
+
+static int suspend_event(void *p,layout_event_t ev,...){
+    if(ev==LAYOUT_EV_SUSPEND){
+        va_list args;
+        va_start(args,ev);
+        suspend_value=va_arg(args,int);
+        va_end(args);
+        suspend_count++;
+        return 0;
+    }
+    if(ev==LAYOUT_EV_DRAW){
+        suspend_draws++;
+        return 0;
+    }
+    if(ev==LAYOUT_EV_UPDATE){
+        suspend_updates++;
+    }
+    return layout_default_event(p,ev);
+}
+
+static int check_sidebar_suspend(void){
+    layout_t *a=layout_create(sizeof(layout_t),NULL,0,0,suspend_event,ALIGN_POS_FREE,ALIGN_SIZE_FIXED);
+    layout_t *b=layout_create(sizeof(layout_t),NULL,0,0,NULL,ALIGN_POS_FREE,ALIGN_SIZE_FIXED);
+    CHECK(a&&b);
+    widget_sidebar_item_t items[]={
+        {.text="A",.layout=a},
+        {.text="B",.layout=b}
+    };
+    widget_sidebar_t *view=widget_sidebar_create(
+        layout_root_get(),ALIGN_POS_CENTER,ALIGN_SIZE_FILL,0,"Test",items,2
+    );
+    CHECK(view&&view->tabs->pages[0]==a&&view->tabs->pages[1]==b);
+    CHECK(a->active&&a->enable&&!b->active&&!b->enable&&suspend_count==1&&!suspend_value);
+    widget_tabs_select(view->tabs,1);
+    CHECK(!a->active&&a->enable&&b->active&&b->enable&&suspend_count==2&&suspend_value==1);
+    int before=suspend_updates;
+    layout_root_update();
+    layout_root_draw();
+    CHECK(suspend_updates>before&&!suspend_draws);
+    widget_sidebar_item_t reversed[]={items[1],items[0]};
+    CHECK(widget_sidebar_set_items(view,reversed,2)&&view->tabs->now_page==0&&suspend_count==2);
+    CHECK(!widget_sidebar_add_item(view,&items[0]));
+    widget_tabs_select(view->tabs,1);
+    CHECK(a->active&&!b->active&&!b->enable&&suspend_count==3&&!suspend_value);
+    layout_root_update();
+    layout_root_draw();
+    CHECK(suspend_draws==1);
+    a->enable=0;
+    widget_tabs_select(view->tabs,0);
+    widget_tabs_select(view->tabs,1);
+    CHECK(!a->enable&&a->active);
+    layout_t *replacement=layout_create(sizeof(layout_t),NULL,0,0,NULL,ALIGN_POS_FREE,ALIGN_SIZE_FIXED);
+    CHECK(replacement);
+    widget_sidebar_item_t item={.text="New",.layout=replacement};
+    CHECK(widget_sidebar_set_item(view,1,&item));
+    CHECK(view->tabs->pages[1]==replacement&&replacement->active&&replacement->enable);
+    layout_detach(&view->l);
+    layout_delete(&view->l);
+    return 0;
+}
+
+static int check_sidebar_items(void){
+    widget_sidebar_item_t items[]={
+        {.text="A",.icon="lost"},
+        {.text="B",.icon="lost"},
+        {.text="C",.icon="lost"}
+    };
+    widget_sidebar_t *view=widget_sidebar_create(
+        layout_root_get(),ALIGN_POS_CENTER,ALIGN_SIZE_FILL,0,"Test",NULL,0
+    );
+    CHECK(view&&view->count==0);
+    widget_tabs_t *tabs=view->tabs;
+    CHECK(widget_sidebar_set_items(view,items,3)&&tabs->page_count==3);
+    layout_t *pages[3];
+    for(size_t i=0;i<3;i++){
+        pages[i]=layout_create(sizeof(layout_t),NULL,10,10,sidebar_page_event,ALIGN_POS_FREE,ALIGN_SIZE_FIXED);
+        CHECK(pages[i]);
+        widget_set_tab(tabs,pages[i],i);
+    }
+    widget_tabs_select(tabs,1);
+    CHECK(!widget_sidebar_set_item(view,3,items)&&!widget_sidebar_remove_item(view,SIZE_MAX));
+    CHECK(!widget_sidebar_add_item(view,NULL)&&!widget_sidebar_set_items(view,NULL,1));
+    CHECK(!widget_sidebar_set_items(view,items,SIZE_MAX)&&view->count==3&&tabs->now_page==1);
+
+    char name[]="New";
+    widget_sidebar_item_t renamed={.text=name,.icon="lost"};
+    CHECK(widget_sidebar_set_item(view,1,&renamed));
+    name[0]='X';
+    CHECK(strcmp(view->items[1].draft->text.context,"New")==0);
+    CHECK(tabs->pages[1]==pages[1]&&tabs->now_page==1&&pages[1]->active);
+    CHECK(widget_sidebar_remove_item(view,0)&&sidebar_page_clears==1);
+    CHECK(tabs->now_page==0&&tabs->pages[0]==pages[1]&&tabs->pages[1]==pages[2]);
+    CHECK(widget_sidebar_add_item(view,&items[0])&&view->count==3&&tabs->page_count==3&&!tabs->pages[2]);
+    CHECK(widget_sidebar_remove_item(view,0)&&sidebar_page_clears==2);
+    CHECK(tabs->now_page==0&&tabs->pages[0]==pages[2]&&pages[2]->active&&pages[2]->enable);
+
+    layout_t *last=layout_create(sizeof(layout_t),NULL,10,10,sidebar_page_event,ALIGN_POS_FREE,ALIGN_SIZE_FIXED);
+    CHECK(last);
+    widget_set_tab(tabs,last,1);
+    widget_tabs_select(tabs,1);
+    widget_sidebar_item_t ordered[]={items[0],items[2],items[1]};
+    CHECK(widget_sidebar_set_items(view,ordered,3));
+    CHECK(tabs->pages[0]==last&&tabs->pages[1]==pages[2]&&!tabs->pages[2]);
+    CHECK(tabs->now_page==0&&last->active&&!pages[2]->enable&&sidebar_page_clears==2);
+    CHECK(widget_sidebar_set_item(view,1,&items[0]));
+    widget_sidebar_item_t duplicate[]={items[0],items[0]};
+    CHECK(widget_sidebar_set_items(view,duplicate,2)&&tabs->pages[0]==last&&tabs->pages[1]==pages[2]);
+    widget_tabs_select(tabs,1);
+    CHECK(widget_sidebar_remove_item(view,1)&&tabs->now_page==0&&last->active&&sidebar_page_clears==3);
+    CHECK(widget_sidebar_set_items(view,NULL,0)&&sidebar_page_clears==4);
+    CHECK(!view->items&&!view->count&&!tabs->pages&&!tabs->page_count&&!tabs->now_page);
+    CHECK(widget_sidebar_add_item(view,items)&&tabs->page_count==1&&!tabs->pages[0]);
+    CHECK(widget_sidebar_add_item(view,&items[1]));
+    layout_t *other=layout_create(sizeof(layout_t),NULL,10,10,sidebar_page_event,ALIGN_POS_FREE,ALIGN_SIZE_FIXED);
+    CHECK(other);
+    widget_set_tab(tabs,other,1);
+    CHECK(widget_sidebar_set_item(view,0,&renamed)&&tabs->now_page==0&&!other->active);
+    CHECK(widget_sidebar_remove_item(view,0)&&tabs->pages[0]==other&&other->active);
+    CHECK(widget_sidebar_remove_item(view,0)&&!tabs->page_count&&!view->count);
+    layout_detach(&view->l);
+    layout_delete(&view->l);
+    CHECK(sidebar_page_clears==5);
+    return 0;
+}
+
 int main(void){
     sdlgui_init("main",900,400,NULL,"");
     layout_window_t *main_window=sdlgui_window_main();
-    layout_t *root=layout_root_get_layout();
+    layout_t *root=layout_root_get();
     CHECK(layout_base(main_window)==root&&layout_is(root,LAYOUT_WINDOW));
+    CHECK(check_sidebar_items()==0);
+    CHECK(check_sidebar_suspend()==0);
     draft_line_t *line=draft_create_line(ALIGN_POS_FREE,ALIGN_SIZE_FIXED,12,0,0xff0000ff);
     CHECK(line&&layout_is(line,DRAFT_LINE));
     line->event(line,LAYOUT_EV_DRAW);
@@ -643,15 +782,15 @@ int main(void){
     CHECK(sdlgui_window_set_current(other));
     SDL_WindowID second_id=SDL_GetWindowID(sdlgui_get_window());
     CHECK(sdlgui_window_find(second_id)==other);
-    CHECK(layout_root_get_layout()==sdlgui_window_root(other));
+    CHECK(layout_root_get()==sdlgui_window_root(other));
     CHECK(layout_root_width()==320&&layout_window_mode()==LAYOUT_WINDOW_NARROW);
     SDL_Texture *second_icon=theme_obtain_icon("missing",16);
     CHECK(second_icon&&second_icon!=icon&&SDL_GetRendererFromTexture(second_icon)==sdlgui_get_renderer());
     layout_input_t *second=make_input();
-    CHECK(second&&layout_find(layout_root_get_layout(),"search")==&second->l);
+    CHECK(second&&layout_find(layout_root_get(),"search")==&second->l);
     CHECK(layout_find(root,"search")==&first->l);
-    CHECK(!layout_attach(&first->l,layout_root_get_layout()));
-    CHECK(!layout_attach(layout_root_get_layout(),&second->l));
+    CHECK(!layout_attach(&first->l,layout_root_get()));
+    CHECK(!layout_attach(layout_root_get(),&second->l));
     CHECK(layout_get_window(second)==other&&layout_get_window(first)==main_window);
 
     SDL_Event motion={.motion={.type=SDL_EVENT_MOUSE_MOTION,.windowID=id,.x=25,.y=40}};
@@ -670,7 +809,7 @@ int main(void){
 
     CHECK(sdlgui_window_set_current(other));
     layout_t *probe=layout_create_typed(
-        probe_type,sizeof(*probe),layout_root_get_layout(),12,12,probe_event,ALIGN_POS_FREE,ALIGN_SIZE_FIXED
+        probe_type,sizeof(*probe),layout_root_get(),12,12,probe_event,ALIGN_POS_FREE,ALIGN_SIZE_FIXED
     );
     CHECK(probe&&layout_is(probe,LAYOUT_DEFAULT)&&layout_is(probe,PROBE_TYPE));
     CHECK(probe->type[0]==PROBE_TYPE&&!layout_is(probe,LAYOUT_WINDOW));

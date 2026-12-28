@@ -80,4 +80,6 @@ typedef struct sdlgui_window_state_t {
     uint64_t back_press_time;
 } sdlgui_window_state_t;
 
+int layout_attach_batch(layout_t *parent,layout_t **children,size_t count);
+
 #endif

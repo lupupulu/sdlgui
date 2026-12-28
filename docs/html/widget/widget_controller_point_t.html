@@ -6,7 +6,7 @@
 </head><body>
 <div class="breadcrumb"><a href="../index.html">SDLGUI 参考手册</a> / <a href="../widget.html">widget.h</a> / <a href="group-controller.html">手柄光标</a> / widget_controller_point_t</div>
 <h1>widget_controller_point_t</h1>
-<p class="meta"><span class="kind">结构体</span> · <a href="../widget.html">widget.h</a> · <a href="group-controller.html">手柄光标</a> · 定义于 <code>widget.h:692</code></p>
+<p class="meta"><span class="kind">结构体</span> · <a href="../widget.html">widget.h</a> · <a href="group-controller.html">手柄光标</a> · 定义于 <code>widget.h:702</code></p>
 <p>手柄光标。双层图标取主题的 controller_outer/controller_inner，默认主题为同心圆。 外圈颜色、内圈颜色和确认高亮色取 controller_point.outer/inner/confirm， 尺寸、移动速度、滚动速度和动画时长取 controller_point.size/speed/scroll_speed/animation_time。 默认隐藏，只有所属窗口拥有输入焦点且出现新的手柄操作时才显示；左摇杆移动 圆心，右摇杆上下左右映射为鼠标滚轮，确认键（Xbox A / PS Cross）高亮外圈、 收缩内圈，并在圆心位置模拟鼠标左键；Xbox X / PS 方块键模拟鼠标右键。 窗口失焦、出现鼠标/触摸操作或所有手柄连接断开时隐藏并释放模拟按键。控件不 接收鼠标事件，建议挂到根布局并置于顶层；初始位置由 align_pos/align_size 决定，之后由摇杆或 set_position() 控制。parent 为 NULL 时挂到当前根布局。</p>
 <pre class="language-c"><code>typedef struct widget_controller_point_t {
     layout_t l;

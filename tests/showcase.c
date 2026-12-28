@@ -161,7 +161,7 @@ static void on_text_window_open(int status,void *data){
         return;
     }
     (void)data;
-    vwindow_confirm_t *window=vwindow_confirm_create(layout_root_get_layout(),
+    vwindow_confirm_t *window=vwindow_confirm_create(layout_root_get(),
         "文本确认",
         "这是一个文本确认窗口。\n\n可以滚动和选择文字。",
         "记住这个选择","取消","确认",on_text_window,NULL);
@@ -182,7 +182,7 @@ static void on_message_box_open(int status,void *data){
         return;
     }
     (void)data;
-    vwindow_message_box_t *box=vwindow_message_box_create(layout_root_get_layout(),
+    vwindow_message_box_t *box=vwindow_message_box_create(layout_root_get(),
         "消息框","这是一个基础消息框。","取消","确认",on_message_box,NULL);
     if(box==NULL){
         sdlgui_message_fmt("无法打开消息框：%s",SDL_GetError());
@@ -200,7 +200,7 @@ static int showcase_sidebar_event(const SDL_Event *event){
     if(window==NULL||window==sdlgui_window_main()||!sdlgui_window_set_current(window)){
         return 0;
     }
-    layout_t *sidebar=layout_find(layout_root_get_layout(),"reading-sidebar");
+    layout_t *sidebar=layout_find(layout_root_get(),"reading-sidebar");
     int handled=layout_is(sidebar,WIDGET_SIDEBAR)&&widget_sidebar_handle_event((widget_sidebar_t *)sidebar,event);
     sdlgui_window_set_current(previous);
     return handled;
@@ -255,14 +255,21 @@ static void on_open_window(int status,void *data){
     }
 
     sdlgui_set_min_window_size(300,210);
-    layout_t *root=layout_root_get_layout();
+    layout_t *root=layout_root_get();
     root->name="showcase-window";
-    const widget_sidebar_item_t items[]={
+    widget_sidebar_item_t items[]={
         {.text="阅读",.icon="copy"},
         {.text="使用说明",.icon="info"},
         {.text="选择路径",.icon="folder"}
     };
     enum{PAGE_COUNT=sizeof(items)/sizeof(items[0])};
+    layout_t *pages[PAGE_COUNT];
+    for(size_t i=0;i<PAGE_COUNT;i++){
+        items[i].layout=pages[i]=layout_create(sizeof(layout_t),root,0,0,NULL,ALIGN_POS_FREE,ALIGN_SIZE_FIXED);
+        if(pages[i]==NULL){
+            goto fail;
+        }
+    }
     widget_sidebar_t *sidebar=widget_sidebar_create(
         root,ALIGN_POS_CENTER,ALIGN_SIZE_FILL,320.0f,"文本阅读",items,PAGE_COUNT
     );
@@ -270,14 +277,6 @@ static void on_open_window(int status,void *data){
         goto fail;
     }
     sidebar->l.name="reading-sidebar";
-    layout_t *pages[PAGE_COUNT];
-    for(size_t i=0;i<PAGE_COUNT;i++){
-        pages[i]=layout_create(sizeof(layout_t),&sidebar->tabs->l,0,0,NULL,ALIGN_POS_FREE,ALIGN_SIZE_FIXED);
-        if(pages[i]==NULL){
-            goto fail;
-        }
-    }
-    widget_set_tabs(sidebar->tabs,pages,PAGE_COUNT);
     if(sidebar->tabs->page_count!=PAGE_COUNT||!showcase_picker_page(pages[2])){
         goto fail;
     }
@@ -713,7 +712,7 @@ static void add_chinese_fallback(TTF_Font *font,float size){
 
 static int build_page(void){
     layout_tab_t *tab=layout_tab_create(
-        layout_root_get_layout(),
+        layout_root_get(),
         100.0f,
         100.0f,
         ALIGN_POS_CENTER,ALIGN_SIZE_FILL,
@@ -948,7 +947,7 @@ static int build_page(void){
         ALIGN_POS_LEFT,subtitle_font,"列表可以滚动（手机上是整页滚动）。",
         theme_get_text_color(TEXT_SUBTITLE));
 
-    view->item_tab=layout_subwindow_create(layout_root_get_layout(),
+    view->item_tab=layout_subwindow_create(layout_root_get(),
         LAYOUT_SUBWINDOW_ENTER_FADE,LAYOUT_SUBWINDOW_DISMISS_LAST,240,
         100.0f,100.0f,ALIGN_POS_CENTER,ALIGN_SIZE_OFFSET(-48.0f,-48.0f));
     if(view->item_tab!=NULL){
@@ -1136,7 +1135,7 @@ static int check_selection_menu(float x,float y,const char *const *items,size_t 
     sdlgui_set_mouse_button(0,0,0,0,0);
     sdlgui_render_frame();
 
-    layout_t *l=layout_find(layout_root_get_layout(),"selection-menu");
+    layout_t *l=layout_find(layout_root_get(),"selection-menu");
     if(!layout_is(l,WIDGET_MENU)){
         return 0;
     }
@@ -1369,7 +1368,7 @@ static int check_input_handles(void){
     sdlgui_render_frame();
     layout_window_t *state=sdlgui_window_current();
     ok=ok&&state!=NULL&&state->state->selection_overlay!=NULL&&
-        state->state->selection_overlay->parent==(sublayout_t *)layout_root_get_layout()&&
+        state->state->selection_overlay->parent==(sublayout_t *)layout_root_get()&&
         state->state->selection_overlay->draw_last;
     layout_input_blur();
 
@@ -1504,7 +1503,7 @@ static int check_file_input(void){
 }
 
 static int check_sidebar_toggle(void){
-    widget_sidebar_t *view=(widget_sidebar_t *)layout_find(layout_root_get_layout(),"reading-sidebar");
+    widget_sidebar_t *view=(widget_sidebar_t *)layout_find(layout_root_get(),"reading-sidebar");
     if(!layout_is(view,WIDGET_SIDEBAR)||view->tabs->page_count!=3){
         return 0;
     }
@@ -1596,7 +1595,7 @@ static int check_button_widgets(void){
 }
 
 static int check_textbox(void){
-    widget_textbox_t *box=(widget_textbox_t *)layout_find(layout_root_get_layout(),"reading");
+    widget_textbox_t *box=(widget_textbox_t *)layout_find(layout_root_get(),"reading");
     if(!layout_is(box,WIDGET_TEXTBOX)||!layout_is(box->slider,WIDGET_SLIDER)){
         return 0;
     }
@@ -1630,7 +1629,7 @@ static int check_textbox(void){
 
     float height=box->text.height;
     /* 禁止收展时缩窄窗口，正文仍应可见并重新排版。 */
-    widget_sidebar_t *sidebar=(widget_sidebar_t *)layout_find(layout_root_get_layout(),"reading-sidebar");
+    widget_sidebar_t *sidebar=(widget_sidebar_t *)layout_find(layout_root_get(),"reading-sidebar");
     widget_sidebar_set_collapsible(sidebar,0);
     SDL_SetWindowSize(sdlgui_get_window(),310,250);
     sdlgui_render_frame();
@@ -1856,7 +1855,7 @@ static int check_open_window(void){
         return 0;
     }
     SDL_WindowID id=SDL_GetWindowID(sdlgui_get_window());
-    layout_t *button=layout_find(layout_root_get_layout(),"close");
+    layout_t *button=layout_find(layout_root_get(),"close");
     if(!layout_is(button,WIDGET_BUTTON)||!check_sidebar_toggle()||!check_textbox()){
         return 0;
     }
@@ -1969,7 +1968,7 @@ static int check_item_tab(void){
     showcase_finish_tab_animation(tab);
     layout_tab_set_slide(showcase->tab,0.0f);
     layout_root_update();
-    return !tab->l.l.enable&&layout_root_get_layout()->enable;
+    return !tab->l.l.enable&&layout_root_get()->enable;
 }
 
 static SDL_Surface *check_menu_pixels(const SDL_Rect *area){
@@ -2021,7 +2020,7 @@ static int check_menu(void){
     }
     widget_menu_enable_at(menu,100.0f,100.0f);
     layout_root_update();
-    int ok=menu->enabled&&menu->l.parent==(sublayout_t *)layout_root_get_layout()&&
+    int ok=menu->enabled&&menu->l.parent==(sublayout_t *)layout_root_get()&&
         menu->list->direction==0&&menu->horizontal==0&&menu->l.x==100.0f&&menu->l.y==100.0f;
     if(!ok||!menu->list->sons.size){
         return 0;
@@ -2117,7 +2116,7 @@ int main(int argc,char *argv[]){
         sdlgui_quit();
         return 1;
     }
-    showcase_point=widget_controller_point_create(layout_root_get_layout(),
+    showcase_point=widget_controller_point_create(layout_root_get(),
         ALIGN_POS(ALIGN_END,ALIGN_END,-16.0f,-16.0f),ALIGN_SIZE_FIXED);
     if(showcase_point==NULL){
         SDL_LogError(SDL_LOG_CATEGORY_APPLICATION,"showcase: controller_point is NULL");

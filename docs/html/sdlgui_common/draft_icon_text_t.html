@@ -6,7 +6,7 @@
 </head><body>
 <div class="breadcrumb"><a href="../index.html">SDLGUI 参考手册</a> / <a href="../sdlgui_common.html">sdlgui_common.h</a> / <a href="group-draft.html">绘制草稿</a> / draft_icon_text_t</div>
 <h1>draft_icon_text_t</h1>
-<p class="meta"><span class="kind">结构体</span> · <a href="../sdlgui_common.html">sdlgui_common.h</a> · <a href="group-draft.html">绘制草稿</a> · 定义于 <code>sdlgui_common.h:293</code></p>
+<p class="meta"><span class="kind">结构体</span> · <a href="../sdlgui_common.html">sdlgui_common.h</a> · <a href="group-draft.html">绘制草稿</a> · 定义于 <code>sdlgui_common.h:296</code></p>
 <p>一个图标加一段文字的草稿。图标纹理借用，文字由本 draft 复制并释放； 文字固定排在图标右侧 gap 处，text_alpha 只影响文字（0-255）。 show_text 为 0 时只绘制图标，宽高也收缩到图标大小。</p>
 <pre class="language-c"><code>typedef struct draft_icon_text_t {
     SUBLAYOUT_DEF SDL_Texture *icon;  /* 借用；NULL 时只绘制文字 */

@@ -167,7 +167,7 @@ layout_window_t *settings=sdlgui_window_create(
     "Settings",480,320,SDL_WINDOW_RESIZABLE|SDL_WINDOW_HIGH_PIXEL_DENSITY
 );
 if(settings&&sdlgui_window_set_current(settings)){
-    layout_t *root=layout_root_get_layout();
+    layout_t *root=layout_root_get();
     root->name="settings";
     layout_rect_t *panel=layout_rect_create(
         root,240,120,ALIGN_POS_CENTER,ALIGN_SIZE_FIXED,0x406080FF
@@ -275,7 +275,7 @@ widget_menu_enable_at(menu,x,y);
 
 ```c
 widget_controller_point_t *point=widget_controller_point_create(
-    layout_root_get_layout(),ALIGN_POS_CENTER,ALIGN_SIZE_FIXED
+    layout_root_get(),ALIGN_POS_CENTER,ALIGN_SIZE_FIXED
 );
 ```
 
@@ -425,6 +425,12 @@ APK 里的 assets 不能直接用 fopen 读取：展示页启动时调用 `sdlgu
 `layout_set_animation(layout,1)` 启动或重启动画，随后更新时会收到 `LAYOUT_EV_ANIMATE`，
 传 0 停止。鼠标、绘制、清理分别使用 `LAYOUT_EV_MOUSE_UPDATE`、`LAYOUT_EV_DRAW`、
 `LAYOUT_EV_CLEAR`。重新挂接和侧栏紧凑模式变化会通知相应子布局 `LAYOUT_EV_PARENT_UPDATE`。
+
+侧栏导航项可用 `widget_sidebar_item_t.layout` 指定页面，挂接成功后由侧栏管理。
+页面首次挂接和切换前后台时收到 `LAYOUT_EV_SUSPEND`，用 `va_arg(args,int)` 读取状态。
+1 表示挂起，整页停止绘制和接收鼠标输入，页面的 `active` 置 0。0 表示进入前台。
+处理事件并返回 0 的页面自行管理 `enable`，可在后台继续更新。返回
+`LAYOUT_EVENT_UNHANDLED` 时，侧栏在挂起时禁用页面，恢复时重新启用。
 
 ### 子窗口
 

@@ -6,7 +6,7 @@
 </head><body>
 <div class="breadcrumb"><a href="../index.html">SDLGUI 参考手册</a> / <a href="../sdlgui_common.html">sdlgui_common.h</a> / <a href="group-draft.html">绘制草稿</a> / draft_text_t</div>
 <h1>draft_text_t</h1>
-<p class="meta"><span class="kind">结构体</span> · <a href="../sdlgui_common.html">sdlgui_common.h</a> · <a href="group-draft.html">绘制草稿</a> · 定义于 <code>sdlgui_common.h:250</code></p>
+<p class="meta"><span class="kind">结构体</span> · <a href="../sdlgui_common.html">sdlgui_common.h</a> · <a href="group-draft.html">绘制草稿</a> · 定义于 <code>sdlgui_common.h:253</code></p>
 <p>文字绘制草稿；记录多行、可变更、居中墨迹、可选中、URL 高亮/跳转等开关，以及字体、借用文本 context、宽高限制、颜色、缓存纹理和选区。width/height 是最终渲染尺寸，width_limit/height_limit 为 0 时不限制；由 <code>draft_create_text()</code> 或 <code>draft_text_init()</code> 初始化。</p>
 <pre class="language-c"><code>typedef struct draft_text_t {
     SUBLAYOUT_DEF unsigned can_enter:1;  /* 允许多行显示 */

@@ -87,7 +87,8 @@ typedef enum {
     LAYOUT_EV_MOUSE_UPDATE,
     LAYOUT_EV_ANIMATE,
     LAYOUT_EV_PARENT_UPDATE,  // 父节点样式改变，用于指定切换到样式，如侧栏切换等
-    LAYOUT_EV_WINDOW_MODE_CHANGED /* 窗口跨过宽窄分界，读取 layout_window_mode() */
+    LAYOUT_EV_WINDOW_MODE_CHANGED, /* 窗口跨过宽窄分界，读取 layout_window_mode() */
+    LAYOUT_EV_SUSPEND /* 可变参数 int：1 挂起，0 恢复。未处理时返回 LAYOUT_EVENT_UNHANDLED。 */
 }layout_event_t;
 
 /* 返回值 0表示正常 127表示功能缺失 其余的由具体回调函数保留 */
@@ -141,6 +142,8 @@ typedef struct layout_t{
 
     unsigned enable:1; // 是否启用，禁用时，不更新此布局
     unsigned active:1; // 是否活跃，活跃时更新鼠标事件
+    unsigned suspended:1; /* 暂停整棵子树的绘制和输入，更新仍由 enable 决定 */
+    unsigned suspend_initialized:1;
     unsigned mouse_inside:1;   // 上一帧鼠标是否在这个布局内
     unsigned mouse_tracking:1; // 鼠标离开后仍按住左键，继续跟踪到松开
     unsigned son_resizable:1; // sons是否可以被realloc

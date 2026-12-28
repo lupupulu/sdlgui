@@ -40,7 +40,11 @@ int layout_dispatch(void *p,layout_event_t ev){
         return LAYOUT_EVENT_UNHANDLED;
     }
     layout_window_t *previous=sdlgui_current;
-    int result=sl->event(p,ev);
+    if(ev==LAYOUT_EV_SUSPEND&&!layout_is(p,LAYOUT_DEFAULT)){
+        return LAYOUT_EVENT_UNHANDLED;
+    }
+    int result=ev==LAYOUT_EV_SUSPEND?
+        sl->event(p,ev,(int)((layout_t *)p)->suspended):sl->event(p,ev);
     sdlgui_current=previous;
     return result;
 }

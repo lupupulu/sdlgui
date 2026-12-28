@@ -373,8 +373,7 @@ void layout_root_resize(int w,int h);
 void layout_root_mouse(void);
 void layout_root_update(void);
 void layout_root_draw(void);
-const layout_t *layout_root_get(void);
-layout_t *layout_root_get_layout(void);
+layout_t *layout_root_get(void);
 float layout_root_width(void);
 float layout_root_height(void);
 /* 释放根布局的所有子布局；sdlgui_quit() 调用。 */

@@ -56,7 +56,7 @@ static int layout_traversable(const layout_t *l){
 }
 
 static int layout_mouse_traversable(const layout_t *l){
-    return layout_traversable(l)&&(l->active||l->children_when_inactive);
+    return !l->suspended&&layout_traversable(l)&&(l->active||l->children_when_inactive);
 }
 
 static int layout_tab_event(void *p,layout_event_t ev,...);
@@ -188,10 +188,7 @@ void layout_root_update(void){
     layout_update_sons((sublayout_t *)&sdlgui_current->l);
     widget_messages_update();
 }
-const layout_t *layout_root_get(void){
-    return &sdlgui_current->l;
-}
-layout_t *layout_root_get_layout(void){
+layout_t *layout_root_get(void){
     return &sdlgui_current->l;
 }
 
@@ -213,7 +210,7 @@ static void layout_sublayout_draw_ex(sublayout_t *sl,int fade){
         return;
     }
     layout_t *l=(layout_t *)sl;
-    if(!layout_traversable(l)){
+    if(l->suspended||!layout_traversable(l)){
         return;
     }
     if(fade&&layout_is(l,LAYOUT_SUBWINDOW)){
@@ -397,31 +394,51 @@ void layout_detach(layout_t *child){
 
 /* 挂接到 parent；如果原来有 parent，会先从旧 parent 摘下 */
 int layout_attach(layout_t *child,layout_t *parent){
-    if(!child||!parent||!parent->son_resizable||layout_is(child,LAYOUT_WINDOW)||
-        child->window_id!=parent->window_id){
+    return child&&layout_attach_batch(parent,&child,1);
+}
+
+/* 先验证全部页面并一次分配空间，失败时保留原父子关系。允许空槽。 */
+int layout_attach_batch(layout_t *parent,layout_t **children,size_t count){
+    if(!parent||!parent->son_resizable||parent->window_id!=sdlgui_current->l.window_id){
         return 0;
     }
-    for(sublayout_t *p=(sublayout_t *)parent;p;p=p->parent){
-        if(p==(sublayout_t *)child){
+    size_t added=0;
+    for(size_t i=0;i<count;i++){
+        layout_t *child=children[i];
+        if(!child){
+            continue;
+        }
+        if(layout_is(child,LAYOUT_WINDOW)||child->window_id!=parent->window_id){
             return 0;
         }
+        for(sublayout_t *p=(sublayout_t *)parent;p;p=p->parent){
+            if(p==(sublayout_t *)child){
+                return 0;
+            }
+        }
+        added+=child->parent!=(sublayout_t *)parent;
     }
-    if(child->window_id!=sdlgui_current->l.window_id){
-        return 0;
-    }
-    if(child->parent==(sublayout_t *)parent){
+    if(!added){
         return 1;
     }
-
-    layout_t **sons=realloc(parent->sons,(parent->son_size+1)*sizeof(*parent->sons));
+    if(added>SIZE_MAX/sizeof(*parent->sons)-parent->son_size){
+        return 0;
+    }
+    layout_t **sons=realloc(parent->sons,(parent->son_size+added)*sizeof(*sons));
     if(sons==NULL){
         return 0;
     }
     parent->sons=sons;
-    layout_detach(child);
-    parent->sons[parent->son_size++]=child;
-    child->parent=(sublayout_t *)parent;
-    layout_dispatch(child,LAYOUT_EV_PARENT_UPDATE);
+    for(size_t i=0;i<count;i++){
+        layout_t *child=children[i];
+        if(!child||child->parent==(sublayout_t *)parent){
+            continue;
+        }
+        layout_detach(child);
+        parent->sons[parent->son_size++]=child;
+        child->parent=(sublayout_t *)parent;
+        layout_dispatch(child,LAYOUT_EV_PARENT_UPDATE);
+    }
     return 1;
 }
 
@@ -529,7 +546,7 @@ static void layout_mouse_dispatch(layout_t *son,int within_clip){
 
 /* (x,y) 下最内层的可滚动 list/tab；tab 的内容在 to_draw 里，单独递归。 */
 static layout_t *layout_scroll_find(layout_t *l,float x,float y){
-    if(l==NULL||!layout_traversable(l)||!l->enable){
+    if(l==NULL||l->suspended||!layout_traversable(l)||!l->enable){
         return NULL;
     }
     int inside=x>=l->x&&x<=l->x+l->width&&y>=l->y&&y<=l->y+l->height;

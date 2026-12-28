@@ -305,6 +305,7 @@ void widget_tabs_select(widget_tabs_t *tabs,size_t index);
 typedef struct widget_sidebar_item_t{
     const char *text;
     const char *icon;   /* 图标名或文件；图标名相对主题 icon_path 解析，借用 */
+    layout_t *layout; /* 成功后由侧栏接管；NULL 时沿用匹配页面或留空 */
 }widget_sidebar_item_t;
 
 typedef struct widget_sidebar_entry_t{
@@ -346,8 +347,17 @@ extern const layout_type_t widget_sidebar_type[];
  * 侧栏展开会覆盖父布局并隐藏页面，收回后再恢复。 */
 widget_sidebar_t *widget_sidebar_create(layout_t *parent,align_pos_t align_pos,align_size_t align_size,float content_min_width,
     const char *title,const widget_sidebar_item_t *items,size_t count);
-/* tabs 归侧栏管理。用 widget_set_tabs() 按导航项的对应顺序设置页面。 */
+/* tabs 归侧栏管理。可通过导航项的 layout 或 widget_set_tab() 设置页面。 */
 widget_tabs_t *widget_sidebar_get_tabs(widget_sidebar_t *sidebar);
+/* 动态修改接口成功返回 1，失败返回 0 并保留原状态。批量替换优先使用指定布局，其余按文字和图标
+ * 匹配原页面，重复项按出现顺序匹配，剩余同位置项保留原页。NULL/0 清空并删除页面。 */
+int widget_sidebar_set_items(widget_sidebar_t *sidebar,const widget_sidebar_item_t *items,size_t count);
+/* 替换指定项，未指定 layout 时保留其页面。 */
+int widget_sidebar_set_item(widget_sidebar_t *sidebar,size_t index,const widget_sidebar_item_t *item);
+/* 追加一项，可同时指定页面。 */
+int widget_sidebar_add_item(widget_sidebar_t *sidebar,const widget_sidebar_item_t *item);
+/* 删除指定项和对应页面，后续页前移。删除当前页时优先选下一页，其次选上一页。 */
+int widget_sidebar_remove_item(widget_sidebar_t *sidebar,size_t index);
 /* 设置是否允许收起和展开，默认允许。禁用时隐藏按钮并锁定当前状态，
  * 窄窗口下自动收起以免遮挡页面。导航项仍可切换。 */
 void widget_sidebar_set_collapsible(widget_sidebar_t *sidebar,int enabled);

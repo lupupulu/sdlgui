@@ -338,7 +338,7 @@ brief = '布局、绘制草稿和命中判定框共用的基础前缀，包含 p
 brief = '布局树节点，是布局和控件结构体的公共部分；在公共前缀之外记录启用/活跃/鼠标跟踪标志、子布局数组 sons、接管输入的子布局 overlay、所属窗口 window_id 和动画状态。挂接后由父布局管理，删除父布局会递归删除子布局。'
 
 [types.layout_event_t]
-brief = '布局事件类型：CLEAR 释放资源，UPDATE 更新布局，DRAW 绘制，MOUSE_UPDATE 更新鼠标状态，ANIMATE 推进动画，PARENT_UPDATE 表示父节点样式或挂接变化，WINDOW_MODE_CHANGED 表示窗口跨过宽窄分界（回调中用 <code>layout_window_mode()</code> 读取当前模式）。'
+brief = '布局事件类型：CLEAR 释放资源，UPDATE 更新布局，DRAW 绘制，MOUSE_UPDATE 更新鼠标状态，ANIMATE 推进动画，PARENT_UPDATE 表示父节点样式或挂接变化，WINDOW_MODE_CHANGED 表示窗口跨过宽窄分界（回调中用 <code>layout_window_mode()</code> 读取当前模式）。SUSPEND 的 int 参数为 1 时挂起侧栏页面，为 0 时恢复。处理后由页面控制 enable，未处理时侧栏自动禁用或启用页面。'
 
 [types.layout_window_mode_t]
 brief = '窗口宽窄模式：AUTO 按根布局宽度和分界值自动选择，NARROW、WIDE 为实际生效的窄/宽模式；可赋给 <code>layout_window_t.forced_window_mode</code> 强制指定，<code>layout_window_mode()</code> 返回当前生效值。'
@@ -721,9 +721,6 @@ brief = '更新整棵布局树：同步窗口逻辑尺寸、按宽度或强制�
 brief = '开始选区帧并递归绘制根布局及子布局，最后结束选区帧并更新悬停光标和焦点；需在渲染器就绪后调用。'
 
 [functions.layout_root_get]
-brief = '返回当前窗口根布局的只读指针；根布局归窗口所有，窗口关闭后失效。'
-
-[functions.layout_root_get_layout]
 brief = '返回当前窗口根布局的可写指针，用于挂接顶层布局；根布局归窗口所有，窗口关闭后失效。'
 
 [functions.layout_root_width]
@@ -1035,7 +1032,7 @@ brief = '选择器切换回调。<code>now</code> 是切换后的项目下标，
 brief = '横向或纵向选择器。复制保存项目文字并绘制轨道、滑块和切换动画，点击切换时调用回调。'
 
 [types.widget_sidebar_item_t]
-brief = '侧栏导航项的创建描述：<code>text</code> 为显示文字，<code>icon</code> 为图标名或文件路径（相对主题 <code>icon_path</code> 解析）。只在创建侧栏时读取。'
+brief = '侧栏导航项的创建描述：<code>text</code> 为显示文字，<code>icon</code> 为图标名或文件路径（相对主题 <code>icon_path</code> 解析）。<code>layout</code> 为页面布局，成功后归侧栏管理，不能重复绑定。'
 
 [types.widget_sidebar_entry_t]
 brief = '侧栏内部保存的导航项，持有复制后的图标名/文件和图标加文字纹理，用于主题切换后重新取图。'

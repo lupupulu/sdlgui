@@ -764,10 +764,6 @@
 <param name="Local" value="html/layout/layout_root_get.html">
 </OBJECT>
 <LI><OBJECT type="text/sitemap">
-<param name="Name" value="layout_root_get_layout">
-<param name="Local" value="html/layout/layout_root_get_layout.html">
-</OBJECT>
-<LI><OBJECT type="text/sitemap">
 <param name="Name" value="layout_root_height">
 <param name="Local" value="html/layout/layout_root_height.html">
 </OBJECT>
@@ -1960,6 +1956,10 @@
 <param name="Local" value="html/widget/widget_set_tabs.html">
 </OBJECT>
 <LI><OBJECT type="text/sitemap">
+<param name="Name" value="widget_sidebar_add_item">
+<param name="Local" value="html/widget/widget_sidebar_add_item.html">
+</OBJECT>
+<LI><OBJECT type="text/sitemap">
 <param name="Name" value="widget_sidebar_create">
 <param name="Local" value="html/widget/widget_sidebar_create.html">
 </OBJECT>
@@ -1980,12 +1980,24 @@
 <param name="Local" value="html/widget/widget_sidebar_item_t.html">
 </OBJECT>
 <LI><OBJECT type="text/sitemap">
+<param name="Name" value="widget_sidebar_remove_item">
+<param name="Local" value="html/widget/widget_sidebar_remove_item.html">
+</OBJECT>
+<LI><OBJECT type="text/sitemap">
 <param name="Name" value="widget_sidebar_set_collapsed">
 <param name="Local" value="html/widget/widget_sidebar_set_collapsed.html">
 </OBJECT>
 <LI><OBJECT type="text/sitemap">
 <param name="Name" value="widget_sidebar_set_collapsible">
 <param name="Local" value="html/widget/widget_sidebar_set_collapsible.html">
+</OBJECT>
+<LI><OBJECT type="text/sitemap">
+<param name="Name" value="widget_sidebar_set_item">
+<param name="Local" value="html/widget/widget_sidebar_set_item.html">
+</OBJECT>
+<LI><OBJECT type="text/sitemap">
+<param name="Name" value="widget_sidebar_set_items">
+<param name="Local" value="html/widget/widget_sidebar_set_items.html">
 </OBJECT>
 <LI><OBJECT type="text/sitemap">
 <param name="Name" value="widget_sidebar_t">

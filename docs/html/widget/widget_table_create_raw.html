@@ -6,7 +6,7 @@
 </head><body>
 <div class="breadcrumb"><a href="../index.html">SDLGUI 参考手册</a> / <a href="../widget.html">widget.h</a> / <a href="group-table.html">表格</a> / widget_table_create_raw</div>
 <h1>widget_table_create_raw</h1>
-<p class="meta"><span class="kind">函数</span> · <a href="../widget.html">widget.h</a> · <a href="group-table.html">表格</a> · 定义于 <code>widget.h:651</code></p>
+<p class="meta"><span class="kind">函数</span> · <a href="../widget.html">widget.h</a> · <a href="group-table.html">表格</a> · 定义于 <code>widget.h:661</code></p>
 <p>行列数量与下标均不含表头，下标从 0 开始。开关在创建时指定。 editable 控制数据区，两个表头各自控制编辑，交叉格始终只读。 增删行列要求数据区可编辑。只读横表头锁定列，只读纵表头锁定行，无表头时不限制。 程序可填充只读表格，读取的字符串借用至编辑、增删或销毁。 raw 可传入 rows 个行权重、columns 个列权重及按行排列的 rows*columns 个对齐值。 数组仅在创建时读取，NULL 使用默认值。可增删方向忽略权重，非法项保留默认值。</p>
 <pre class="language-c"><code>widget_table_t *widget_table_create_raw(
     void *parent,
