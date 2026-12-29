@@ -35,6 +35,12 @@ static void on_vwindow_message_box(vwindow_message_box_t *view,int confirm){
     *result=confirm;
 }
 
+static void probe_drop(const SDL_Event *event,void *data){
+    if(event->type==SDL_EVENT_DROP_FILE){
+        *(layout_window_t **)data=sdlgui_window_current();
+    }
+}
+
 static int probe_event(void *p,layout_event_t ev,...){
     if(layout_get_window(p)!=sdlgui_window_current()){
         return LAYOUT_EVENT_UNHANDLED;
@@ -120,6 +126,13 @@ static int check_controller_focus(void){
     );
     CHECK(other!=NULL);
     CHECK(sdlgui_window_set_current(other));
+    layout_window_t *received=NULL;
+    sdlgui_set_drop_callback(probe_drop,&received);
+    SDL_Event drop={.drop={.type=SDL_EVENT_DROP_FILE,.windowID=SDL_GetWindowID(sdlgui_get_window())}};
+    CHECK(sdlgui_window_set_current(main_window));
+    CHECK(sdlgui_handle_event(&drop)&&received==other&&sdlgui_window_current()==main_window);
+    CHECK(sdlgui_window_set_current(other));
+    sdlgui_set_drop_callback(NULL,NULL);
     widget_controller_point_t *other_point=widget_controller_point_create(
         layout_root_get(),ALIGN_POS_CENTER,ALIGN_SIZE_FIXED
     );

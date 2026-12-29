@@ -1010,7 +1010,26 @@ static bool SDLCALL sdlgui_android_pointer_watch(void *userdata,SDL_Event *event
 
 /* ---- 统一事件处理 ---- */
 
+void sdlgui_set_drop_callback(void (*callback)(const SDL_Event *,void *),void *data){
+    if(sdlgui_current&&sdlgui_current->state){
+        sdlgui_current->state->drop_callback=callback;
+        sdlgui_current->state->drop_data=data;
+    }
+}
+
 static int sdlgui_dispatch_event(const SDL_Event *event){
+    if(event->type>=SDL_EVENT_DROP_FILE&&event->type<=SDL_EVENT_DROP_POSITION){
+        sdlgui_window_state_t *state=sdlgui_current->state;
+        if(state->drop_callback){
+            SDL_Event drop=*event;
+            if(state->embedded&&event->type!=SDL_EVENT_DROP_BEGIN){
+                SDL_RenderCoordinatesFromWindow(sdlgui_current->renderer,event->drop.x,event->drop.y,
+                    &drop.drop.x,&drop.drop.y);
+            }
+            state->drop_callback(&drop,state->drop_data);
+        }
+        return 1;
+    }
     /* 宿主仍需原始事件，坐标换算只作用于本地副本。 */
     SDL_Event local;
     if(sdlgui_current->state->embedded){
@@ -1191,6 +1210,12 @@ static SDL_WindowID sdlgui_event_window_id(const SDL_Event *event){
         return event->window.windowID;
     }
     switch(event->type){
+    case SDL_EVENT_DROP_BEGIN:
+    case SDL_EVENT_DROP_POSITION:
+    case SDL_EVENT_DROP_FILE:
+    case SDL_EVENT_DROP_TEXT:
+    case SDL_EVENT_DROP_COMPLETE:
+        return event->drop.windowID;
     case SDL_EVENT_KEY_DOWN:
     case SDL_EVENT_KEY_UP:
         return event->key.windowID;

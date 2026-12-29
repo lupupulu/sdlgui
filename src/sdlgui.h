@@ -156,6 +156,10 @@ int sdlgui_get_mouse_right(void);
 int sdlgui_get_mouse_x1(void);
 int sdlgui_get_mouse_x2(void);
 
+/* 为当前窗口注册 SDL_EVENT_DROP_* 回调，传 NULL 取消。事件和数据仅在回调期间借用。 */
+#define SDLGUI_HAS_DROP_CALLBACK 1
+void sdlgui_set_drop_callback(void (*callback)(const SDL_Event *event,void *data),void *data);
+
 /* 处理一个 SDL 事件；返回 0 表示应用应退出，1 表示继续。
  * SDL_PollEvent 仍由调用方主循环负责。 */
 int sdlgui_handle_event(const SDL_Event *event);

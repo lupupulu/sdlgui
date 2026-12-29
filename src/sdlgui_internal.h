@@ -40,6 +40,8 @@ const char *layout_type_name_selection(layout_type_t type);
 typedef struct sdlgui_window_state_t {
     SDL_Window *owned_window;
     SDL_Renderer *owned_renderer;
+    void (*drop_callback)(const SDL_Event *,void *);
+    void *drop_data;
     int embedded,rendering,closing;
     float ui_scale;
     int ui_scale_locked,logical_width,logical_height;
