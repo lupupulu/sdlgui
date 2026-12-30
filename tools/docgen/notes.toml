@@ -38,13 +38,14 @@ tips = [
 
 [headers.sdlgui_app]
 title = 'sdlgui_app.h'
-chm_label = 'sdlgui_app.h - gettext'
+chm_label = 'sdlgui_app.h - app, config and gettext'
 subtitle = '应用目录、配置与翻译'
-lead = 'sdlgui_init() 自动设置应用名、目录和 gettext 域，sdlgui_quit() 保存可写配置。'
+lead = 'sdlgui_init() 自动设置应用名、目录和 gettext 域，sdlgui_quit() 保存可写配置。sdlgui_app_get_dir() 查询应用目录，config_* 管理配置文件。'
 tips = [
     '域名不带 <code>.mo</code> 扩展名；传入 <code>NULL</code> 或空串时使用 <code>SDLGUI_TEXT_DOMAIN</code>（默认 <code>pacman-gui</code>）。',
     '翻译目录来自 <code>sdlgui.h</code> 的 <code>SDLGUI_GETTEXT_PATH</code>，可用编译宏覆盖；目录项支持 <code>~</code> 和 <code>$VAR</code> 展开。',
     '没有 libintl 或者定义了 <code>SDLGUI_NO_GETTEXT</code> 时，<code>_()</code> 退化为直接返回 msgid，界面仍可编译。',
+    '应用目录下的文件由 <code>sdlgui_app_get_config/data/cache</code> 打开；需要直接使用目录时使用 <code>sdlgui_app_get_dir()</code>。',
 ]
 
 [headers.theme]

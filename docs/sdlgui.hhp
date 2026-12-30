@@ -85,12 +85,14 @@ html/sdlgui_fwd/SDL_Surface.html
 html/sdlgui_fwd/SDL_Window.html
 html/sdlgui_fwd/SDL_Event.html
 html/sdlgui_app.html
+html/sdlgui_app/sdlgui_app_dir_t.html
 html/sdlgui_app/config_type_t.html
 html/sdlgui_app/sdlgui_app_init.html
 html/sdlgui_app/sdlgui_app_quit.html
 html/sdlgui_app/sdlgui_app_get_config.html
 html/sdlgui_app/sdlgui_app_get_data.html
 html/sdlgui_app/sdlgui_app_get_cache.html
+html/sdlgui_app/sdlgui_app_get_dir.html
 html/sdlgui_app/config_add.html
 html/sdlgui_app/config_sub.html
 html/sdlgui_app/config_find_a.html

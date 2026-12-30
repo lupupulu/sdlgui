@@ -325,12 +325,6 @@ void sdlgui_app_quit(void){
 #endif
 }
 
-typedef enum {
-    APP_CONFIG,
-    APP_DATA,
-    APP_CACHE
-}app_dir_t;
-
 static int app_relative(const char *path){
     if(!path||!*path||*path=='/'||strpbrk(path,"\\:")){
         return 0;
@@ -346,18 +340,29 @@ static int app_relative(const char *path){
     return 1;
 }
 
-static char *app_path(app_dir_t dir,int global,const char *path){
-    static const char *user_dirs[]={".config",".local/share",".cache"};
-    static const char *global_dirs[]={"/etc","/usr/share","/var/cache"};
-    const char *name=getenv("SDLGUI_APP_NAME");
+/* 优先使用环境变量，Android 等没有 HOME 的环境回退到 SDL 用户目录。 */
+static const char *app_home(void){
     const char *home=getenv("HOME");
 #ifdef _WIN32
-    if(!home){
+    if(home==NULL||home[0]=='\0'){
         home=getenv("USERPROFILE");
     }
 #endif
+    if(home==NULL||home[0]=='\0'){
+        home=SDL_GetUserFolder(SDL_FOLDER_HOME);
+    }
+    return home!=NULL&&home[0]!='\0'?home:NULL;
+}
+
+static char *app_path(sdlgui_app_dir_t dir,int global,const char *path){
+    static const char *user_dirs[]={".config",".local/share",".cache"};
+    static const char *global_dirs[]={"/etc","/usr/share","/var/cache"};
+    const char *name=getenv("SDLGUI_APP_NAME");
+    const char *home=app_home();
+    size_t home_length=home?strlen(home):0;
+    int home_slash=home_length>0&&(home[home_length-1]=='/'||home[home_length-1]=='\\');
     /* 显式配置路径只打开指定位置，不再尝试全局目录。 */
-    if(dir==APP_CONFIG&&path){
+    if(dir==SDLGUI_APP_CONFIG&&path&&*path){
         if(*path=='/'){
             return !global&&app_relative(path+1)?SDL_strdup(path):NULL;
         }
@@ -366,24 +371,38 @@ static char *app_path(app_dir_t dir,int global,const char *path){
             if(global||*path!='/'||!home||!*home||!app_relative(path+1)){
                 return NULL;
             }
+            if(home_slash){
+                while(*path=='/'||*path=='\\'){
+                    path++;
+                }
+            }
             char *expanded=NULL;
             SDL_asprintf(&expanded,"%s%s",home,path);
             return expanded;
         }
     }
-    if(!app_relative(name)||strchr(name,'/')||!app_relative(path)){
+    if(!app_relative(name)||strchr(name,'/')||(path&&*path&&!app_relative(path))){
         return NULL;
     }
     char *result=NULL;
     if(global){
-        SDL_asprintf(&result,"%s/%s/%s",global_dirs[dir],name,path);
+        if(path&&*path){
+            SDL_asprintf(&result,"%s/%s/%s",global_dirs[dir],name,path);
+        }else{
+            SDL_asprintf(&result,"%s/%s",global_dirs[dir],name);
+        }
     }else if(home&&*home){
-        SDL_asprintf(&result,"%s/%s/%s/%s",home,user_dirs[dir],name,path);
+        const char *separator=home_slash?"":"/";
+        if(path&&*path){
+            SDL_asprintf(&result,"%s%s%s/%s/%s",home,separator,user_dirs[dir],name,path);
+        }else{
+            SDL_asprintf(&result,"%s%s%s/%s",home,separator,user_dirs[dir],name);
+        }
     }
     return result;
 }
 
-static FILE *app_open(app_dir_t dir,const char *path,const char *mode,char **resolved){
+static FILE *app_open(sdlgui_app_dir_t dir,const char *path,const char *mode,char **resolved){
     if(!mode||!*mode){
         return NULL;
     }
@@ -413,15 +432,27 @@ static FILE *app_open(app_dir_t dir,const char *path,const char *mode,char **res
 }
 
 FILE *sdlgui_app_get_config(const char *path,const char *mode){
-    return app_open(APP_CONFIG,path,mode,NULL);
+    return app_open(SDLGUI_APP_CONFIG,path,mode,NULL);
 }
 
 FILE *sdlgui_app_get_data(const char *path,const char *mode){
-    return app_open(APP_DATA,path,mode,NULL);
+    return app_open(SDLGUI_APP_DATA,path,mode,NULL);
 }
 
 FILE *sdlgui_app_get_cache(const char *path,const char *mode){
-    return app_open(APP_CACHE,path,mode,NULL);
+    return app_open(SDLGUI_APP_CACHE,path,mode,NULL);
+}
+
+char *sdlgui_app_get_dir(sdlgui_app_dir_t dir,const char *path,int create){
+    if(dir!=SDLGUI_APP_CONFIG&&dir!=SDLGUI_APP_DATA&&dir!=SDLGUI_APP_CACHE){
+        return NULL;
+    }
+    char *result=app_path(dir,0,path);
+    if(result!=NULL&&create&&!SDL_CreateDirectory(result)){
+        SDL_free(result);
+        result=NULL;
+    }
+    return result;
 }
 
 typedef struct config_file_t{
@@ -438,7 +469,7 @@ static config_file_t *config_match(const char *file,int allow_suffix){
     if(!file||!*file){
         return NULL;
     }
-    char *paths[]={app_path(APP_CONFIG,0,file),app_path(APP_CONFIG,1,file)};
+    char *paths[]={app_path(SDLGUI_APP_CONFIG,0,file),app_path(SDLGUI_APP_CONFIG,1,file)};
     config_file_t *match=NULL;
     int ambiguous=0;
     for(int i=0;i<2;i++){
@@ -508,10 +539,10 @@ int config_add(const char *path,int w){
         return 0;
     }
     c->writable=w;
-    FILE *fp=app_open(APP_CONFIG,path,w?"r+b":"rb",&c->path);
+    FILE *fp=app_open(SDLGUI_APP_CONFIG,path,w?"r+b":"rb",&c->path);
     if(!fp&&w){
         /* 排他创建，不能截断已经存在但不可读的配置。 */
-        fp=app_open(APP_CONFIG,path,"w+bx",&c->path);
+        fp=app_open(SDLGUI_APP_CONFIG,path,"w+bx",&c->path);
     }
     if(!fp){
         config_free(c);
@@ -663,7 +694,7 @@ char *sdlgui_app_icon_path(const char *file,int index){
     int data=index%2;
     char *relative=NULL;
     SDL_asprintf(&relative,"%s/%s",data?"icon":"theme/icon",file);
-    char *path=app_path(data?APP_DATA:APP_CONFIG,index>=2,relative);
+    char *path=app_path(data?SDLGUI_APP_DATA:SDLGUI_APP_CONFIG,index>=2,relative);
     SDL_free(relative);
     return path;
 }

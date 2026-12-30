@@ -63,6 +63,15 @@ FILE *sdlgui_app_get_config(const char *path,const char *mode);
 FILE *sdlgui_app_get_data(const char *path,const char *mode);
 /* 打开应用缓存文件，调用方负责 fclose。 */
 FILE *sdlgui_app_get_cache(const char *path,const char *mode);
+/* 应用目录类型，对应配置、数据和缓存。 */
+typedef enum {
+    SDLGUI_APP_CONFIG,
+    SDLGUI_APP_DATA,
+    SDLGUI_APP_CACHE
+}sdlgui_app_dir_t;
+/* 返回用户配置、数据或缓存目录下的绝对路径，path 为空时返回应用目录本身。
+ * create 非零时创建目标目录；失败返回 NULL，调用方负责 SDL_free。 */
+char *sdlgui_app_get_dir(sdlgui_app_dir_t dir,const char *path,int create);
 
 /* 相对路径从应用配置目录查找，也可使用 / 绝对路径或 ~/ 用户路径。
  * 注册成功返回 1。w 非零时查找可写文件或创建配置。 */

@@ -393,6 +393,8 @@ sdlgui_app_quit();
 
 `sdlgui_app_get_config/data/cache` 分别在 `~/.config`、`~/.local/share`、`~/.cache` 的应用子目录打开相对路径，读取时依次对应全局目录 `/etc`、`/usr/share`、`/var/cache`。w/a 自动创建用户目录和文件，返回的流由调用者关闭。以冒号开头的图标名按用户配置、用户数据、全局配置、全局数据顺序查找，配置目录下使用 `theme/icon`，数据目录下使用 `icon`。
 
+`sdlgui_app_get_dir(dir,path,create)` 返回用户配置、数据或缓存目录下的绝对路径，`path` 为空时返回应用目录本身，`create` 非零时创建目标目录，编写需要目录路径的功能（构建缓存、备份或原子替换）时使用它。没有 `HOME` 的环境会回退到 SDL 用户目录。
+
 `config_add(path,w)` 注册 TOML、JSON、YAML 或 INI 配置。路径默认相对应用配置目录，支持 `/` 开头的绝对路径和 `~/` 或 `～/` 开头的用户路径。`config_sub(path)` 解除管理，可写文件先保存，保存失败返回 0 并保留管理。w 非零时优先打开可写文件，找不到时创建用户文件，退出时重新序列化。注释和排版可能变化。查询可用 `config_find_a("prefs.toml","ui.size")` 或 `config_find("prefs:ui.size")`。省略扩展名时文件名须唯一。返回节点由配置管理器持有。用 `config_set` 设置已有表内的键，值使用 JSON 字面量，INI 仅支持字符串。
 
 翻译目录链定义在 `sdlgui.h` 的 `SDLGUI_GETTEXT_PATH` 中，多个目录始终用 `:` 分隔，可用编译宏覆盖。调试构建优先查找相对可执行文件的 `locale`、`../locale` 和 `../Resources/locale`，再查找用户目录和全局目录。gettext 读取编译后的 `locale/<语言>/LC_MESSAGES/<应用名>.mo`。Windows 和 macOS 发布构建保留安装包中的 `locale`。目录项支持 `~` 和 `$VAR`/`${VAR}` 展开，相对路径以可执行文件所在目录为基准。初始化时依次绑定目录，直到找到当前应用和语言的翻译；选中翻译文件后不再合并其他目录中的词条，未翻译的文本显示原文。所有目录都没有翻译时绑定到列表首项。

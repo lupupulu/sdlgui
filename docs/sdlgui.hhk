@@ -1076,8 +1076,12 @@
 <param name="Local" value="html/sdlgui.html">
 </OBJECT>
 <LI><OBJECT type="text/sitemap">
-<param name="Name" value="sdlgui_app.h - gettext">
+<param name="Name" value="sdlgui_app.h - app, config and gettext">
 <param name="Local" value="html/sdlgui_app.html">
+</OBJECT>
+<LI><OBJECT type="text/sitemap">
+<param name="Name" value="sdlgui_app_dir_t">
+<param name="Local" value="html/sdlgui_app/sdlgui_app_dir_t.html">
 </OBJECT>
 <LI><OBJECT type="text/sitemap">
 <param name="Name" value="sdlgui_app_get_cache">
@@ -1090,6 +1094,10 @@
 <LI><OBJECT type="text/sitemap">
 <param name="Name" value="sdlgui_app_get_data">
 <param name="Local" value="html/sdlgui_app/sdlgui_app_get_data.html">
+</OBJECT>
+<LI><OBJECT type="text/sitemap">
+<param name="Name" value="sdlgui_app_get_dir">
+<param name="Local" value="html/sdlgui_app/sdlgui_app_get_dir.html">
 </OBJECT>
 <LI><OBJECT type="text/sitemap">
 <param name="Name" value="sdlgui_app_init">
