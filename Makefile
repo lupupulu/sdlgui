@@ -178,8 +178,8 @@ build/theme-check: tests/theme_check.c build/libsdlgui.a
 	$(CC) $(LDFLAGS) $(CPPFLAGS) $(CFLAGS) $< build/libsdlgui.a -o $@ $(LDLIBS)
 
 # 默认主题只编入命令行工具，库不携带额外的资源副本。
-build/default_theme.h: tools/embed_theme.py $(addprefix assets/,$(filter default/%,$(THEME_FILES))) | build
-	$(PYTHON) $< $@ $(filter assets/%,$^)
+build/default_theme.h: tools/embed_theme.py assets/theme.toml $(addprefix assets/,$(filter default/%,$(THEME_FILES))) | build
+	$(PYTHON) $< $@ assets/theme.toml $(filter assets/default/%,$^)
 
 build/sdlgui-theme: src/sdlgui-theme/main.c build/default_theme.h build/libsdlgui.a
 	$(CC) $(LDFLAGS) $(CPPFLAGS) $(CFLAGS) -Ibuild $< build/libsdlgui.a -o $@ $(LDLIBS)

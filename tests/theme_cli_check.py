@@ -9,8 +9,9 @@ repo = Path(__file__).resolve().parents[1]
 assets = repo / "assets"
 
 
-def run(*args, success=True):
-    result = subprocess.run([tool, *args], env=env, cwd=home, capture_output=True, text=True)
+def run(*args, success=True, input=None):
+    result = subprocess.run([tool, *args], env=env, cwd=home, capture_output=True,
+                            text=True, input=input)
     assert (result.returncode == 0) == success, (args, result.stdout, result.stderr)
     return result.stdout
 
@@ -87,3 +88,30 @@ with tempfile.TemporaryDirectory() as tmp:
     run("--fix")
     assert any(p.read_text() == "default = [broken" for p in user.glob("*.toml.bak"))
     assert str(config) in run()
+
+    # --cover-default 默认回答 N 时不改文件；确认后覆盖 default 并重写索引。
+    config.write_text('version = "0.0.0"\n')
+    index_before = index.read_text()
+    run("--cover-default", str(user), input="\n")
+    assert config.read_text() == 'version = "0.0.0"\n'
+    assert index.read_text() == index_before
+    run("--cover-default", str(user), input="y\n")
+    assert config.read_text() == original
+    covered = index.read_text()
+    assert "default =" not in covered
+    for line in ('low-priority = true', 'system_cover = false',
+                 'no_decoration = false', 'picture = "default"'):
+        assert line in covered
+
+    # 不提供目录时覆盖搜索路径中所有主题根目录，并保留各自的其他映射。
+    system_index = system / "theme.toml"
+    system_index.write_text('default = "ocean"\nwave = "ocean"\nslice = "dark"\n')
+    env["SDLGUI_THEME_PATH"] = os.pathsep.join(map(str, (user, system)))
+    ocean.write_text('version = "0.0.0"\n')
+    run("--cover-default", input="y\n")
+    assert (system / "default/config.toml").read_text() == original
+    assert ocean.read_text() == 'version = "0.0.0"\n'
+    covered = system_index.read_text()
+    assert "default =" not in covered
+    assert 'wave = "ocean"' in covered
+    assert 'slice = "dark"' in covered
