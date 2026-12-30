@@ -239,7 +239,7 @@ const char *sdlgui_app_theme_key(void){
 void sdlgui_app_init(const char *name){
     int named=name&&*name;
 #ifdef DEBUG
-    named=named||getenv("SDLGUI_APP_NAME")!=NULL;
+    named=named||SDL_getenv("SDLGUI_APP_NAME")!=NULL;
 #endif
     if(!name||!*name){
         name=SDLGUI_TEXT_DOMAIN;
@@ -253,7 +253,7 @@ void sdlgui_app_init(const char *name){
         SDL_LogError(SDL_LOG_CATEGORY_APPLICATION,_("Failed to set SDLGUI_APP_NAME"));
         return;
     }
-    const char *domain=getenv("SDLGUI_APP_NAME");
+    const char *domain=SDL_getenv("SDLGUI_APP_NAME");
     SDL_SetEnvironmentVariable(SDL_GetEnvironment(),"SDLGUI_APP_NAME",domain,true);
     SDL_free(app_theme_key);
     app_theme_key=NULL;
@@ -342,10 +342,10 @@ static int app_relative(const char *path){
 
 /* 优先使用环境变量，Android 等没有 HOME 的环境回退到 SDL 用户目录。 */
 static const char *app_home(void){
-    const char *home=getenv("HOME");
+    const char *home=SDL_getenv("HOME");
 #ifdef _WIN32
     if(home==NULL||home[0]=='\0'){
-        home=getenv("USERPROFILE");
+        home=SDL_getenv("USERPROFILE");
     }
 #endif
     if(home==NULL||home[0]=='\0'){
@@ -357,7 +357,7 @@ static const char *app_home(void){
 static char *app_path(sdlgui_app_dir_t dir,int global,const char *path){
     static const char *user_dirs[]={".config",".local/share",".cache"};
     static const char *global_dirs[]={"/etc","/usr/share","/var/cache"};
-    const char *name=getenv("SDLGUI_APP_NAME");
+    const char *name=SDL_getenv("SDLGUI_APP_NAME");
     const char *home=app_home();
     size_t home_length=home?strlen(home):0;
     int home_slash=home_length>0&&(home[home_length-1]=='/'||home[home_length-1]=='\\');
