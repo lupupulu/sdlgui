@@ -389,7 +389,7 @@ if(config_add("prefs.toml",1)){
 sdlgui_app_quit();
 ```
 
-应用名同时用于 `SDLGUI_APP_NAME` 和 gettext 域名，传入 NULL 或空串时默认使用 `SDLGUI_TEXT_DOMAIN`。DEBUG 保留已有环境变量，RELEASE 覆盖。应用名应为单个目录名。
+应用名同时用于 `SDLGUI_APP_NAME` 和 gettext 域名，传入 NULL 或空串时默认使用 `SDLGUI_TEXT_DOMAIN`。DEBUG 保留已有环境变量，RELEASE 覆盖。应用名应为单个目录名。未调用 `sdlgui_app_init()` 时，目录查询同样使用 `SDLGUI_TEXT_DOMAIN`。
 
 `sdlgui_app_get_config/data/cache` 分别在 `~/.config`、`~/.local/share`、`~/.cache` 的应用子目录打开相对路径，读取时依次对应全局目录 `/etc`、`/usr/share`、`/var/cache`。w/a 自动创建用户目录和文件，返回的流由调用者关闭。以冒号开头的图标名按用户配置、用户数据、全局配置、全局数据顺序查找，配置目录下使用 `theme/icon`，数据目录下使用 `icon`。
 

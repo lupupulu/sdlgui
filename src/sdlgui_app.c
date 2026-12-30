@@ -358,6 +358,10 @@ static char *app_path(sdlgui_app_dir_t dir,int global,const char *path){
     static const char *user_dirs[]={".config",".local/share",".cache"};
     static const char *global_dirs[]={"/etc","/usr/share","/var/cache"};
     const char *name=SDL_getenv("SDLGUI_APP_NAME");
+    /* 分阶段初始化时可能尚未调用 sdlgui_app_init()，沿用默认域名作为目录名。 */
+    if(name==NULL||name[0]=='\0'){
+        name=SDLGUI_TEXT_DOMAIN;
+    }
     const char *home=app_home();
     size_t home_length=home?strlen(home):0;
     int home_slash=home_length>0&&(home[home_length-1]=='/'||home[home_length-1]=='\\');
