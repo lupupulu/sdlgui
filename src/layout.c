@@ -262,6 +262,7 @@ void layout_root_draw(void){
     selection_frame_begin();
     layout_sublayout_draw((sublayout_t *)&sdlgui_current->l);
     selection_frame_end();
+    sdlgui_titlebar_draw(sdlgui_current);
 }
 
 

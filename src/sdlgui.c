@@ -157,7 +157,7 @@ void sdlgui_get_logical_size(int *width,int *height){
         *width=sdlgui_current->state->logical_width;
     }
     if(height!=NULL){
-        *height=sdlgui_current->state->logical_height;
+        *height=SDL_max(0,sdlgui_current->state->logical_height-sdlgui_titlebar_height(sdlgui_current));
     }
 }
 
@@ -228,6 +228,12 @@ void sdlgui_sync_render_geometry(void){
             SDL_LogWarn(SDL_LOG_CATEGORY_APPLICATION,
                         _("SetRenderLogicalPresentation failed: %s"),SDL_GetError());
         }
+    }
+    /* 内容坐标仍从 (0,0) 开始，标题栏在独立视口中绘制。 */
+    if(sdlgui_current->state->no_decoration){
+        int top=sdlgui_titlebar_height(sdlgui_current);
+        SDL_Rect content={.y=top,.w=w,.h=SDL_max(1,h-top)};
+        SDL_SetRenderViewport(sdlgui_current->renderer,top?&content:NULL);
     }
 #endif
 }
@@ -409,11 +415,35 @@ theme_root_t *theme_roots_open(void){
     return roots;
 }
 
+static int theme_no_decoration(theme_root_t *root){
+    return root&&confc_take_boolean(confc_find(root->index.root,"no_decoration"))==1;
+}
+
 static void theme_root_preferences(theme_root_t *root){
     confc_type_t *slice=confc_find(root->index.root,"slice");
     const char *name=confc_take_string(slice);
     int cover=confc_take_boolean(confc_find(root->index.root,"system_cover"))==1;
     theme_apply_preferences(slice!=NULL&&name==NULL?"":name,cover);
+    sdlgui_titlebar_enable(sdlgui_current,theme_no_decoration(root));
+}
+
+static const char *theme_mapping(confc_type_t *index,const char *key){
+    /* 引号包裹的应用名可以含点，先匹配完整字符串，再按嵌套路径查找。
+     * CDS 的 confc_lookup_table 只返回表和表数组，不能直接取字符串。 */
+    const char *group=!strncmp(key,"class.",6)?"class":!strncmp(key,"app.",4)?"app":NULL;
+    if(group){
+        confc_type_t *node=confc_find(index,group);
+        if(node&&*node==CONFC_TABLE){
+            confc_table_t *table=(confc_table_t *)node;
+            const char *name=key+strlen(group)+1;
+            for(size_t i=0;i<table->size;i++){
+                if(!strcmp(table->pairs[i].key,name)){
+                    return confc_take_string(table->pairs[i].value);
+                }
+            }
+        }
+    }
+    return confc_take_string(confc_find(index,key));
 }
 
 /* 同时考虑映射所在目录和资源所在目录的优先级。无效配置只用于诊断。 */
@@ -424,7 +454,7 @@ static char *theme_search_name(theme_root_t *roots,const char *key,theme_query_t
         }
         const char *mapped=NULL;
         if(!literal&&strcmp(key,"slice")!=0){
-            mapped=confc_take_string(confc_find(root->index.root,key));
+            mapped=theme_mapping(root->index.root,key);
             if(mapped&&!*mapped){
                 mapped=NULL;
             }
@@ -442,6 +472,7 @@ static char *theme_search_name(theme_root_t *roots,const char *key,theme_query_t
                 if(query->mode==THEME_LOAD){
                     theme_root_preferences(root);
                 }
+                query->no_decoration=theme_no_decoration(root);
                 query->target=target;
                 return file;
             }
@@ -453,6 +484,16 @@ static char *theme_search_name(theme_root_t *roots,const char *key,theme_query_t
 
 char *theme_resolve(theme_root_t *roots,const char *name,theme_query_t *query){
     const char *key=name&&*name?name:"default";
+    /* 应用映射未命中时先尝试调用者指定的主题，不能提前回退 default。 */
+    const char *app=sdlgui_app_theme_key();
+    if(app&&(query->mode==THEME_LOAD||query->mode==THEME_FIND)&&strcmp(app,key)){
+        for(int low=0;low<=1;low++){
+            char *file=theme_search_name(roots,app,query,low,0);
+            if(file){
+                return file;
+            }
+        }
+    }
     if(strcmp(key,"default")!=0){
         for(int low=0;low<=1;low++){
             char *file=theme_search_name(roots,key,query,low,0);
@@ -569,12 +610,28 @@ static int sdlgui_init_layout(void){
     return 1;
 }
 
-int sdlgui_create_window(const char *title,int width,int height){
+static int sdlgui_create_themed_window(const char *title,int width,int height,const char *theme){
     if(!video_ready||sdlgui_current->window!=NULL||sdlgui_current->renderer!=NULL){
         return SDL_SetError(_("Initialize SDLGUI video before creating a window"));
     }
+    SDL_WindowFlags flags=SDLGUI_DEFAULT_WINDOW_FLAG;
+#if defined(SDL_PLATFORM_WINDOWS)||defined(SDL_PLATFORM_LINUX)
+    /* 创建前只查索引，避免先显示系统边框。加载阶段仍会校验主题和处理回退。 */
+    if(!theme||*theme){
+        theme_root_t *roots=theme_roots_open();
+        theme_query_t query={.mode=THEME_FIND};
+        char *file=theme_resolve(roots,theme,&query);
+        if(file?query.no_decoration:theme_no_decoration(roots)){
+            flags|=SDL_WINDOW_BORDERLESS;
+        }
+        free(file);
+        theme_roots_close(roots);
+    }
+#else
+    (void)theme;
+#endif
     if(!SDL_CreateWindowAndRenderer(title,width,height,
-        SDLGUI_DEFAULT_WINDOW_FLAG,&sdlgui_current->state->owned_window,&sdlgui_current->state->owned_renderer)){
+        flags,&sdlgui_current->state->owned_window,&sdlgui_current->state->owned_renderer)){
         return 0;
     }
     sdlgui_current->window=sdlgui_current->state->owned_window;
@@ -583,7 +640,17 @@ int sdlgui_create_window(const char *title,int width,int height){
 #ifdef SDL_PLATFORM_ANDROID
     SDL_AddEventWatch(sdlgui_android_pointer_watch,NULL);
 #endif
-    return sdlgui_init_layout();
+    if(!sdlgui_init_layout()){
+        return 0;
+    }
+    if(flags&SDL_WINDOW_BORDERLESS){
+        sdlgui_titlebar_enable(sdlgui_current,1);
+    }
+    return 1;
+}
+
+int sdlgui_create_window(const char *title,int width,int height){
+    return sdlgui_create_themed_window(title,width,height,"");
 }
 
 int sdlgui_attach_renderer(SDL_Window *w,SDL_Renderer *r){
@@ -675,7 +742,7 @@ int sdlgui_init_embedded(SDL_Window *w,SDL_Renderer *r,const char *theme){
 void sdlgui_init(const char *title,int width,int height,const char *iconpath,const char *theme,const char *app_name){
     sdlgui_app_init(app_name);
     standalone=SDL_WasInit(0)==0;
-    if(!sdlgui_init_video()||!sdlgui_create_window(title,width,height)||
+    if(!sdlgui_init_video()||!sdlgui_create_themed_window(title,width,height,theme)||
         !sdlgui_init_fonts()||!sdlgui_init_theme(theme)){
         SDL_LogError(SDL_LOG_CATEGORY_APPLICATION,_("SDLGUI initialization failed: %s"),SDL_GetError());
         sdlgui_quit();
@@ -762,6 +829,10 @@ static void sdlgui_window_clear(void){
             theme_window_clear();
         }
     }
+    SDL_free(sdlgui_current->state->title_text);
+    if(sdlgui_current->state->title_texture){
+        SDL_DestroyTexture(sdlgui_current->state->title_texture);
+    }
     if(sdlgui_current->state->owned_renderer!=NULL){
         SDL_DestroyRenderer(sdlgui_current->state->owned_renderer);
         sdlgui_current->state->owned_renderer=NULL;
@@ -786,6 +857,10 @@ static int sdlgui_window_init(layout_window_t *w,sdlgui_window_state_t *state,co
         return 0;
     }
     sdlgui_window_reset(w,state);
+    int custom=main_window.state->no_decoration&&!(flags&(SDL_WINDOW_BORDERLESS|SDL_WINDOW_POPUP_MENU|SDL_WINDOW_TOOLTIP));
+    if(custom){
+        flags|=SDL_WINDOW_BORDERLESS;
+    }
     if(!SDL_CreateWindowAndRenderer(title,width,height,flags,&state->owned_window,&state->owned_renderer)){
         return 0;
     }
@@ -797,6 +872,9 @@ static int sdlgui_window_init(layout_window_t *w,sdlgui_window_state_t *state,co
         sdlgui_window_clear();
         sdlgui_current=previous;
         return 0;
+    }
+    if(custom){
+        sdlgui_titlebar_enable(w,1);
     }
     state->ui_scale_locked=1;
     sdlgui_current=previous;
@@ -1020,11 +1098,14 @@ void sdlgui_set_drop_callback(void (*callback)(const SDL_Event *,void *),void *d
 }
 
 static int sdlgui_dispatch_event(const SDL_Event *event){
+    if(sdlgui_titlebar_event(sdlgui_current,event)){
+        return 1;
+    }
     if(event->type>=SDL_EVENT_DROP_FILE&&event->type<=SDL_EVENT_DROP_POSITION){
         sdlgui_window_state_t *state=sdlgui_current->state;
         if(state->drop_callback){
             SDL_Event drop=*event;
-            if(state->embedded&&event->type!=SDL_EVENT_DROP_BEGIN){
+            if((state->embedded||state->no_decoration)&&event->type!=SDL_EVENT_DROP_BEGIN){
                 SDL_RenderCoordinatesFromWindow(sdlgui_current->renderer,event->drop.x,event->drop.y,
                     &drop.drop.x,&drop.drop.y);
             }
@@ -1034,7 +1115,7 @@ static int sdlgui_dispatch_event(const SDL_Event *event){
     }
     /* 宿主仍需原始事件，坐标换算只作用于本地副本。 */
     SDL_Event local;
-    if(sdlgui_current->state->embedded){
+    if(sdlgui_current->state->embedded||sdlgui_current->state->no_decoration){
         if(event->type==SDL_EVENT_MOUSE_MOTION||event->type==SDL_EVENT_MOUSE_BUTTON_DOWN||
             event->type==SDL_EVENT_MOUSE_BUTTON_UP||event->type==SDL_EVENT_MOUSE_WHEEL){
             local=*event;

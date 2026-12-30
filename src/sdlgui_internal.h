@@ -26,6 +26,7 @@
 #include "sdlgui.h"
 
 struct icon_pair;
+const char *sdlgui_app_theme_key(void);
 char *sdlgui_app_icon_path(const char *file,int index);
 
 /* 各模块的类型 ID 名称，供公开的 layout_type_name() 汇总。 */
@@ -44,6 +45,10 @@ typedef struct sdlgui_window_state_t {
     void (*drop_callback)(const SDL_Event *,void *);
     void *drop_data;
     int embedded,rendering,closing;
+    int no_decoration,title_pressed;
+    int title_font_pixels;
+    char *title_text;
+    SDL_Texture *title_texture;
     float ui_scale;
     int ui_scale_locked,logical_width,logical_height;
     int wide_width;
@@ -82,6 +87,11 @@ typedef struct sdlgui_window_state_t {
     int back_pressed; /* Android 返回键已按过一次，等待第二次确认退出。 */
     uint64_t back_press_time;
 } sdlgui_window_state_t;
+
+void sdlgui_titlebar_enable(layout_window_t *w,int enable);
+int sdlgui_titlebar_height(layout_window_t *w);
+int sdlgui_titlebar_event(layout_window_t *w,const SDL_Event *event);
+void sdlgui_titlebar_draw(layout_window_t *w);
 
 int layout_attach_batch(layout_t *parent,layout_t **children,size_t count);
 

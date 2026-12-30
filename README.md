@@ -326,6 +326,8 @@ widget_controller_point_t *point=widget_controller_point_create(
 
 入口 `theme.toml` 映射主题名，`slice` 省略时跟随系统，指定无效切片时取主题 `config.toml` 的 `default`。开启 `system_cover` 可使用系统配色。切片文件按后缀由 CDS 的 `confc_load` 读取。
 
+设置应用名时，优先查找 `[app]` 下的应用名，再尝试传给 `sdlgui_init()` 的主题，例如 `class.picture` 对应 `[class]` 下的 `picture`。显式空串仍只用内置主题。Windows 和 Linux 下，索引顶层的 `no_decoration = true` 让 SDLGUI 绘制标题栏，内容区高度扣除标题栏。嵌入窗口保留宿主装饰。
+
 ### 内置主题和默认主题
 
 没有加载外部主题时，SDLGUI 使用 [src/theme_data.c](src/theme_data.c) 中的内置主题。它参考 Windows 95 的银灰色控件、白色内容区、深蓝色选中项和直角边框，只有 `light` 一个切片。系统切换到深色模式时仍显示亮色，调用 `theme_select_slice("dark")` 返回 0。
@@ -393,7 +395,7 @@ sdlgui_app_quit();
 
 `config_add(path,w)` 注册 TOML、JSON、YAML 或 INI 配置。路径默认相对应用配置目录，支持 `/` 开头的绝对路径和 `~/` 或 `～/` 开头的用户路径。`config_sub(path)` 解除管理，可写文件先保存，保存失败返回 0 并保留管理。w 非零时优先打开可写文件，找不到时创建用户文件，退出时重新序列化。注释和排版可能变化。查询可用 `config_find_a("prefs.toml","ui.size")` 或 `config_find("prefs:ui.size")`。省略扩展名时文件名须唯一。返回节点由配置管理器持有。用 `config_set` 设置已有表内的键，值使用 JSON 字面量，INI 仅支持字符串。
 
-翻译目录链定义在 `sdlgui.h` 的 `SDLGUI_GETTEXT_PATH` 中，多个目录始终用 `:` 分隔，可用编译宏覆盖。默认先用户目录、再全局目录。调试构建还查找可执行文件相对的 `locale`、`../locale`、`../Resources/locale`。Windows 和 macOS 发布构建保留安装包中的 `locale`。目录项支持 `~` 和 `$VAR`/`${VAR}` 展开，相对路径以可执行文件所在目录为基准。初始化时依次绑定目录，直到找到当前应用和语言的翻译；选中翻译文件后不再合并其他目录中的词条，未翻译的文本显示原文。所有目录都没有翻译时绑定到列表首项。
+翻译目录链定义在 `sdlgui.h` 的 `SDLGUI_GETTEXT_PATH` 中，多个目录始终用 `:` 分隔，可用编译宏覆盖。调试构建优先查找相对可执行文件的 `locale`、`../locale` 和 `../Resources/locale`，再查找用户目录和全局目录。gettext 读取编译后的 `locale/<语言>/LC_MESSAGES/<应用名>.mo`。Windows 和 macOS 发布构建保留安装包中的 `locale`。目录项支持 `~` 和 `$VAR`/`${VAR}` 展开，相对路径以可执行文件所在目录为基准。初始化时依次绑定目录，直到找到当前应用和语言的翻译；选中翻译文件后不再合并其他目录中的词条，未翻译的文本显示原文。所有目录都没有翻译时绑定到列表首项。
 
 ## Android
 

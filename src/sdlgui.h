@@ -52,7 +52,7 @@
  * 基准，并支持 ~ 和 $VAR / ${VAR} 展开。由 sdlgui_app_init() 使用，可覆盖。 */
 #ifndef SDLGUI_GETTEXT_PATH
 #ifdef DEBUG
-#define SDLGUI_LOCAL_LOCALE_PATH ":locale:../locale:../Resources/locale"
+#define SDLGUI_LOCAL_LOCALE_PATH "locale:../locale:../Resources/locale:"
 #elif defined(_WIN32)||defined(__APPLE__)
 /* Windows 安装目录和 macOS 应用包中的翻译。 */
 #define SDLGUI_LOCAL_LOCALE_PATH ":locale"
@@ -60,16 +60,22 @@
 #define SDLGUI_LOCAL_LOCALE_PATH ""
 #endif
 #if defined(_WIN32)
-#define SDLGUI_GETTEXT_PATH "~/AppData/Local/${SDLGUI_APP_NAME}/locale:~/AppData/Local/sdlgui/locale:$PROGRAMDATA/${SDLGUI_APP_NAME}/locale:$PROGRAMDATA/sdlgui/locale" SDLGUI_LOCAL_LOCALE_PATH
+#define SDLGUI_SYSTEM_LOCALE_PATH "~/AppData/Local/${SDLGUI_APP_NAME}/locale:~/AppData/Local/sdlgui/locale:$PROGRAMDATA/${SDLGUI_APP_NAME}/locale:$PROGRAMDATA/sdlgui/locale"
 #elif defined(__APPLE__)
-#define SDLGUI_GETTEXT_PATH "~/Library/Application Support/${SDLGUI_APP_NAME}/locale:~/Library/Application Support/sdlgui/locale:/Library/Application Support/${SDLGUI_APP_NAME}/locale:/Library/Application Support/sdlgui/locale:/opt/homebrew/share/locale:/usr/local/share/locale:/usr/share/locale" SDLGUI_LOCAL_LOCALE_PATH
+#define SDLGUI_SYSTEM_LOCALE_PATH "~/Library/Application Support/${SDLGUI_APP_NAME}/locale:~/Library/Application Support/sdlgui/locale:/Library/Application Support/${SDLGUI_APP_NAME}/locale:/Library/Application Support/sdlgui/locale:/opt/homebrew/share/locale:/usr/local/share/locale:/usr/share/locale"
 #else
-#define SDLGUI_GETTEXT_PATH "~/.local/share/${SDLGUI_APP_NAME}/locale:~/.local/share/locale:/usr/local/share/${SDLGUI_APP_NAME}/locale:/usr/local/share/locale:/usr/share/${SDLGUI_APP_NAME}/locale:/usr/share/locale" SDLGUI_LOCAL_LOCALE_PATH
+#define SDLGUI_SYSTEM_LOCALE_PATH "~/.local/share/${SDLGUI_APP_NAME}/locale:~/.local/share/locale:/usr/local/share/${SDLGUI_APP_NAME}/locale:/usr/local/share/locale:/usr/share/${SDLGUI_APP_NAME}/locale:/usr/share/locale"
+#endif
+#ifdef DEBUG
+#define SDLGUI_GETTEXT_PATH SDLGUI_LOCAL_LOCALE_PATH SDLGUI_SYSTEM_LOCALE_PATH
+#else
+#define SDLGUI_GETTEXT_PATH SDLGUI_SYSTEM_LOCALE_PATH SDLGUI_LOCAL_LOCALE_PATH
 #endif
 #endif
 
 
-/* theme: 主题名。先在主题搜索路径的 theme.toml 中查同名键，命中时用其值作为
+/* theme: 主题名。先查 theme.toml 的 app.<应用名>，再查传入的主题名（可用
+ * class.xxx 或 app.xxx）。Windows 和 Linux 支持 no_decoration 自绘标题栏。命中时用其值作为
  * 实际主题名；theme 为 NULL 时用 "default" 作为键，空串则跳过外部主题加载。
  * 然后查找 <主题名>/config.toml，找不到再回退 default/config.toml，
  * 仍然找不到则使用内置主题。iconpath 为 NULL 时跳过图标设置。
@@ -184,7 +190,7 @@ void sdlgui_disable_live_resize(void);
  * 布局和绘制都用逻辑坐标，字体在内部按这个比例栅格化，保证高分屏清晰。 */
 float sdlgui_get_scale(void);
 
-/* 逻辑窗口尺寸（布局坐标）：普通平台等于窗口尺寸，Android 等于像素尺寸
+/* 逻辑窗口尺寸（布局坐标）：自绘标题栏占用的高度不计入内容区。Android 等于像素尺寸
  * 除以屏幕密度。嵌入模式下使用宿主渲染器的当前视口尺寸。 */
 void sdlgui_get_logical_size(int *width,int *height);
 void sdlgui_sync_render_geometry(void);

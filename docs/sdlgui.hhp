@@ -34,6 +34,7 @@ html/sdlgui/sdlgui_rect_pixel.html
 html/sdlgui/SDLGUI_DEFAULT_WINDOW_FLAG.html
 html/sdlgui/SDLGUI_THEME_PATH.html
 html/sdlgui/SDLGUI_LOCAL_LOCALE_PATH.html
+html/sdlgui/SDLGUI_SYSTEM_LOCALE_PATH.html
 html/sdlgui/SDLGUI_GETTEXT_PATH.html
 html/sdlgui/SDLGUI_HAS_DROP_CALLBACK.html
 html/sdlgui/group-window.html

@@ -230,9 +230,18 @@ static int i18n_try_dir(const char *domain,const char *dir){
 #endif
 
 static void config_quit(void);
+static char *app_theme_key;
+
+const char *sdlgui_app_theme_key(void){
+    return app_theme_key;
+}
 
 void sdlgui_app_init(const char *name){
-    if(name==NULL||!*name){
+    int named=name&&*name;
+#ifdef DEBUG
+    named=named||getenv("SDLGUI_APP_NAME")!=NULL;
+#endif
+    if(!name||!*name){
         name=SDLGUI_TEXT_DOMAIN;
     }
 #ifdef DEBUG
@@ -246,6 +255,11 @@ void sdlgui_app_init(const char *name){
     }
     const char *domain=getenv("SDLGUI_APP_NAME");
     SDL_SetEnvironmentVariable(SDL_GetEnvironment(),"SDLGUI_APP_NAME",domain,true);
+    SDL_free(app_theme_key);
+    app_theme_key=NULL;
+    if(named&&domain&&*domain&&!strpbrk(domain,"/\\:")){
+        SDL_asprintf(&app_theme_key,"app.%s",domain);
+    }
     if(setlocale(LC_ALL,"")==NULL){
         setlocale(LC_ALL,"C");
     }
@@ -300,6 +314,8 @@ void sdlgui_app_init(const char *name){
 
 void sdlgui_app_quit(void){
     config_quit();
+    SDL_free(app_theme_key);
+    app_theme_key=NULL;
 #ifdef SDLGUI_HAVE_GETTEXT
     if(i18n_domain!=NULL){
         textdomain(SDLGUI_TEXT_DOMAIN);

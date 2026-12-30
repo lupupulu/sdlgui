@@ -294,10 +294,13 @@ brief = 'SDL3 事件联合体的向前声明；SDL_events.h 已包含时不会�
 brief = '主题搜索路径的默认值，先用户目录、后全局目录（Unix 用冒号分隔，Windows 用分号分隔）。可在编译时定义同名宏覆盖；进程环境变量 SDLGUI_THEME_PATH 会完全覆盖它，未设置环境变量时 DEBUG 构建还会在路径前自动加入可执行文件相对的 assets、../assets 和 themes。'
 
 [macros.SDLGUI_LOCAL_LOCALE_PATH]
-brief = 'SDLGUI_GETTEXT_PATH 末尾拼接的本地翻译目录片段，按构建配置变化：DEBUG 构建为 ":locale:../locale:../Resources/locale"，Windows 和 macOS 发布构建为 ":locale"，其他发布构建为空。'
+brief = '本地翻译目录片段，DEBUG 优先搜索 "locale:../locale:../Resources/locale:"，Windows 和 macOS 发布构建为 ":locale"，其他发布构建为空。'
+
+[macros.SDLGUI_SYSTEM_LOCALE_PATH]
+brief = '平台的用户和系统翻译目录，支持应用名变量。'
 
 [macros.SDLGUI_GETTEXT_PATH]
-brief = 'gettext 翻译目录链的默认值，始终用冒号分隔，先用户目录、再全局目录，末尾拼接 SDLGUI_LOCAL_LOCALE_PATH。可在编译时定义同名宏覆盖；相对路径以可执行文件所在目录为基准，目录项支持 ~ 和 $VAR / ${VAR} 展开，由 sdlgui_app_init() 使用。'
+brief = 'gettext 翻译目录链的默认值，始终用冒号分隔，DEBUG 优先查找可执行文件旁的翻译，随后查找用户目录和全局目录。可在编译时定义同名宏覆盖；相对路径以可执行文件所在目录为基准，目录项支持 ~ 和 $VAR / ${VAR} 展开，由 sdlgui_app_init() 使用。'
 
 [macros.sdlgui_get_mouse_wheel]
 brief = 'sdlgui_get_mouse_wheel_y 的别名，兼容旧名称；返回当前窗口尚未消费的纵向滚轮增量。'

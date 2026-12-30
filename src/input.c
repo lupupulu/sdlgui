@@ -620,6 +620,7 @@ static void input_sync_ime_area(layout_input_t *input){
         1,
         (int)SDL_ceilf(line_height)
     };
+    area.y+=sdlgui_titlebar_height(sdlgui_current);
     SDL_SetTextInputArea(w,&area,0);
 }
 

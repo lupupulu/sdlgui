@@ -1296,6 +1296,10 @@
 <param name="Local" value="html/sdlgui/sdlgui_sync_render_geometry.html">
 </OBJECT>
 <LI><OBJECT type="text/sitemap">
+<param name="Name" value="SDLGUI_SYSTEM_LOCALE_PATH">
+<param name="Local" value="html/sdlgui/SDLGUI_SYSTEM_LOCALE_PATH.html">
+</OBJECT>
+<LI><OBJECT type="text/sitemap">
 <param name="Name" value="SDLGUI_TEXT_DOMAIN">
 <param name="Local" value="html/sdlgui_app/SDLGUI_TEXT_DOMAIN.html">
 </OBJECT>

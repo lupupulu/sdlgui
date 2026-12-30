@@ -21,6 +21,7 @@ typedef enum {
 
 typedef struct theme_query_t{
     theme_search_mode_t mode;
+    int no_decoration;
     const char *target; /* 借用输入名称或索引中的映射值 */
 }theme_query_t;
 

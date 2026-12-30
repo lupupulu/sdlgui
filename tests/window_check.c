@@ -747,7 +747,55 @@ static int check_sidebar_items(void){
     return 0;
 }
 
-int main(void){
+static int check_titlebar(const char *key,const char *app){
+    sdlgui_init("Title",480,320,NULL,key,app);
+    char *resolved=sdlgui_theme_find_config(key);
+    CHECK(resolved&&strstr(resolved,"ocean"));
+    free(resolved);
+    CHECK(theme_get_config_path()&&strstr(theme_get_config_path(),"ocean"));
+    layout_window_t *w=sdlgui_window_main();
+    int top=sdlgui_titlebar_height(w);
+#if defined(SDL_PLATFORM_WINDOWS)||defined(SDL_PLATFORM_LINUX)
+    CHECK(top>0&&(SDL_GetWindowFlags(w->window)&SDL_WINDOW_BORDERLESS));
+    CHECK(layout_root_height()==320-top);
+    SDL_Event motion={.motion={.type=SDL_EVENT_MOUSE_MOTION,.windowID=w->l.window_id,.x=15,.y=top+12}};
+    CHECK(sdlgui_handle_event(&motion)&&sdlgui_get_mouse_y()==12);
+    sdlgui_render_frame();
+    CHECK(w->state->title_texture&&SDL_SetWindowTitle(w->window,"Changed"));
+    sdlgui_render_frame();
+    CHECK(!strcmp(w->state->title_text,"Changed"));
+    SDL_ScaleMode mode;
+    CHECK(SDL_GetTextureScaleMode(w->state->title_texture,&mode)&&mode==SDL_SCALEMODE_NEAREST);
+    layout_root_draw();
+    SDL_Rect viewport;
+    CHECK(SDL_GetRenderViewport(w->renderer,&viewport)&&SDL_SetRenderViewport(w->renderer,NULL));
+    SDL_Surface *sample=SDL_RenderReadPixels(w->renderer,&(SDL_Rect){.x=200,.y=10,.w=1,.h=1});
+    Uint8 r,g,b,a;
+    CHECK(sample&&SDL_ReadSurfacePixel(sample,0,0,&r,&g,&b,&a));
+    SDL_DestroySurface(sample);
+    CHECK(SDL_SetRenderViewport(w->renderer,&viewport));
+    uint32_t bg=theme_get_color("color.0");
+    CHECK(r==(Uint8)(bg>>24)&&g==(Uint8)(bg>>16)&&b==(Uint8)(bg>>8));
+    SDL_Event click={.button={.windowID=w->l.window_id,.button=SDL_BUTTON_LEFT,.x=460,.y=15}};
+    SDL_FlushEvent(SDL_EVENT_WINDOW_CLOSE_REQUESTED);
+    click.type=SDL_EVENT_MOUSE_BUTTON_DOWN;
+    CHECK(sdlgui_handle_event(&click)&&!sdlgui_get_mouse_left());
+    click.type=SDL_EVENT_MOUSE_BUTTON_UP;
+    CHECK(sdlgui_handle_event(&click));
+    SDL_Event close;
+    CHECK(SDL_PeepEvents(&close,1,SDL_GETEVENT,SDL_EVENT_WINDOW_CLOSE_REQUESTED,SDL_EVENT_WINDOW_CLOSE_REQUESTED)==1);
+    CHECK(close.window.windowID==w->l.window_id&&!sdlgui_handle_event(&close));
+#else
+    CHECK(!top&&layout_root_height()==320);
+#endif
+    sdlgui_quit();
+    return 0;
+}
+
+int main(int argc,char **argv){
+    if(argc==3){
+        return check_titlebar(argv[1],argv[2]);
+    }
     sdlgui_init("main",900,400,NULL,"","sdlgui-window-test");
     layout_window_t *main_window=sdlgui_window_main();
     layout_t *root=layout_root_get();

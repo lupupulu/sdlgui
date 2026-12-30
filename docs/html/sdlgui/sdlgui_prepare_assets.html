@@ -6,7 +6,7 @@
 </head><body>
 <div class="breadcrumb"><a href="../index.html">SDLGUI 参考手册</a> / <a href="../sdlgui.html">sdlgui.h</a> / <a href="group-init.html">初始化与配置</a> / sdlgui_prepare_assets</div>
 <h1>sdlgui_prepare_assets</h1>
-<p class="meta"><span class="kind">函数</span> · <a href="../sdlgui.html">sdlgui.h</a> · <a href="group-init.html">初始化与配置</a> · 定义于 <code>sdlgui.h:139</code></p>
+<p class="meta"><span class="kind">函数</span> · <a href="../sdlgui.html">sdlgui.h</a> · <a href="group-init.html">初始化与配置</a> · 定义于 <code>sdlgui.h:145</code></p>
 <p>Android：按 files 清单（APK assets 里的相对路径，NULL 结尾，通常由 tools/gen_android_assets.py 在构建时生成）把资源解压到应用内部存储的 android-assets/&lt;asset_root&gt; 下，返回这个目录的绝对路径（调用方用 SDL_free 释放）；其他平台直接返回 NULL。解压后的路径可以给 confc/IMG_Load 等只认 文件系统的接口用，典型用法是解压后设置 SDLGUI_THEME_PATH。</p>
 <pre class="language-c"><code>char *sdlgui_prepare_assets(const char *asset_root, const char *const *files);</code></pre>
 <div class="footer"><a href="../index.html">SDLGUI 参考手册</a> · <a href="../sdlgui.html">sdlgui.h</a> · <a href="group-init.html">初始化与配置</a></div>

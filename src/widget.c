@@ -1969,6 +1969,12 @@ int widget_sidebar_handle_event(widget_sidebar_t *view,const SDL_Event *event){
         return 0;
     }
 
+    SDL_Event local;
+    if(sdlgui_current->state->no_decoration){
+        local=*event;
+        SDL_ConvertEventToRenderCoordinates(sdlgui_current->renderer,&local);
+        event=&local;
+    }
     if(event->type==SDL_EVENT_WINDOW_FOCUS_LOST){
         view->owns_press=0;
         view->pressed=WIDGET_SIDEBAR_NONE;

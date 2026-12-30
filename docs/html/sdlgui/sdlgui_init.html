@@ -6,8 +6,8 @@
 </head><body>
 <div class="breadcrumb"><a href="../index.html">SDLGUI 参考手册</a> / <a href="../sdlgui.html">sdlgui.h</a> / <a href="group-init.html">初始化与配置</a> / sdlgui_init</div>
 <h1>sdlgui_init</h1>
-<p class="meta"><span class="kind">函数</span> · <a href="../sdlgui.html">sdlgui.h</a> · <a href="group-init.html">初始化与配置</a> · 定义于 <code>sdlgui.h:77</code></p>
-<p>theme: 主题名。先在主题搜索路径的 theme.toml 中查同名键，命中时用其值作为 实际主题名；theme 为 NULL 时用 "default" 作为键，空串则跳过外部主题加载。 然后查找 &lt;主题名&gt;/config.toml，找不到再回退 default/config.toml， 仍然找不到则使用内置主题。iconpath 为 NULL 时跳过图标设置。 app_name 传给 sdlgui_app_init()，用于应用目录和 gettext 域名。</p>
+<p class="meta"><span class="kind">函数</span> · <a href="../sdlgui.html">sdlgui.h</a> · <a href="group-init.html">初始化与配置</a> · 定义于 <code>sdlgui.h:83</code></p>
+<p>theme: 主题名。先查 theme.toml 的 app.&lt;应用名&gt;，再查传入的主题名（可用 class.xxx 或 app.xxx）。Windows 和 Linux 支持 no_decoration 自绘标题栏。命中时用其值作为 实际主题名；theme 为 NULL 时用 "default" 作为键，空串则跳过外部主题加载。 然后查找 &lt;主题名&gt;/config.toml，找不到再回退 default/config.toml， 仍然找不到则使用内置主题。iconpath 为 NULL 时跳过图标设置。 app_name 传给 sdlgui_app_init()，用于应用目录和 gettext 域名。</p>
 <pre class="language-c"><code>void sdlgui_init(
     const char *title,
     int width,

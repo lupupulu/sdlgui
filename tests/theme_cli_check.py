@@ -53,6 +53,16 @@ with tempfile.TemporaryDirectory() as tmp:
     ocean.write_text(original)
 
     index.write_text(index.read_text() + 'slice = "light"\nsystem_cover = true\nblue = "ocean"\n')
+    # 让默认主题与命名映射不同，防止回退掩盖解析失败。
+    saved = index.read_text()
+    index.write_text('default = "default"\nno_decoration = true\n[class]\npicture = "ocean"\nother = "default"\n'
+                     '[app]\n"org.example.viewer" = "ocean"\nbroken = "missing"\n')
+    window_env = dict(env, SDL_VIDEODRIVER="dummy", SDL_RENDER_DRIVER="software")
+    window_env.pop("SDLGUI_APP_NAME", None)
+    for key, app in (("class.picture", "window-check"), ("app.org.example.viewer", "window-check"),
+                     ("class.other", "org.example.viewer"), ("class.picture", "broken")):
+        subprocess.run([repo / "build/window-check", key, app], cwd=home, check=True, env=window_env)
+    index.write_text(saved)
     before = index.read_bytes()
     run("--set", "missing", success=False)
     run("--set", success=False)

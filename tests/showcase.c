@@ -1094,7 +1094,7 @@ static int check_window_mode(void){
     }
     probe->enable=0;
     SDL_Window *window=sdlgui_get_window();
-    SDL_SetWindowSize(window,360,800);
+    SDL_SetWindowSize(window,360,800+sdlgui_titlebar_height(sdlgui_current));
     layout_root_update();
     int ok=!showcase->wide&&mode_changes==1&&
         showcase->list_panel->l.y>showcase->input->l.y;
@@ -1293,7 +1293,7 @@ static int check_input_handles(void){
     SDL_Window *window=sdlgui_get_window();
     widget_input_t *widget=showcase->input;
     layout_input_t *input=widget->input;
-    SDL_SetWindowSize(window,360,800);
+    SDL_SetWindowSize(window,360,800+sdlgui_titlebar_height(sdlgui_current));
     sdlgui_render_frame();
     sdlgui_render_frame();
     sdlgui_set_mouse_pos(-1,-1);
@@ -1529,6 +1529,7 @@ static int check_sidebar_toggle(void){
             event.button.x=view->l.x+24.0f;
             event.button.y=view->l.y+(i==2?118.0f:80.0f);
         }
+        event.button.y+=sdlgui_titlebar_height(sdlgui_current);
         ok=showcase_sidebar_event(&event);
         event.type=SDL_EVENT_MOUSE_BUTTON_UP;
         ok=ok&&showcase_sidebar_event(&event);
@@ -1546,7 +1547,7 @@ static int check_sidebar_toggle(void){
                 widget_sidebar_set_collapsed(view,1,0);
                 event.type=SDL_EVENT_MOUSE_BUTTON_DOWN;
                 event.button.x=button->x+16.0f;
-                event.button.y=button->y+16.0f;
+                event.button.y=button->y+16.0f+sdlgui_titlebar_height(sdlgui_current);
                 ok=!view->collapsible&&!button->enable&&!view->collapsed&&!showcase_sidebar_event(&event);
             }
         }
@@ -1977,7 +1978,9 @@ static SDL_Surface *check_menu_pixels(const SDL_Rect *area){
     SDL_SetRenderDrawColor(renderer,0,0,0,255);
     SDL_RenderClear(renderer);
     layout_root_draw();
-    return SDL_RenderReadPixels(renderer,area);
+    SDL_Rect physical=*area;
+    physical.y+=sdlgui_titlebar_height(sdlgui_current);
+    return SDL_RenderReadPixels(renderer,&physical);
 }
 
 /* 左侧留白没有文字。直边按主题颜色检查，圆角抗锯齿像素与悬停前对比。 */
@@ -2038,7 +2041,7 @@ static int check_menu(void){
     }
     widget_menu_enable_at(menu,100.0f,100.0f);
     SDL_Window *window=sdlgui_get_window();
-    SDL_SetWindowSize(window,360,800);
+    SDL_SetWindowSize(window,360,800+sdlgui_titlebar_height(sdlgui_current));
     layout_root_update();
     layout_root_update();
     ok=ok&&menu->list->direction==1&&menu->horizontal==1&&

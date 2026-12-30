@@ -7,6 +7,7 @@ root=$(mktemp -d "$(pwd -P)/build/locale-test.XXXXXX")
 trap 'rm -rf "$root"' EXIT
 mkdir "$root/bin"
 cp build/locale-check "$root/bin/check"
+cp build/locale-default-check "$root/bin/default-check"
 export SDL_VIDEODRIVER=dummy SDL_RENDER_DRIVER=software
 HOME="$root" SDLGUI_APP_NAME=app-override build/app-check
 cd "$root"
@@ -44,3 +45,11 @@ mv bin/global/zz bin/global/yy
 bin/check "$root/bin/locale" local
 catalog bin/sdlgui-locale-test/locale application
 bin/check "$root/bin/sdlgui-locale-test/locale" application
+
+# 模拟开发构建和已安装版本同时存在，运行目录与可执行文件目录不同。
+if [ "${1:-DEBUG}" = DEBUG ]; then
+    export HOME="$root"
+    catalog .local/share/locale installed sdlgui-debug-test
+    catalog bin/locale development sdlgui-debug-test
+    bin/default-check "$root/bin/locale" development sdlgui-debug-test
+fi

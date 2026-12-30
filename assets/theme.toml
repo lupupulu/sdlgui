@@ -7,3 +7,12 @@ low-priority = false
 # slice = "dark"
 # Override the color entries of every slice with system-provided colors; missing colors keep the slice values.
 system_cover = false
+
+# Draw the title bar in SDLGUI on Windows and Linux.
+no_decoration = false
+
+# Use class.picture or app.<name> as the theme argument.
+[class]
+picture = "default"
+
+[app]
