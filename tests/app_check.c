@@ -22,6 +22,8 @@ int main(void){
 #ifdef SDLGUI_HAVE_GETTEXT
     CHECK(!strcmp(textdomain(NULL),expected));
 #endif
+    CHECK(!sdlgui_app_get_config(NULL,"rb"));
+    CHECK(!sdlgui_app_get_config("","rb"));
     CHECK(!sdlgui_app_get_data("../outside","w"));
     CHECK(!sdlgui_app_get_cache("nested/cache","r"));
     char expected_dir[4096];

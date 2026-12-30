@@ -407,7 +407,7 @@ static char *app_path(sdlgui_app_dir_t dir,int global,const char *path){
 }
 
 static FILE *app_open(sdlgui_app_dir_t dir,const char *path,const char *mode,char **resolved){
-    if(!mode||!*mode){
+    if(!path||!*path||!mode||!*mode){
         return NULL;
     }
     int create=*mode=='w'||*mode=='a';
