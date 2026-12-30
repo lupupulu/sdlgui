@@ -26,6 +26,7 @@
 #include "sdlgui.h"
 
 struct icon_pair;
+char *sdlgui_app_icon_path(const char *file,int index);
 
 /* 各模块的类型 ID 名称，供公开的 layout_type_name() 汇总。 */
 const char *layout_type_name_base(layout_type_t type);

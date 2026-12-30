@@ -57,7 +57,7 @@ CFLAGS += -std=c99 -Wall -Wextra -Wshadow -MMD -MP $(PICFLAGS)
 LDLIBS += -lSDL3_ttf -lSDL3_image -lSDL3 $(PLATFORM_LDLIBS) -lm
 OBJS := $(patsubst src/%.c,build/%.o,$(wildcard src/*.c)) build/cds.o build/pacman_pixel_font.o build/lost_icon.o
 # 只安装公开 API 头文件；内部头文件不随库分发。
-HEADERS := sdlgui.h sdlgui_fwd.h sdlgui_i18n.h theme.h sdlgui_common.h layout.h widget.h input.h selection.h vwindow.h
+HEADERS := sdlgui.h sdlgui_fwd.h sdlgui_app.h theme.h sdlgui_common.h layout.h widget.h input.h selection.h vwindow.h
 # 默认主题：theme.toml 映射、切片配置和图标。
 THEME_FILES := $(patsubst assets/%,%,$(wildcard assets/theme.toml assets/default/*.toml assets/default/icon/*))
 
@@ -113,6 +113,7 @@ build/%.o: build/%.c
 	$(CC) $(CPPFLAGS) $(CFLAGS) -c $< -o $@
 
 build/libsdlgui.a: $(OBJS)
+	$(RM) $@
 	$(AR) rcs $@ $^
 
 $(SHARED_LIB): $(OBJS)
@@ -162,10 +163,13 @@ uninstall:
 	-rmdir $(DESTDIR)$(THEMEDIR)/default/icon $(DESTDIR)$(THEMEDIR)/default $(DESTDIR)$(THEMEDIR) 2>/dev/null
 
 # 用独立翻译域和测试目录，不读写系统中已安装的应用翻译。
-build/locale-check: tests/locale_check.c src/sdlgui_i18n.c build/.mode
-	$(CC) $(LDFLAGS) $(CPPFLAGS) $(CFLAGS) -USDLGUI_GETTEXT_PATH \
-		-DSDLGUI_GETTEXT_PATH='"global:locale:../locale:../Resources/locale"' \
-		$< src/sdlgui_i18n.c -o $@ $(LDLIBS)
+build/locale-check: tests/locale_check.c src/sdlgui_app.c build/cds.o build/.mode
+	$(CC) $(LDFLAGS) $(CPPFLAGS) $(CFLAGS) -MF build/app-locale-check.d -USDLGUI_GETTEXT_PATH \
+		-DSDLGUI_GETTEXT_PATH='"global:$${SDLGUI_APP_NAME}/locale:locale:../locale:../Resources/locale"' \
+		$< src/sdlgui_app.c build/cds.o -o $@ $(LDLIBS)
+
+build/app-check: tests/app_check.c build/libsdlgui.a
+	$(CC) $(LDFLAGS) $(CPPFLAGS) $(CFLAGS) $< build/libsdlgui.a -o $@ $(LDLIBS)
 
 build/theme-check: tests/theme_check.c build/libsdlgui.a
 	$(CC) $(LDFLAGS) $(CPPFLAGS) $(CFLAGS) $< build/libsdlgui.a -o $@ $(LDLIBS)
@@ -208,10 +212,10 @@ build/window-check: tests/window_check.c build/libsdlgui.a
 
 # 自动检查使用固定样例，交互展示页遵循构建模式。
 check: export SDLGUI_THEME_PATH := $(CURDIR)/assets
-check: build/window-check build/showcase build/showcase-shared build/locale-check build/theme-check build/sdlgui-theme build/embedded-check build/vlist-check build/game-test
+check: build/app-check build/window-check build/showcase build/showcase-shared build/locale-check build/theme-check build/sdlgui-theme build/embedded-check build/vlist-check build/game-test
 	SDL_VIDEODRIVER=dummy SDL_RENDER_DRIVER=software ./build/embedded-check
 	SDL_VIDEODRIVER=dummy SDL_RENDER_DRIVER=software ./build/game-test --check
-	SDL_VIDEODRIVER=dummy SDL_RENDER_DRIVER=software ./build/window-check
+	HOME="$(CURDIR)/build/window-home" SDLGUI_APP_NAME=sdlgui-window-test SDLGUI_TEST_APP_HOME=1 SDL_VIDEODRIVER=dummy SDL_RENDER_DRIVER=software ./build/window-check
 	./build/theme-check
 	$(PYTHON) tests/theme_cli_check.py
 	sh tests/locale_check.sh
@@ -230,4 +234,4 @@ test: build/showcase
 clean:
 	rm -rf build docs
 
--include $(OBJS:.o=.d) build/showcase.d build/showcase-shared.d build/locale-check.d build/theme-check.d build/sdlgui-theme.d build/game-test.d build/embedded-check.d build/vlist-check.d build/window-check.d
+-include build/app-check.d $(OBJS:.o=.d) build/showcase.d build/showcase-shared.d build/app-locale-check.d build/theme-check.d build/sdlgui-theme.d build/game-test.d build/embedded-check.d build/vlist-check.d build/window-check.d

@@ -78,6 +78,10 @@
 <param name="Local" value="html/sdlgui/sdlgui_prepare_assets.html">
 </OBJECT>
 <LI><OBJECT type="text/sitemap">
+<param name="Name" value="sdlgui_set_drop_callback">
+<param name="Local" value="html/sdlgui/sdlgui_set_drop_callback.html">
+</OBJECT>
+<LI><OBJECT type="text/sitemap">
 <param name="Name" value="sdlgui_fit_rect">
 <param name="Local" value="html/sdlgui/sdlgui_fit_rect.html">
 </OBJECT>
@@ -100,6 +104,10 @@
 <LI><OBJECT type="text/sitemap">
 <param name="Name" value="SDLGUI_GETTEXT_PATH">
 <param name="Local" value="html/sdlgui/SDLGUI_GETTEXT_PATH.html">
+</OBJECT>
+<LI><OBJECT type="text/sitemap">
+<param name="Name" value="SDLGUI_HAS_DROP_CALLBACK">
+<param name="Local" value="html/sdlgui/SDLGUI_HAS_DROP_CALLBACK.html">
 </OBJECT>
 </UL>
 <LI><OBJECT type="text/sitemap">
@@ -300,45 +308,97 @@
 </OBJECT>
 </UL>
 <LI><OBJECT type="text/sitemap">
-<param name="Name" value="sdlgui_i18n.h - gettext">
-<param name="Local" value="html/sdlgui_i18n.html">
+<param name="Name" value="sdlgui_app.h - gettext">
+<param name="Local" value="html/sdlgui_app.html">
 </OBJECT>
 <UL>
 <LI><OBJECT type="text/sitemap">
-<param name="Name" value="sdlgui_i18n_init">
-<param name="Local" value="html/sdlgui_i18n/sdlgui_i18n_init.html">
+<param name="Name" value="config_type_t">
+<param name="Local" value="html/sdlgui_app/config_type_t.html">
 </OBJECT>
 <LI><OBJECT type="text/sitemap">
-<param name="Name" value="sdlgui_i18n_quit">
-<param name="Local" value="html/sdlgui_i18n/sdlgui_i18n_quit.html">
+<param name="Name" value="sdlgui_app_init">
+<param name="Local" value="html/sdlgui_app/sdlgui_app_init.html">
+</OBJECT>
+<LI><OBJECT type="text/sitemap">
+<param name="Name" value="sdlgui_app_quit">
+<param name="Local" value="html/sdlgui_app/sdlgui_app_quit.html">
+</OBJECT>
+<LI><OBJECT type="text/sitemap">
+<param name="Name" value="sdlgui_app_get_config">
+<param name="Local" value="html/sdlgui_app/sdlgui_app_get_config.html">
+</OBJECT>
+<LI><OBJECT type="text/sitemap">
+<param name="Name" value="sdlgui_app_get_data">
+<param name="Local" value="html/sdlgui_app/sdlgui_app_get_data.html">
+</OBJECT>
+<LI><OBJECT type="text/sitemap">
+<param name="Name" value="sdlgui_app_get_cache">
+<param name="Local" value="html/sdlgui_app/sdlgui_app_get_cache.html">
+</OBJECT>
+<LI><OBJECT type="text/sitemap">
+<param name="Name" value="config_add">
+<param name="Local" value="html/sdlgui_app/config_add.html">
+</OBJECT>
+<LI><OBJECT type="text/sitemap">
+<param name="Name" value="config_sub">
+<param name="Local" value="html/sdlgui_app/config_sub.html">
+</OBJECT>
+<LI><OBJECT type="text/sitemap">
+<param name="Name" value="config_find_a">
+<param name="Local" value="html/sdlgui_app/config_find_a.html">
+</OBJECT>
+<LI><OBJECT type="text/sitemap">
+<param name="Name" value="config_find">
+<param name="Local" value="html/sdlgui_app/config_find.html">
+</OBJECT>
+<LI><OBJECT type="text/sitemap">
+<param name="Name" value="config_take_string">
+<param name="Local" value="html/sdlgui_app/config_take_string.html">
+</OBJECT>
+<LI><OBJECT type="text/sitemap">
+<param name="Name" value="config_take_integer">
+<param name="Local" value="html/sdlgui_app/config_take_integer.html">
+</OBJECT>
+<LI><OBJECT type="text/sitemap">
+<param name="Name" value="config_take_float">
+<param name="Local" value="html/sdlgui_app/config_take_float.html">
+</OBJECT>
+<LI><OBJECT type="text/sitemap">
+<param name="Name" value="config_take_boolean">
+<param name="Local" value="html/sdlgui_app/config_take_boolean.html">
+</OBJECT>
+<LI><OBJECT type="text/sitemap">
+<param name="Name" value="config_set">
+<param name="Local" value="html/sdlgui_app/config_set.html">
 </OBJECT>
 <LI><OBJECT type="text/sitemap">
 <param name="Name" value="SDLGUI_TEXT_DOMAIN">
-<param name="Local" value="html/sdlgui_i18n/SDLGUI_TEXT_DOMAIN.html">
+<param name="Local" value="html/sdlgui_app/SDLGUI_TEXT_DOMAIN.html">
 </OBJECT>
 <LI><OBJECT type="text/sitemap">
 <param name="Name" value="SDLGUI_HAVE_GETTEXT">
-<param name="Local" value="html/sdlgui_i18n/SDLGUI_HAVE_GETTEXT.html">
+<param name="Local" value="html/sdlgui_app/SDLGUI_HAVE_GETTEXT.html">
 </OBJECT>
 <LI><OBJECT type="text/sitemap">
 <param name="Name" value="gettext">
-<param name="Local" value="html/sdlgui_i18n/gettext.html">
+<param name="Local" value="html/sdlgui_app/gettext.html">
 </OBJECT>
 <LI><OBJECT type="text/sitemap">
 <param name="Name" value="bindtextdomain">
-<param name="Local" value="html/sdlgui_i18n/bindtextdomain.html">
+<param name="Local" value="html/sdlgui_app/bindtextdomain.html">
 </OBJECT>
 <LI><OBJECT type="text/sitemap">
 <param name="Name" value="bind_textdomain_codeset">
-<param name="Local" value="html/sdlgui_i18n/bind_textdomain_codeset.html">
+<param name="Local" value="html/sdlgui_app/bind_textdomain_codeset.html">
 </OBJECT>
 <LI><OBJECT type="text/sitemap">
 <param name="Name" value="textdomain">
-<param name="Local" value="html/sdlgui_i18n/textdomain.html">
+<param name="Local" value="html/sdlgui_app/textdomain.html">
 </OBJECT>
 <LI><OBJECT type="text/sitemap">
 <param name="Name" value="_">
-<param name="Local" value="html/sdlgui_i18n/_.html">
+<param name="Local" value="html/sdlgui_app/_.html">
 </OBJECT>
 </UL>
 <LI><OBJECT type="text/sitemap">

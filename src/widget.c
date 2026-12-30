@@ -24,7 +24,7 @@
 #include <SDL3_ttf/SDL_ttf.h>
 #include "widget.h"
 #include "sdlgui.h"
-#include "sdlgui_i18n.h"
+#include "sdlgui_app.h"
 #include "input.h"
 #include "sdlgui_internal.h"
 #include "CDS/darray.h"

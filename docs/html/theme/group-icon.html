@@ -7,6 +7,6 @@
 <div class="breadcrumb"><a href="../index.html">SDLGUI 参考手册</a> / <a href="../theme.html">theme.h</a> / 图标</div>
 <h1>图标</h1>
 <p class="lead">本组共 1 个符号。</p>
-<table class="symbol-table"><tr><th>名称</th><th>类型</th><th>说明</th></tr><tr><td><a href="theme_obtain_icon.html">theme_obtain_icon</a></td><td>函数</td><td>按图标文件和逻辑边长取图标。file 可以是绝对路径、相对路径或图标名： 图标名相对主题的 icon_path 查找，无扩展名时优先 .svg 再试 .png。 纹理按请求尺寸栅格化并缓存，找不到时回退到内嵌 lost。 返回的 SDL_Texture 归缓存所有，调用方不要销毁。</td></tr></table>
+<table class="symbol-table"><tr><th>名称</th><th>类型</th><th>说明</th></tr><tr><td><a href="theme_obtain_icon.html">theme_obtain_icon</a></td><td>函数</td><td>按图标文件和逻辑边长取图标。file 可以是绝对路径、相对路径或图标名： 冒号开头的名称只在应用的配置和数据图标目录查找，用户目录优先。 图标名相对主题的 icon_path 查找，无扩展名时优先 .svg 再试 .png。 纹理按请求尺寸栅格化并缓存，找不到时回退到内嵌 lost。 返回的 SDL_Texture 归缓存所有，调用方不要销毁。</td></tr></table>
 <div class="footer"><a href="../index.html">SDLGUI 参考手册</a> · <a href="../theme.html">theme.h</a></div>
 </body></html>

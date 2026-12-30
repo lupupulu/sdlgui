@@ -1,5 +1,6 @@
 #!/bin/sh
 set -eu
+unset SDLGUI_APP_NAME
 
 # 在临时目录模拟安装前缀、同名命令和应用包，不依赖宿主机安装的翻译。
 root=$(mktemp -d "$(pwd -P)/build/locale-test.XXXXXX")
@@ -7,6 +8,7 @@ trap 'rm -rf "$root"' EXIT
 mkdir "$root/bin"
 cp build/locale-check "$root/bin/check"
 export SDL_VIDEODRIVER=dummy SDL_RENDER_DRIVER=software
+HOME="$root" SDLGUI_APP_NAME=app-override build/app-check
 cd "$root"
 touch bin/locale
 bin/check "$root/bin/global"
@@ -40,3 +42,5 @@ catalog bin/locale explicit sdlgui-other
 bin/check "$root/bin/locale" explicit sdlgui-other
 mv bin/global/zz bin/global/yy
 bin/check "$root/bin/locale" local
+catalog bin/sdlgui-locale-test/locale application
+bin/check "$root/bin/sdlgui-locale-test/locale" application

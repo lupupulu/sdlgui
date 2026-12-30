@@ -6,8 +6,8 @@
 </head><body>
 <div class="breadcrumb"><a href="../index.html">SDLGUI 参考手册</a> / <a href="../theme.html">theme.h</a> / <a href="group-icon.html">图标</a> / theme_obtain_icon</div>
 <h1>theme_obtain_icon</h1>
-<p class="meta"><span class="kind">函数</span> · <a href="../theme.html">theme.h</a> · <a href="group-icon.html">图标</a> · 定义于 <code>theme.h:106</code></p>
-<p>按图标文件和逻辑边长取图标。file 可以是绝对路径、相对路径或图标名： 图标名相对主题的 icon_path 查找，无扩展名时优先 .svg 再试 .png。 纹理按请求尺寸栅格化并缓存，找不到时回退到内嵌 lost。 返回的 SDL_Texture 归缓存所有，调用方不要销毁。</p>
+<p class="meta"><span class="kind">函数</span> · <a href="../theme.html">theme.h</a> · <a href="group-icon.html">图标</a> · 定义于 <code>theme.h:107</code></p>
+<p>按图标文件和逻辑边长取图标。file 可以是绝对路径、相对路径或图标名： 冒号开头的名称只在应用的配置和数据图标目录查找，用户目录优先。 图标名相对主题的 icon_path 查找，无扩展名时优先 .svg 再试 .png。 纹理按请求尺寸栅格化并缓存，找不到时回退到内嵌 lost。 返回的 SDL_Texture 归缓存所有，调用方不要销毁。</p>
 <pre class="language-c"><code>SDL_Texture *theme_obtain_icon(const char *file, float size);</code></pre>
 <div class="footer"><a href="../index.html">SDLGUI 参考手册</a> · <a href="../theme.html">theme.h</a> · <a href="group-icon.html">图标</a></div>
 </body></html>

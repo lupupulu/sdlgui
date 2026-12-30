@@ -100,6 +100,7 @@ TTF_Font *theme_obtain_font_desc(const font_desc_t *desc);
 char *theme_find_font(const char *name,int *index,TTF_FontStyleFlags *matched);
 
 /* 按图标文件和逻辑边长取图标。file 可以是绝对路径、相对路径或图标名：
+ * 冒号开头的名称只在应用的配置和数据图标目录查找，用户目录优先。
  * 图标名相对主题的 icon_path 查找，无扩展名时优先 .svg 再试 .png。
  * 纹理按请求尺寸栅格化并缓存，找不到时回退到内嵌 lost。
  * 返回的 SDL_Texture 归缓存所有，调用方不要销毁。 */

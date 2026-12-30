@@ -16,7 +16,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "sdlgui.h"
-#include "sdlgui_i18n.h"
+#include "sdlgui_app.h"
 #include "vwindow.h"
 #include "sdlgui_internal.h"
 
@@ -2101,7 +2101,7 @@ int main(int argc,char *argv[]){
     }
 #endif
 
-    sdlgui_init("SDLGUI 控件展示",(int)WINDOW_W,(int)WINDOW_H,NULL,theme);
+    sdlgui_init("SDLGUI 控件展示",(int)WINDOW_W,(int)WINDOW_H,NULL,theme,"sdlgui-showcase");
     if(sdlgui_get_window()==NULL){
         return 1;
     }

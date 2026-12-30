@@ -36,11 +36,11 @@ tips = [
     'SDLGUI 的公开头文件不包含 SDL 头文件，应用按需包含 <code>&lt;SDL3/SDL.h&gt;</code>、<code>&lt;SDL3_ttf/SDL_ttf.h&gt;</code> 等。',
 ]
 
-[headers.sdlgui_i18n]
-title = 'sdlgui_i18n.h'
-chm_label = 'sdlgui_i18n.h - gettext'
-subtitle = 'gettext 域名与翻译目录'
-lead = '独立管理 gettext 域名、locale 和翻译目录查找；是否启用由应用决定，不会随窗口或主题初始化自动启用。'
+[headers.sdlgui_app]
+title = 'sdlgui_app.h'
+chm_label = 'sdlgui_app.h - gettext'
+subtitle = '应用目录、配置与翻译'
+lead = 'sdlgui_init() 自动设置应用名、目录和 gettext 域，sdlgui_quit() 保存可写配置。'
 tips = [
     '域名不带 <code>.mo</code> 扩展名；传入 <code>NULL</code> 或空串时使用 <code>SDLGUI_TEXT_DOMAIN</code>（默认 <code>pacman-gui</code>）。',
     '翻译目录来自 <code>sdlgui.h</code> 的 <code>SDLGUI_GETTEXT_PATH</code>，可用编译宏覆盖；目录项支持 <code>~</code> 和 <code>$VAR</code> 展开。',
@@ -132,7 +132,7 @@ tips = [
     '内容宽高都小于父布局时使用 <code>button.border</code> 绘制背景边框；可用 <code>vwindow_set_force_border()</code> 强制显示或恢复按尺寸判断。',
 ]
 
-# SDLGUI 文档补充说明片段：sdlgui.h、sdlgui_fwd.h、sdlgui_i18n.h、theme.h。
+# SDLGUI 文档补充说明片段：sdlgui.h、sdlgui_fwd.h、sdlgui_app.h、theme.h。
 
 # ---------- 函数 ----------
 
@@ -297,13 +297,13 @@ brief = '主题搜索路径的默认值，先用户目录、后全局目录（Un
 brief = 'SDLGUI_GETTEXT_PATH 末尾拼接的本地翻译目录片段，按构建配置变化：DEBUG 构建为 ":locale:../locale:../Resources/locale"，Windows 和 macOS 发布构建为 ":locale"，其他发布构建为空。'
 
 [macros.SDLGUI_GETTEXT_PATH]
-brief = 'gettext 翻译目录链的默认值，始终用冒号分隔，先用户目录、再全局目录，末尾拼接 SDLGUI_LOCAL_LOCALE_PATH。可在编译时定义同名宏覆盖；相对路径以可执行文件所在目录为基准，目录项支持 ~ 和 $VAR / ${VAR} 展开，由 sdlgui_i18n_init() 使用。'
+brief = 'gettext 翻译目录链的默认值，始终用冒号分隔，先用户目录、再全局目录，末尾拼接 SDLGUI_LOCAL_LOCALE_PATH。可在编译时定义同名宏覆盖；相对路径以可执行文件所在目录为基准，目录项支持 ~ 和 $VAR / ${VAR} 展开，由 sdlgui_app_init() 使用。'
 
 [macros.sdlgui_get_mouse_wheel]
 brief = 'sdlgui_get_mouse_wheel_y 的别名，兼容旧名称；返回当前窗口尚未消费的纵向滚轮增量。'
 
 [macros.SDLGUI_TEXT_DOMAIN]
-brief = 'gettext 默认域名 "pacman-gui"；可在包含 sdlgui_i18n.h 前定义同名宏覆盖，sdlgui_i18n_init() 的 domain 为 NULL 或空串时使用它。'
+brief = 'gettext 默认域名 "pacman-gui"；可在包含 sdlgui_app.h 前定义同名宏覆盖，sdlgui_app_init() 的 name 为 NULL 或空串时使用它。'
 
 [macros.SDLGUI_HAVE_GETTEXT]
 brief = '是否启用真正的 gettext：未定义 SDLGUI_NO_GETTEXT 且编译器支持 __has_include 时，找到 libintl.h 就自动定义为 1，也可在包含头文件前自行定义为 1 强制启用。未定义时使用退化宏，_() 直接返回 msgid。'

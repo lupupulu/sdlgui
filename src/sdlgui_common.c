@@ -28,7 +28,7 @@
 #include <string.h>
 #include "sdlgui.h"
 #include "sdlgui_internal.h"
-#include "sdlgui_i18n.h"
+#include "sdlgui_app.h"
 #include "CDS/darray.h"
 
 #define TRUE 1

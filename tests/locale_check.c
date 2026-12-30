@@ -1,12 +1,12 @@
 #include <SDL3/SDL.h>
 #include "sdlgui.h"
-#include "sdlgui_i18n.h"
+#include "sdlgui_app.h"
 
 int main(int argc,char **argv){
 #ifdef SDLGUI_HAVE_GETTEXT
     const char *name=argc>3?argv[3]:NULL;
     const char *domain=name!=NULL?name:"sdlgui-locale-test";
-    sdlgui_i18n_init(domain);
+    sdlgui_app_init(domain);
     if(SDL_strcmp(textdomain(NULL),domain)!=0){
         SDL_Log("domain: expected %s, got %s",domain,textdomain(NULL));
         return 1;
@@ -21,7 +21,7 @@ int main(int argc,char **argv){
         SDL_Log("locale: expected %s, got %s",expected,dir?dir:"NULL");
         return 1;
     }
-    sdlgui_i18n_quit();
+    sdlgui_app_quit();
 #else
     (void)argc;
     (void)argv;

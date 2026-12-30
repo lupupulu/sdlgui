@@ -27,7 +27,7 @@
 #include <string.h>
 #include "layout.h"
 #include "sdlgui.h"
-#include "sdlgui_i18n.h"
+#include "sdlgui_app.h"
 #include "sdlgui_internal.h"
 
 #define TRUE 1

@@ -27,7 +27,7 @@
 #include <string.h>
 
 #include "sdlgui.h"
-#include "sdlgui_i18n.h"
+#include "sdlgui_app.h"
 #include "theme.h"
 #include "theme_data.h"
 #include "fontlookup.h"

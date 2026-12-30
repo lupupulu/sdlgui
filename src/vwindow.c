@@ -23,7 +23,7 @@
 #include <string.h>
 #include <SDL3/SDL.h>
 #include "vwindow.h"
-#include "sdlgui_i18n.h"
+#include "sdlgui_app.h"
 
 #define VWINDOW_SUBWINDOW_ANIMATION_TIME 240
 

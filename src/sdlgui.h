@@ -37,16 +37,19 @@
  * 可执行文件相对的 assets、../assets 和 themes；设置 SDLGUI_THEME_PATH 环境变量会完全覆盖。 */
 #ifndef SDLGUI_THEME_PATH
 #if defined(_WIN32)
-#define SDLGUI_THEME_PATH "~/AppData/Local/sdlgui;C:/ProgramData/sdlgui"
+#define SDLGUI_THEME_PATH "~/AppData/Local/${SDLGUI_APP_NAME}/theme;~/AppData/Local/sdlgui;C:/ProgramData/${SDLGUI_APP_NAME}/theme;C:/ProgramData/sdlgui"
 #elif defined(__APPLE__)
-#define SDLGUI_THEME_PATH "~/Library/Application Support/sdlgui:/Library/Application Support/sdlgui:/opt/homebrew/share/sdlgui:/usr/local/share/sdlgui"
+#define SDLGUI_THEME_PATH "~/Library/Application Support/${SDLGUI_APP_NAME}/theme:~/Library/Application Support/sdlgui:/Library/Application Support/${SDLGUI_APP_NAME}/theme:/Library/Application Support/sdlgui:/opt/homebrew/share/sdlgui:/usr/local/share/sdlgui"
 #else
-#define SDLGUI_THEME_PATH "~/.local/share/sdlgui:~/.config/sdlgui:/etc/sdlgui:/usr/share/sdlgui"
+#define SDLGUI_THEME_PATH "~/.local/share/sdlgui:~/.config/sdlgui:"\
+                          "~/.config/${SDLGUI_APP_NAME}/theme:~/.local/share/${SDLGUI_APP_NAME}/theme:"\
+                          "/etc/sdlgui:/usr/share/sdlgui:"\
+                          "/etc/${SDLGUI_APP_NAME}/theme:/usr/share/${SDLGUI_APP_NAME}/theme"
 #endif
 #endif
 
 /* gettext 搜索目录，始终用 ':' 分隔多个路径；相对路径以可执行文件所在目录为
- * 基准，并支持 ~ 和 $VAR / ${VAR} 展开。由 sdlgui_i18n_init() 使用，可覆盖。 */
+ * 基准，并支持 ~ 和 $VAR / ${VAR} 展开。由 sdlgui_app_init() 使用，可覆盖。 */
 #ifndef SDLGUI_GETTEXT_PATH
 #ifdef DEBUG
 #define SDLGUI_LOCAL_LOCALE_PATH ":locale:../locale:../Resources/locale"
@@ -57,11 +60,11 @@
 #define SDLGUI_LOCAL_LOCALE_PATH ""
 #endif
 #if defined(_WIN32)
-#define SDLGUI_GETTEXT_PATH "~/AppData/Local/sdlgui/locale:$PROGRAMDATA/sdlgui/locale" SDLGUI_LOCAL_LOCALE_PATH
+#define SDLGUI_GETTEXT_PATH "~/AppData/Local/${SDLGUI_APP_NAME}/locale:~/AppData/Local/sdlgui/locale:$PROGRAMDATA/${SDLGUI_APP_NAME}/locale:$PROGRAMDATA/sdlgui/locale" SDLGUI_LOCAL_LOCALE_PATH
 #elif defined(__APPLE__)
-#define SDLGUI_GETTEXT_PATH "~/Library/Application Support/sdlgui/locale:/Library/Application Support/sdlgui/locale:/opt/homebrew/share/locale:/usr/local/share/locale:/usr/share/locale" SDLGUI_LOCAL_LOCALE_PATH
+#define SDLGUI_GETTEXT_PATH "~/Library/Application Support/${SDLGUI_APP_NAME}/locale:~/Library/Application Support/sdlgui/locale:/Library/Application Support/${SDLGUI_APP_NAME}/locale:/Library/Application Support/sdlgui/locale:/opt/homebrew/share/locale:/usr/local/share/locale:/usr/share/locale" SDLGUI_LOCAL_LOCALE_PATH
 #else
-#define SDLGUI_GETTEXT_PATH "~/.local/share/locale:/usr/local/share/locale:/usr/share/locale" SDLGUI_LOCAL_LOCALE_PATH
+#define SDLGUI_GETTEXT_PATH "~/.local/share/${SDLGUI_APP_NAME}/locale:~/.local/share/locale:/usr/local/share/${SDLGUI_APP_NAME}/locale:/usr/local/share/locale:/usr/share/${SDLGUI_APP_NAME}/locale:/usr/share/locale" SDLGUI_LOCAL_LOCALE_PATH
 #endif
 #endif
 
@@ -70,8 +73,8 @@
  * 实际主题名；theme 为 NULL 时用 "default" 作为键，空串则跳过外部主题加载。
  * 然后查找 <主题名>/config.toml，找不到再回退 default/config.toml，
  * 仍然找不到则使用内置主题。iconpath 为 NULL 时跳过图标设置。
- * gettext 由 sdlgui_i18n.h 的 sdlgui_i18n_init() 独立管理。 */
-void sdlgui_init(const char *title,int width,int height,const char *iconpath,const char *theme);
+ * app_name 传给 sdlgui_app_init()，用于应用目录和 gettext 域名。 */
+void sdlgui_init(const char *title,int width,int height,const char *iconpath,const char *theme,const char *app_name);
 /* 嵌入现有 SDL3 应用，借用窗口和渲染器，失败返回 0。仅支持一个活动上下文。
  * 在宿主销毁窗口或渲染器之前调用 sdlgui_quit()。 */
 int sdlgui_init_embedded(SDL_Window *w,SDL_Renderer *r,const char *theme);

@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: LGPL-3.0-or-later */
 #include <SDL3/SDL.h>
 #include "sdlgui.h"
-#include "sdlgui_i18n.h"
+#include "sdlgui_app.h"
 
 enum { WIDTH=800,HEIGHT=500,TOP=56,MID=278,HALF=46,RADIUS=8,EDGE=48,GOAL=5 };
 

@@ -2,6 +2,7 @@
 #include <SDL3/SDL.h>
 #include "sdlgui.h"
 #include "vwindow.h"
+#include "sdlgui_app.h"
 #include "sdlgui_internal.h"
 #include <stdio.h>
 #include <stdarg.h>
@@ -747,7 +748,7 @@ static int check_sidebar_items(void){
 }
 
 int main(void){
-    sdlgui_init("main",900,400,NULL,"");
+    sdlgui_init("main",900,400,NULL,"","sdlgui-window-test");
     layout_window_t *main_window=sdlgui_window_main();
     layout_t *root=layout_root_get();
     CHECK(layout_base(main_window)==root&&layout_is(root,LAYOUT_WINDOW));
@@ -771,6 +772,12 @@ int main(void){
     CHECK(!draft_texture_from_memory(ALIGN_POS_FREE,ALIGN_SIZE_FIXED,NULL,0,0,0));
     SDL_WindowID id=SDL_GetWindowID(sdlgui_get_window());
     SDL_Texture *icon=theme_obtain_icon("missing",16);
+    if(getenv("SDLGUI_TEST_APP_HOME")){
+        FILE *fp=sdlgui_app_get_data("icon/probe.svg","wb");
+        CHECK(fp&&fputs(svg,fp)>=0&&fclose(fp)==0);
+        SDL_Texture *app_icon=theme_obtain_icon(":probe",16);
+        CHECK(app_icon&&app_icon!=icon&&theme_obtain_icon(":probe",16)==app_icon);
+    }
     CHECK(icon&&SDL_GetRendererFromTexture(icon)==sdlgui_get_renderer());
     layout_input_t *first=make_input();
     CHECK(first&&layout_is(first,LAYOUT_INPUT));

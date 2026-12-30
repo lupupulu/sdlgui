@@ -3,7 +3,7 @@
 
 用法：
     gen_docs.py --xml build/docgen/xml --out docs --notes tools/docgen/notes.toml \
-        src/sdlgui.h src/sdlgui_fwd.h src/sdlgui_i18n.h src/theme.h \
+        src/sdlgui.h src/sdlgui_fwd.h src/sdlgui_app.h src/theme.h \
         src/sdlgui_common.h src/layout.h src/widget.h src/input.h \
         src/selection.h src/vwindow.h
 
@@ -48,9 +48,9 @@ PAGES = [
         "groups": [("api", "", ("SDL",))],
     },
     {
-        "key": "sdlgui_i18n",
-        "file": "sdlgui_i18n.h",
-        "groups": [("api", "", ("sdlgui_i18n",))],
+        "key": "sdlgui_app",
+        "file": "sdlgui_app.h",
+        "groups": [("api", "", ("sdlgui_app",))],
     },
     {
         "key": "theme",
@@ -1631,7 +1631,7 @@ QUICKSTART = """\
 #include <sdlgui/sdlgui.h>
 
 int main(void){
-    sdlgui_init("SDLGUI",640,480,NULL,NULL);
+    sdlgui_init("SDLGUI",640,480,NULL,NULL,"sdlgui");
     widget_progress_create(
         NULL,200.0f,ALIGN_POS_CENTER,ALIGN_SIZE_FIXED,0.6f
     );

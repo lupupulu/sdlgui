@@ -36,7 +36,7 @@
 #include "sdlgui.h"
 #include "theme.h"
 #include "theme_data.h"
-#include "sdlgui_i18n.h"
+#include "sdlgui_app.h"
 #include "fontlookup.h"
 #include "sdlgui_internal.h"
 #include "CDS/darray.h"
@@ -1452,6 +1452,19 @@ static SDL_Surface *theme_load_icon_surface(const char *file,int size){
  * 带目录的路径直接使用，否则相对主题的 icon_path 解析。 */
 static SDL_Texture *theme_load_icon(const char *file,int pixel_size,char **path_out){
     *path_out=NULL;
+    if(*file==':'){
+        for(int i=0;i<4;i++){
+            char *path=sdlgui_app_icon_path(file+1,i);
+            if(path){
+                SDL_Texture *texture=theme_load_icon(path,pixel_size,path_out);
+                SDL_free(path);
+                if(texture){
+                    return texture;
+                }
+            }
+        }
+        return NULL;
+    }
     int has_dir=file[0]=='/'||strchr(file,'/')!=NULL;
     if(!has_dir&&theme.icon_path==NULL){
         return NULL;

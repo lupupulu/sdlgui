@@ -26,7 +26,7 @@
 #include "sdlgui.h"
 #include "layout.h"
 #include "input.h"
-#include "sdlgui_i18n.h"
+#include "sdlgui_app.h"
 #include "fontlookup.h"
 #include "sdlgui_internal.h"
 #include "theme_search.h"
@@ -120,7 +120,7 @@ static int sdlgui_path_list_add(char **list,const char *entry){
 
 /* 环境 locale 不可用（例如 LANG=C）时，只在 LC_CTYPE 上退回常见 UTF-8
  * locale。CDS/input 的 UTF-8 光标移动依赖 MB_CUR_MAX>1，LC_MESSAGES
- * 由调用方通过 sdlgui_i18n_init() 独立设置。 */
+ * 由 sdlgui_app_init() 设置。 */
 static void sdlgui_setup_ctype(void){
     if(MB_CUR_MAX>1){
         return;
@@ -672,7 +672,8 @@ int sdlgui_init_embedded(SDL_Window *w,SDL_Renderer *r,const char *theme){
     return 1;
 }
 
-void sdlgui_init(const char *title,int width,int height,const char *iconpath,const char *theme){
+void sdlgui_init(const char *title,int width,int height,const char *iconpath,const char *theme,const char *app_name){
+    sdlgui_app_init(app_name);
     standalone=SDL_WasInit(0)==0;
     if(!sdlgui_init_video()||!sdlgui_create_window(title,width,height)||
         !sdlgui_init_fonts()||!sdlgui_init_theme(theme)){
@@ -905,6 +906,7 @@ void sdlgui_quit(void){
         SDL_QuitSubSystem(SDL_INIT_VIDEO);
         video_ready=0;
     }
+    sdlgui_app_quit();
     if(standalone){
         SDL_Quit();
         standalone=0;

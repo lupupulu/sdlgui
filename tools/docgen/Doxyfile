@@ -2,7 +2,7 @@
 # 必须在仓库根目录运行 doxygen（Makefile 已保证）。
 PROJECT_NAME           = SDLGUI
 OUTPUT_DIRECTORY       = build/docgen
-INPUT                  = src/sdlgui.h src/sdlgui_fwd.h src/sdlgui_i18n.h src/theme.h src/sdlgui_common.h src/layout.h src/widget.h src/input.h src/selection.h src/vwindow.h
+INPUT                  = src/sdlgui.h src/sdlgui_fwd.h src/sdlgui_app.h src/theme.h src/sdlgui_common.h src/layout.h src/widget.h src/input.h src/selection.h src/vwindow.h
 FILE_PATTERNS          = *.h
 RECURSIVE              = NO
 

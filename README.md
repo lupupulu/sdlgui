@@ -26,7 +26,7 @@ SDLGUI 是一个 C99 界面库，基于 SDL3、SDL3_ttf 和 SDL3_image。
 6. `selection.h`：输入框和普通文本共用的选择手势、选词、剪贴板复制和选区绘制。
 7. `vwindow.h`：按宿主窗口的宽窄模式创建内嵌子窗口或独立窗口。
 8. 内置资源：嵌入默认字体、缺省图标和 CDS。CDS 是库的内部依赖，公开头文件不包含 CDS 头文件；Linux/macOS 动态库隐藏 CDS 符号，不导出 `confc_*`、`ini_*` 等内部接口。
-9. `sdlgui_i18n.h`：独立管理 gettext 域名、locale 和翻译目录查找，不随窗口或主题加载自动启用。
+9. `sdlgui_app.h`：管理应用目录、配置文件和 gettext 翻译。
 
 ## 安装及使用
 
@@ -70,7 +70,7 @@ make package     # 用当前源码树制作 Arch Linux 包到 build/archlinux/
 未显式选择用户主题时，调试构建在常规主题目录前依次搜索可执行文件相对的 `assets`、`../assets` 和 `themes`。发布构建跳过这三个目录。两种模式均可通过 `SDLGUI_THEME_PATH` 指定搜索路径。`make check` 使用仓库样例，交互式 `make test` 遵循所选模式。
 
 `make install` 安装主题管理工具 `$(BINDIR)/sdlgui-theme`（默认在 `$(PREFIX)/bin`）、动态库（`libsdlgui.so`/`.dylib`/`.dll`）、公开头文件
-（`sdlgui.h`、`sdlgui_fwd.h`、`sdlgui_i18n.h`、`theme.h`、`sdlgui_common.h`、`layout.h`、`widget.h`、`input.h`、`selection.h`、`vwindow.h`）和默认主题
+（`sdlgui.h`、`sdlgui_fwd.h`、`sdlgui_app.h`、`theme.h`、`sdlgui_common.h`、`layout.h`、`widget.h`、`input.h`、`selection.h`、`vwindow.h`）和默认主题
 （`theme.toml`、`default/` 配置及图标），不安装静态库和内部头文件。
 头文件安装到 `$(INCLUDEDIR)/sdlgui`，默认主题安装到 `$(THEMEDIR)`（默认 `/etc/sdlgui`）。
 可用 `PREFIX=/usr`、`LIBDIR=...`、`INCLUDEDIR=...`、`THEMEDIR=...` 覆盖默认位置，
@@ -372,17 +372,26 @@ TTF_Font *c=theme_obtain_font_desc(&(font_desc_t){
 - `progress.rrect` → `slider.rrect` → `button.rrect`
 - 开关、复选框、选择器和提示消息的 `rrect` → `button.rrect`
 
-### 翻译目录
+### 应用目录、配置和翻译
 
-gettext 管理与窗口、主题初始化独立，不会随 `sdlgui_init()` 或主题加载自动启用。包含 `sdlgui_i18n.h` 后按需调用：
+独立窗口使用 `sdlgui_init(title,width,height,iconpath,theme,app_name)`，退出时调用 `sdlgui_quit()`。分阶段初始化或无窗口程序可以直接使用 `sdlgui_app.h`。
 
 ```c
-sdlgui_i18n_init("pacman-gui");
-/* 界面运行期间使用 _() 取翻译。 */
-sdlgui_i18n_quit();
+sdlgui_app_init("pacman-gui");
+if(config_add("prefs.toml",1)){
+    int64_t size=config_take_integer(config_find("prefs:size"));
+    if(size<=0){
+        config_set("prefs.toml","size","14");
+    }
+}
+sdlgui_app_quit();
 ```
 
-域名不带扩展名，传入 `NULL` 或空串时使用 `SDLGUI_TEXT_DOMAIN`（默认 `pacman-gui`）。`sdlgui_i18n_init()` 按环境 locale 设置进程 locale 和 textdomain，并查找 `<语言>/LC_MESSAGES/pacman-gui.mo`。独立应用和嵌入宿主可以自行决定调用时机；未调用时界面和日志保持原文。`sdlgui_init(title,width,height,iconpath,theme)` 不再接收翻译域名。
+应用名同时用于 `SDLGUI_APP_NAME` 和 gettext 域名，传入 NULL 或空串时默认使用 `SDLGUI_TEXT_DOMAIN`。DEBUG 保留已有环境变量，RELEASE 覆盖。应用名应为单个目录名。
+
+`sdlgui_app_get_config/data/cache` 分别在 `~/.config`、`~/.local/share`、`~/.cache` 的应用子目录打开相对路径，读取时依次对应全局目录 `/etc`、`/usr/share`、`/var/cache`。w/a 自动创建用户目录和文件，返回的流由调用者关闭。以冒号开头的图标名按用户配置、用户数据、全局配置、全局数据顺序查找，配置目录下使用 `theme/icon`，数据目录下使用 `icon`。
+
+`config_add(path,w)` 注册 TOML、JSON、YAML 或 INI 配置。路径默认相对应用配置目录，支持 `/` 开头的绝对路径和 `~/` 或 `～/` 开头的用户路径。`config_sub(path)` 解除管理，可写文件先保存，保存失败返回 0 并保留管理。w 非零时优先打开可写文件，找不到时创建用户文件，退出时重新序列化。注释和排版可能变化。查询可用 `config_find_a("prefs.toml","ui.size")` 或 `config_find("prefs:ui.size")`。省略扩展名时文件名须唯一。返回节点由配置管理器持有。用 `config_set` 设置已有表内的键，值使用 JSON 字面量，INI 仅支持字符串。
 
 翻译目录链定义在 `sdlgui.h` 的 `SDLGUI_GETTEXT_PATH` 中，多个目录始终用 `:` 分隔，可用编译宏覆盖。默认先用户目录、再全局目录。调试构建还查找可执行文件相对的 `locale`、`../locale`、`../Resources/locale`。Windows 和 macOS 发布构建保留安装包中的 `locale`。目录项支持 `~` 和 `$VAR`/`${VAR}` 展开，相对路径以可执行文件所在目录为基准。初始化时依次绑定目录，直到找到当前应用和语言的翻译；选中翻译文件后不再合并其他目录中的词条，未翻译的文本显示原文。所有目录都没有翻译时绑定到列表首项。
 
