@@ -231,9 +231,16 @@ static int showcase_picker_page(layout_t *page){
     );
     widget_textbox_t *result=widget_textbox_create(
         page,460,180,ALIGN_POS(ALIGN_START,ALIGN_START,12,y+40),ALIGN_SIZE_OFFSET(-24,-y-52),
-        "选择文件夹后，文件夹路径会显示在这里。"
+        "选择的路径会显示在这里。"
     );
-    if(!folder||!folder_label||!result){
+    widget_button_icon_t *save=widget_button_icon_save_create(
+        page,32,ALIGN_POS(ALIGN_START,ALIGN_START,204,y),ALIGN_SIZE_FIXED,on_path_selected
+    );
+    layout_label_t *save_label=layout_label_create(
+        page,150,32,ALIGN_POS(ALIGN_START,ALIGN_START,244,y),ALIGN_SIZE_FIXED,
+        ALIGN_POS_LEFT,body_font,"选择保存路径",theme_get_text_color(TEXT_CONTEXT)
+    );
+    if(!save||!save_label||!folder||!folder_label||!result){
         return 0;
     }
     result->l.name="selected-path";

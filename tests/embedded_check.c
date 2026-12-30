@@ -5,6 +5,7 @@
 #include <stdio.h>
 #include "sdlgui.h"
 #include "layout.h"
+#include "widget.h"
 
 #define CHECK(expr) do{ \
     if(!(expr)){ \
@@ -90,6 +91,7 @@ int main(void){
     /* 同一窗口重新分步挂接，加载外部主题。 */
     CHECK(sdlgui_attach_renderer(w,r));
     CHECK(sdlgui_init_fonts()&&sdlgui_init_theme("default"));
+    CHECK(widget_button_icon_save_create(layout_root_get(),32,ALIGN_POS_TOP_LEFT,ALIGN_SIZE_FIXED,NULL));
     sdlgui_render_overlay();
     sdlgui_quit();
     CHECK(TTF_WasInit()==refs&&SDL_GetRenderWindow(r)==w);

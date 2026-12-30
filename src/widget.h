@@ -120,6 +120,9 @@ widget_button_icon_t *widget_button_icon_file_create(void *parent,float width,al
 /* 使用主题 folder 图标，点击打开系统文件夹单选对话框。 */
 widget_button_icon_t *widget_button_icon_folder_create(void *parent,float width,align_pos_t align_pos,
     align_size_t align_size,widget_button_file_callback_func callback);
+/* 使用主题 save 图标，选择保存路径后调用回调，文件写入由调用方负责。 */
+widget_button_icon_t *widget_button_icon_save_create(void *parent,float width,align_pos_t align_pos,
+    align_size_t align_size,widget_button_file_callback_func callback);
 
 /* 开关状态回调：on 是切换后的状态，0=关，1=开 */
 typedef void (*widget_switch_callback_func)(int on,void *data);

@@ -240,7 +240,7 @@ typedef struct widget_button_picker_t{
     SDL_AtomicInt ready;
     widget_button_file_callback_func callback;
     char *path;
-    int folder;
+    enum picker_mode{PICK_FILE,PICK_FOLDER,PICK_SAVE} mode;
     int pending;
 }widget_button_picker_t;
 
@@ -270,7 +270,9 @@ static void widget_button_picker_open(int status,void *data){
     }
     picker->pending=1;
     SDL_AtomicIncRef(&picker->refs);
-    if(picker->folder){
+    if(picker->mode==PICK_SAVE){
+        SDL_ShowSaveFileDialog(widget_button_picker_result,picker,sdlgui_get_window(),NULL,0,NULL);
+    }else if(picker->mode==PICK_FOLDER){
         SDL_ShowOpenFolderDialog(widget_button_picker_result,picker,sdlgui_get_window(),NULL,false);
     }else{
         SDL_ShowOpenFileDialog(widget_button_picker_result,picker,sdlgui_get_window(),NULL,0,NULL,false);
@@ -300,7 +302,7 @@ static int widget_button_picker_event(void *p,layout_event_t ev,...){
 }
 
 static widget_button_icon_t *widget_button_picker_create(void *parent,float width,align_pos_t align_pos,
-    align_size_t align_size,widget_button_file_callback_func callback,int folder){
+    align_size_t align_size,widget_button_file_callback_func callback,enum picker_mode mode){
     if(width<=0.0f){
         return NULL;
     }
@@ -309,11 +311,11 @@ static widget_button_icon_t *widget_button_picker_create(void *parent,float widt
         return NULL;
     }
     SDL_SetAtomicInt(&picker->refs,1);
-    picker->folder=folder;
+    picker->mode=mode;
     picker->callback=callback;
     float size=width*WIDGET_ICON_TEXT_SCALE;
     draft_texture_t *icon=draft_create_texture(
-        ALIGN_POS_CENTER,ALIGN_SIZE_FIXED,theme_obtain_icon("folder",size),size,size
+        ALIGN_POS_CENTER,ALIGN_SIZE_FIXED,theme_obtain_icon(mode==PICK_SAVE?"save":"folder",size),size,size
     );
     widget_button_icon_t *button=widget_button_icon_create(
         parent,width,align_pos,align_size,icon,widget_button_picker_open,picker
@@ -329,12 +331,17 @@ static widget_button_icon_t *widget_button_picker_create(void *parent,float widt
 
 widget_button_icon_t *widget_button_icon_file_create(void *parent,float width,align_pos_t align_pos,
     align_size_t align_size,widget_button_file_callback_func callback){
-    return widget_button_picker_create(parent,width,align_pos,align_size,callback,0);
+    return widget_button_picker_create(parent,width,align_pos,align_size,callback,PICK_FILE);
 }
 
 widget_button_icon_t *widget_button_icon_folder_create(void *parent,float width,align_pos_t align_pos,
     align_size_t align_size,widget_button_file_callback_func callback){
-    return widget_button_picker_create(parent,width,align_pos,align_size,callback,1);
+    return widget_button_picker_create(parent,width,align_pos,align_size,callback,PICK_FOLDER);
+}
+
+widget_button_icon_t *widget_button_icon_save_create(void *parent,float width,align_pos_t align_pos,
+    align_size_t align_size,widget_button_file_callback_func callback){
+    return widget_button_picker_create(parent,width,align_pos,align_size,callback,PICK_SAVE);
 }
 
 const layout_type_t widget_button_type[]={WIDGET_BUTTON,LAYOUT_BUTTON,LAYOUT_DEFAULT,TYPE_END};

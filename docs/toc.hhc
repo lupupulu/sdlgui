@@ -1412,6 +1412,10 @@
 <param name="Local" value="html/widget/widget_button_icon_folder_create.html">
 </OBJECT>
 <LI><OBJECT type="text/sitemap">
+<param name="Name" value="widget_button_icon_save_create">
+<param name="Local" value="html/widget/widget_button_icon_save_create.html">
+</OBJECT>
+<LI><OBJECT type="text/sitemap">
 <param name="Name" value="widget_switch_create_raw">
 <param name="Local" value="html/widget/widget_switch_create_raw.html">
 </OBJECT>

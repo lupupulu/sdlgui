@@ -353,6 +353,7 @@ html/widget/widget_button_set_text.html
 html/widget/widget_button_icon_create.html
 html/widget/widget_button_icon_file_create.html
 html/widget/widget_button_icon_folder_create.html
+html/widget/widget_button_icon_save_create.html
 html/widget/widget_switch_create_raw.html
 html/widget/widget_switch_create.html
 html/widget/widget_switch_set.html
