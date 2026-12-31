@@ -244,6 +244,14 @@
 <param name="Local" value="html/theme/group-config.html">
 </OBJECT>
 <LI><OBJECT type="text/sitemap">
+<param name="Name" value="draft_corner_badge_t">
+<param name="Local" value="html/sdlgui_common/draft_corner_badge_t.html">
+</OBJECT>
+<LI><OBJECT type="text/sitemap">
+<param name="Name" value="draft_create_corner_badge">
+<param name="Local" value="html/sdlgui_common/draft_create_corner_badge.html">
+</OBJECT>
+<LI><OBJECT type="text/sitemap">
 <param name="Name" value="draft_create_default">
 <param name="Local" value="html/sdlgui_common/draft_create_default.html">
 </OBJECT>
@@ -306,6 +314,10 @@
 <LI><OBJECT type="text/sitemap">
 <param name="Name" value="draft_draw_circle_w">
 <param name="Local" value="html/sdlgui_common/draft_draw_circle_w.html">
+</OBJECT>
+<LI><OBJECT type="text/sitemap">
+<param name="Name" value="draft_draw_corner_badge">
+<param name="Local" value="html/sdlgui_common/draft_draw_corner_badge.html">
 </OBJECT>
 <LI><OBJECT type="text/sitemap">
 <param name="Name" value="draft_draw_icon_text">

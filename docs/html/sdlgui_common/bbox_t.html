@@ -6,7 +6,7 @@
 </head><body>
 <div class="breadcrumb"><a href="../index.html">SDLGUI 参考手册</a> / <a href="../sdlgui_common.html">sdlgui_common.h</a> / <a href="group-bbox.html">命中判定</a> / bbox_t</div>
 <h1>bbox_t</h1>
-<p class="meta"><span class="kind">结构体</span> · <a href="../sdlgui_common.html">sdlgui_common.h</a> · <a href="group-bbox.html">命中判定</a> · 定义于 <code>sdlgui_common.h:345</code></p>
+<p class="meta"><span class="kind">结构体</span> · <a href="../sdlgui_common.html">sdlgui_common.h</a> · <a href="group-bbox.html">命中判定</a> · 定义于 <code>sdlgui_common.h:360</code></p>
 <p>命中判定框的公共前缀，由 <code>SUBLAYOUT_DEF</code> 字段和 check 回调组成；check 接收判定框自身和鼠标窗口坐标 (x,y)，命中返回非 0。它不进入布局树，由按钮等按需调用。</p>
 <pre class="language-c"><code>typedef struct bbox_t {
     SUBLAYOUT_DEF bbox_check_func check;

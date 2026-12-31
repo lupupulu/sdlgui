@@ -744,6 +744,10 @@
 <param name="Local" value="html/sdlgui_common/draft_line_t.html">
 </OBJECT>
 <LI><OBJECT type="text/sitemap">
+<param name="Name" value="draft_corner_badge_t">
+<param name="Local" value="html/sdlgui_common/draft_corner_badge_t.html">
+</OBJECT>
+<LI><OBJECT type="text/sitemap">
 <param name="Name" value="draft_default_t">
 <param name="Local" value="html/sdlgui_common/draft_default_t.html">
 </OBJECT>
@@ -778,6 +782,14 @@
 <LI><OBJECT type="text/sitemap">
 <param name="Name" value="draft_draw_line">
 <param name="Local" value="html/sdlgui_common/draft_draw_line.html">
+</OBJECT>
+<LI><OBJECT type="text/sitemap">
+<param name="Name" value="draft_create_corner_badge">
+<param name="Local" value="html/sdlgui_common/draft_create_corner_badge.html">
+</OBJECT>
+<LI><OBJECT type="text/sitemap">
+<param name="Name" value="draft_draw_corner_badge">
+<param name="Local" value="html/sdlgui_common/draft_draw_corner_badge.html">
 </OBJECT>
 <LI><OBJECT type="text/sitemap">
 <param name="Name" value="draft_create_default">

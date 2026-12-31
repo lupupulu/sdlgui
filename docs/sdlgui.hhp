@@ -188,6 +188,7 @@ html/sdlgui_common/LAYOUT_EVENT_UNHANDLED.html
 html/sdlgui_common/SUBLAYOUT_DEF.html
 html/sdlgui_common/group-draft.html
 html/sdlgui_common/draft_line_t.html
+html/sdlgui_common/draft_corner_badge_t.html
 html/sdlgui_common/draft_default_t.html
 html/sdlgui_common/draft_triangle_t.html
 html/sdlgui_common/draft_rrect_t.html
@@ -197,6 +198,8 @@ html/sdlgui_common/draft_icon_text_t.html
 html/sdlgui_common/draft_texture_t.html
 html/sdlgui_common/draft_create_line.html
 html/sdlgui_common/draft_draw_line.html
+html/sdlgui_common/draft_create_corner_badge.html
+html/sdlgui_common/draft_draw_corner_badge.html
 html/sdlgui_common/draft_create_default.html
 html/sdlgui_common/draft_draw_rect.html
 html/sdlgui_common/draft_draw_circle_w.html

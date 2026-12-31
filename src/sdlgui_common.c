@@ -59,6 +59,7 @@ const char *layout_type_name_base(layout_type_t type){
     case DRAFT_TEXTURE: return "draft_texture";
     case DRAFT_ICON_TEXT: return "draft_icon_text";
     case DRAFT_LINE: return "draft_line";
+    case DRAFT_CORNER_BADGE: return "draft_corner_badge";
     case BBOX_DEFAULT: return "bbox_default";
     case BBOX_TRIANGLE: return "bbox_triangle";
     case BBOX_RRECT: return "bbox_rrect";
@@ -515,6 +516,72 @@ void draft_draw_line(void *p){
     draft_set_draw_color(d->color);
     SDL_RenderLine(renderer,d->x,d->y,d->x+d->width,d->y+d->height);
     SDL_SetRenderDrawColor(renderer,old.r,old.g,old.b,old.a);
+}
+
+static int draft_corner_badge_event(void *p,layout_event_t ev,...){
+    switch(ev){
+    case LAYOUT_EV_DRAW: draft_draw_corner_badge(p);return 0;
+    case LAYOUT_EV_UPDATE: draft_update_layout(p);return 0;
+    default: return LAYOUT_EVENT_UNHANDLED;
+    }
+}
+
+const layout_type_t draft_corner_badge_type[]={DRAFT_CORNER_BADGE,TYPE_END};
+
+draft_corner_badge_t *draft_create_corner_badge(align_pos_t align_pos,align_size_t align_size,float side,uint32_t color,TTF_Font *font,const char *label){
+    if(side<=0||!font||!label){
+        return NULL;
+    }
+    draft_corner_badge_t *d=calloc(1,sizeof(*d));
+    if(!d){
+        return NULL;
+    }
+    d->type=draft_corner_badge_type;
+    d->event=draft_corner_badge_event;
+    d->align_pos=align_pos;
+    d->align_size=align_size;
+    d->width=side;
+    d->height=side;
+    d->color=color;
+    d->font=font;
+    d->label=label;
+    return d;
+}
+
+int draft_draw_corner_badge(void *p){
+    draft_corner_badge_t *d=p;
+    SDL_Renderer *r=sdlgui_get_renderer();
+    if(!d||!r||!d->font||!d->label||!*d->label){
+        return 0;
+    }
+    draft_update_layout(DRAFT_SUBLAYOUT(d));
+    float x=d->x,y=d->y,side=SDL_min(d->width,d->height);
+    if(side<=0){
+        return 0;
+    }
+    uint32_t color=d->color;
+    SDL_FColor fill={(color>>24)/255.f,((color>>16)&255)/255.f,((color>>8)&255)/255.f,(color&255)/255.f};
+    SDL_Vertex vertices[]={
+        {{x,y},fill,{0,0}},{{x+side,y},fill,{0,0}},{{x,y+side},fill,{0,0}}
+    };
+    if(!SDL_RenderGeometry(r,NULL,vertices,3,NULL,0)){
+        return 0;
+    }
+    SDL_Surface *surface=TTF_RenderText_Blended(d->font,d->label,0,(SDL_Color){255,255,255,255});
+    if(!surface){
+        return 0;
+    }
+    SDL_Texture *texture=SDL_CreateTextureFromSurface(r,surface);
+    SDL_DestroySurface(surface);
+    if(!texture){
+        return 0;
+    }
+    float scale=SDL_min(side*.42f/texture->w,side*.57f/texture->h);
+    float w=texture->w*scale,h=texture->h*scale;
+    SDL_FRect dest={x+side*.29f-w/2,y+side*.29f-h/2,w,h};
+    int ok=SDL_RenderTexture(r,texture,NULL,&dest);
+    SDL_DestroyTexture(texture);
+    return ok;
 }
 
 static int draft_triangle_event(void *p,layout_event_t ev,...){

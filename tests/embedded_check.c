@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: LGPL-3.0-or-later */
 #include <stdint.h>
+#include <stdlib.h>
 #include <SDL3/SDL.h>
 #include <SDL3_ttf/SDL_ttf.h>
 #include <stdio.h>
@@ -35,6 +36,15 @@ int main(void){
     TTF_FontStyleFlags both=TTF_STYLE_BOLD|TTF_STYLE_ITALIC;
     TTF_Font *styled=theme_obtain_font_ex(NULL,16,both);
     CHECK(normal&&styled&&normal!=styled);
+    draft_corner_badge_t *badge=draft_create_corner_badge(ALIGN_POS_FREE,ALIGN_SIZE_FIXED,40,0x74a7ffff,normal,"A");
+    CHECK(badge&&layout_is(badge,DRAFT_CORNER_BADGE));
+    badge->x=badge->y=8;
+    CHECK(draft_draw_corner_badge(badge));
+    CHECK(badge->x==8&&badge->y==8);
+    badge->width=0;
+    CHECK(!draft_draw_corner_badge(badge));
+    free(badge);
+    CHECK(!draft_create_corner_badge(ALIGN_POS_FREE,ALIGN_SIZE_FIXED,0,0,normal,"A"));
     CHECK(TTF_GetFontStyle(normal)==TTF_STYLE_NORMAL&&TTF_GetFontStyle(styled)==both);
     CHECK(theme_obtain_font(": style = Bold Italic",16)==styled);
     CHECK(theme_obtain_font_ex(":style=Bold",16,TTF_STYLE_ITALIC)==styled);

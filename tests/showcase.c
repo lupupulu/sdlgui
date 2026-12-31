@@ -2138,6 +2138,11 @@ int main(int argc,char *argv[]){
     if(check){
         int ok=check_controller_point()&&check_open_window()&&check_button_widgets()&&check_window_mode()&&check_table()&&check_file_input()&&check_input_selection()&&check_input_handles()&&check_selection()&&check_progress()&&
             check_switch(0)&&check_item_tab()&&check_menu();
+        draft_corner_badge_t *badge=draft_create_corner_badge(
+            ALIGN_POS_TOP_LEFT,ALIGN_SIZE_FIXED,42,theme_get_color_at("color",2,0x74a7ffff),theme_obtain_font(NULL,16),"A"
+        );
+        ok=ok&&draft_draw_corner_badge(badge);
+        free(badge);
         if(theme!=NULL&&theme[0]=='\0'){
             ok=ok&&theme_select_slice("light")&&!theme_select_slice("dark");
         }

@@ -112,6 +112,7 @@ enum {
     DRAFT_TEXTURE=0x2005,
     DRAFT_ICON_TEXT=0x2006,
     DRAFT_LINE=0x2007,
+    DRAFT_CORNER_BADGE=0x2008,
     BBOX_DEFAULT=0x3000,
     BBOX_TRIANGLE=0x3001,
     BBOX_RRECT=0x3002,
@@ -195,6 +196,20 @@ extern const layout_type_t draft_line_type[];
 
 draft_line_t *draft_create_line(align_pos_t align_pos,align_size_t align_size,float w,float h,uint32_t color);
 void draft_draw_line(void *p);
+
+/* 左上角三角角标，借用字体和 UTF-8 标签，背景色为 RRGGBBAA。 */
+typedef struct draft_corner_badge_t{
+    SUBLAYOUT_DEF
+    uint32_t color;
+    TTF_Font *font;
+    const char *label;
+}draft_corner_badge_t;
+extern const layout_type_t draft_corner_badge_type[];
+
+/* 创建边长为 side 的角标，失败返回 NULL。调用方用 free 释放草稿。 */
+draft_corner_badge_t *draft_create_corner_badge(align_pos_t align_pos,align_size_t align_size,float side,uint32_t color,TTF_Font *font,const char *label);
+/* 在对齐后的短边内绘制角标和白色文字，成功返回非零。 */
+int draft_draw_corner_badge(void *p);
 
 typedef struct {
     SUBLAYOUT_DEF
