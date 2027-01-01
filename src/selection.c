@@ -20,6 +20,7 @@
  */
 
 #include <stdint.h>
+#include <float.h>
 #include <SDL3/SDL.h>
 #include <SDL3_ttf/SDL_ttf.h>
 #include "sdlgui.h"
@@ -214,6 +215,7 @@ typedef struct {
 typedef struct draft_selection {
     selection_t mouse;
     TTF_Text *metrics;
+    selection_span_t *spans;
     char *source;
     size_t anchor,cursor;
     link_t *links;
@@ -435,7 +437,9 @@ void selection_text_clear(draft_text_t *d){
     if(sdlgui_current->state->focus==s){
         sdlgui_current->state->focus=NULL;
     }
-    TTF_DestroyText(s->metrics);
+    if(s->metrics){
+        TTF_DestroyText(s->metrics);
+    }
     SDL_free(s->source);
     SDL_free(s->links);
     SDL_free(s);
@@ -675,8 +679,97 @@ void selection_view_draw(draft_text_t *d,float offset){
     SDL_RenderTexture(sdlgui_current->renderer,d->cache,NULL,&dst);
 }
 
+/* 对跨字体和字号的选区，先定位片段，再使用该片段自己的字形度量。 */
+static int span_point(draft_selection_t *s,int x,int y,TTF_SubString *glyph){
+    if(!s->spans){
+        return TTF_GetTextSubStringForPoint(s->metrics,x,y,glyph);
+    }
+    float scale=sdlgui_get_scale();
+    if(scale<=0.0f){
+        scale=1.0f;
+    }
+    selection_span_t *best=NULL;
+    float best_y=FLT_MAX,best_x=FLT_MAX;
+    for(selection_span_t *part=s->spans;part;part=part->next){
+        SDL_FRect r={
+            .x=part->rect.x*scale,
+            .y=part->rect.y*scale,
+            .w=part->rect.w*scale,
+            .h=part->rect.h*scale
+        };
+        /* 拖到短行末尾的空白时，优先选本行，避免跳回上一长行。 */
+        float dx=SDL_fabsf(x-SDL_clamp(x,r.x,r.x+r.w-1));
+        float dy=SDL_fabsf(y-SDL_clamp(y,r.y,r.y+r.h-1));
+        if(dy<best_y||(dy==best_y&&dx<best_x)){
+            best=part;
+            best_y=dy;
+            best_x=dx;
+        }
+        if(!dx&&!dy){
+            break;
+        }
+    }
+    if(!best||!TTF_GetTextSubStringForPoint(best->metrics,(int)(x-best->rect.x*scale),0,glyph)){
+        return 0;
+    }
+    glyph->rect.x+=(int)(best->rect.x*scale);
+    glyph->offset+=(int)best->start;
+    return 1;
+}
+
+static float span_x(selection_span_t *part,size_t pos){
+    float scale=sdlgui_get_scale();
+    if(scale<=0.0f){
+        scale=1.0f;
+    }
+    int rtl=TTF_GetTextDirection(part->metrics)==TTF_DIRECTION_RTL;
+    if(pos<=part->start){
+        return part->rect.x+(rtl?part->rect.w:0);
+    }
+    if(pos>=part->end){
+        return part->rect.x+(rtl?0:part->rect.w);
+    }
+    TTF_SubString glyph;
+    if(TTF_GetTextSubString(part->metrics,(int)(pos-part->start),&glyph)){
+        return part->rect.x+glyph.rect.x/scale+(rtl?glyph.rect.w/scale:0);
+    }
+    return part->rect.x;
+}
+
+static int span_range(draft_text_t *d,SDL_FRect box,size_t start,size_t end,int draw,float x,float y){
+    float scale=sdlgui_get_scale();
+    if(scale<=0.0f){
+        scale=1.0f;
+    }
+    SDL_FPoint point={x,y};
+    for(selection_span_t *part=d->selection->spans;part;part=part->next){
+        if(part->end<=start||part->start>=end){
+            continue;
+        }
+        float a=span_x(part,start),b=span_x(part,end);
+        SDL_FRect r={
+            .x=box.x+SDL_min(a,b),
+            .y=box.y+part->rect.y-d->cache_top/scale,
+            .w=SDL_fabsf(b-a),
+            .h=part->rect.h
+        };
+        SDL_FRect visible;
+        if(SDL_GetRectIntersectionFloat(&box,&r,&visible)){
+            if(draw){
+                selection_draw(&visible,0x378fee88u);
+            }else if(SDL_PointInRectFloat(&point,&visible)){
+                return 1;
+            }
+        }
+    }
+    return 0;
+}
+
 /* SDL_ttf 返回物理像素下每行的矩形，裁掉超出文本可见高度的部分。 */
 static int draw_range(draft_text_t *d,SDL_FRect box,size_t start,size_t end,int link){
+    if(d->selection->spans){
+        return span_range(d,box,start,end,1,0,0);
+    }
     int hovered=0;
     SDL_FPoint mouse={sdlgui_get_mouse_x(),sdlgui_get_mouse_y()};
     int n=0;
@@ -709,6 +802,9 @@ static int draw_range(draft_text_t *d,SDL_FRect box,size_t start,size_t end,int 
 
 static int selection_range_contains(draft_text_t *d,SDL_FRect box,
     size_t start,size_t end,float x,float y){
+    if(d->selection->spans){
+        return span_range(d,box,start,end,0,x,y);
+    }
     int n=0;
     TTF_SubString **lines=TTF_GetTextSubStringsForRange(d->selection->metrics,start,end-start,&n);
     float scale=sdlgui_get_scale();
@@ -747,6 +843,20 @@ static void open_link(draft_selection_t *s,int index){
 /* 以 TTF 的行起点为基准测量前缀宽度，得到选区端点在文本中的精确位置。 */
 static int selection_text_caret(draft_text_t *d,SDL_FRect box,size_t offset,selection_handle_point_t *point){
     draft_selection_t *s=d->selection;
+    if(s&&s->spans){
+        float scale=sdlgui_get_scale();
+        if(scale<=0.0f){
+            scale=1.0f;
+        }
+        selection_span_t *part=s->spans;
+        while(part->next&&part->end<offset){
+            part=part->next;
+        }
+        point->x=box.x+span_x(part,offset);
+        point->top=box.y+part->rect.y-d->cache_top/scale;
+        point->bottom=point->top+part->rect.h;
+        return 1;
+    }
     if(s==NULL||s->metrics==NULL){
         return 0;
     }
@@ -802,11 +912,11 @@ static int selection_text_point_offset(draft_text_t *d,SDL_FRect box,float x,flo
     int px=(int)((x-box.x)*scale);
     int py=(int)((y-box.y)*scale+d->cache_top);
     TTF_SubString glyph;
-    if(!TTF_GetTextSubStringForPoint(s->metrics,px,py,&glyph)){
+    if(!span_point(s,px,py,&glyph)){
         return 0;
     }
     size_t pos=SDL_max(0,glyph.offset);
-    if(px>=glyph.rect.x+glyph.rect.w/2){
+    if((px>=glyph.rect.x+glyph.rect.w/2)!=(s->spans&&(glyph.flags&TTF_SUBSTRING_DIRECTION_MASK)==TTF_DIRECTION_RTL)){
         pos+=glyph.length;
     }
     *offset=SDL_min(pos,strlen(s->source));
@@ -1068,12 +1178,35 @@ int selection_handle_at(float x,float y){
 }
 
 void selection_text_draw(draft_text_t *d,SDL_FRect box){
+    selection_spans_draw(d,box,NULL);
+}
+
+void selection_spans_draw(draft_text_t *d,SDL_FRect box,selection_span_t *spans){
     if(!d->selectable&&!d->url_highlight&&!d->url_jump){
         selection_text_clear(d);
         return;
     }
     float scale=sdlgui_get_scale();
-    draft_selection_t *s=prepare_text(d,scale);
+    draft_selection_t *s=d->selection;
+    if(spans){
+        if(!s){
+            s=SDL_calloc(1,sizeof(*s));
+            if(!s){
+                return;
+            }
+            s->source=SDL_strdup(d->context);
+            if(!s->source){
+                SDL_free(s);
+                return;
+            }
+            s->mouse.last_left=sdlgui_current->state->previous_down;
+            s->pressed=-1;
+            d->selection=s;
+        }
+        s->spans=spans;
+    }else{
+        s=prepare_text(d,scale);
+    }
     if(!s){
         return;
     }
@@ -1091,7 +1224,7 @@ void selection_text_draw(draft_text_t *d,SDL_FRect box){
     }
     int px=(int)((x-box.x)*scale),py=(int)((y-box.y)*scale+d->cache_top);
     TTF_SubString glyph={0};
-    int hit=(inside||s->mouse.tracking)&&TTF_GetTextSubStringForPoint(s->metrics,px,py,&glyph);
+    int hit=(inside||s->mouse.tracking)&&span_point(s,px,py,&glyph);
     int link=-1;
     for(int i=0;i<s->count;i++){
         link_t span=s->links[i];
@@ -1175,7 +1308,7 @@ void selection_text_draw(draft_text_t *d,SDL_FRect box){
             }
         }
         size_t pos=SDL_max(0,glyph.offset);
-        if(px>=glyph.rect.x+glyph.rect.w/2){
+        if((px>=glyph.rect.x+glyph.rect.w/2)!=(s->spans&&(glyph.flags&TTF_SUBSTRING_DIRECTION_MASK)==TTF_DIRECTION_RTL)){
             pos+=glyph.length;
         }
         if(hit){

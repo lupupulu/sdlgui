@@ -85,6 +85,9 @@ height = 56.0
 height_per_item = 20
 rrect = 6
 
+[html]
+gap = 8.0
+
 [table]
 rrect = 8.0
 toolbar_height = 32.0

@@ -26,6 +26,9 @@ static int load_theme(const char *config,const char *slice){
 int main(void){
     CHECK(theme_select_slice("light")&&!theme_select_slice("dark"));
     CHECK(theme_get_color("color.0")==0xC0C0C0FF);
+    CHECK(theme_get_color("html.link")==0x000080FF);
+    CHECK(theme_get_color("html.code")==0xC0C0C0FF);
+    CHECK(theme_get_size("html.gap")==8.0f);
     CHECK(theme_get_color("progress.fill")==0x000080FF);
     CHECK(theme_get_color("controller_point.confirm")==0x000080FF);
     CHECK(theme_get_size("controller_point.size")==32.0f);

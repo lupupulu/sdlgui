@@ -23,6 +23,7 @@
 #include <SDL3/SDL.h>
 #include <SDL3_ttf/SDL_ttf.h>
 #include "widget.h"
+#include "widget_html.h"
 #include "sdlgui.h"
 #include "sdlgui_app.h"
 #include "input.h"
@@ -49,6 +50,7 @@
 
 const char *layout_type_name_widget(layout_type_t type){
     switch(type){
+    case WIDGET_HTML: return "widget_html";
     case WIDGET_BUTTON_ICON: return "widget_button_icon";
     case WIDGET_BUTTON: return "widget_button";
     case WIDGET_SWITCH: return "widget_switch";

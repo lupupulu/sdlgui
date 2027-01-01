@@ -67,6 +67,10 @@ border = 0x667887FF
 [item]
 background = [0xFFFFFFFF, 0xD9E1E7FF]
 
+[html]
+link = 0x185DAAFF
+code = 0xE9F1F7FF
+
 [table]
 background = [0xFFFFFFFF, 0xE9F1F7FF]
 header = 0xEFF0F1FF

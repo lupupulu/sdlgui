@@ -25,6 +25,16 @@
 #include <SDL3/SDL.h>
 #include "sdlgui.h"
 
+/* 富文本片段按阅读顺序连接，字节位置对应整篇纯文本。 */
+typedef struct selection_span_t{
+    struct selection_span_t *next;
+    struct TTF_Text *metrics;
+    SDL_FRect rect;
+    size_t start,end;
+}selection_span_t;
+
+void selection_spans_draw(draft_text_t *text,SDL_FRect box,selection_span_t *spans);
+
 struct icon_pair;
 const char *sdlgui_app_theme_key(void);
 char *sdlgui_app_icon_path(const char *file,int index);

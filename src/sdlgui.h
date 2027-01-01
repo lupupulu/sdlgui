@@ -28,6 +28,7 @@
 #include "theme.h"
 #include "layout.h"
 #include "widget.h"
+#include "widget_html.h"
 #include "input.h"
 
 /* sdlgui_init() 单窗口以及需要默认样式的新窗口使用的窗口标志。 */

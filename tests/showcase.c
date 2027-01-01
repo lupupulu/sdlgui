@@ -43,6 +43,7 @@ typedef struct {
     layout_label_t *button_section;
     widget_button_icon_t *icon_button;
     widget_button_t *window_button;
+    widget_button_t *html_button;
     widget_button_t *subtitle_button;
     widget_button_t *text_window_button;
     widget_button_t *message_box_button;
@@ -246,6 +247,67 @@ static int showcase_picker_page(layout_t *page){
     result->l.name="selected-path";
     layout_base(folder)->name="pick-folder";
     return 1;
+}
+
+static void showcase_html_link(const char *href,void *data){
+    widget_html_t *view=data;
+    if(!strcmp(href,"#top")){
+        view->offset=0;
+    }else if(!strcmp(href,"#bottom")){
+        view->offset=SDL_max(0,view->content_height-view->l.height);
+    }
+}
+
+static int showcase_html_page(layout_t *page){
+    widget_html_t *view=widget_html_create(
+        page,460,240,ALIGN_POS(ALIGN_START,ALIGN_START,16,12),ALIGN_SIZE_OFFSET(-32,-24),
+        _("<!doctype html><html lang='zh-CN'><head><meta charset='utf-8'>"
+        "<title>HTML 测试 · SDLGUI</title></head><body><a href='#bottom'>跳到页尾</a>"
+        "<h1>一级标题</h1><h2>二级标题</h2><h3>三级标题</h3>"
+        "<h4>四级标题</h4><h5>五级标题</h5><h6>六级标题</h6><hr>"
+        "<p>这段文字包含<strong>粗体</strong>、<em>斜体</em>、<del>删除线</del>和"
+        "<strong><em>粗斜体</em></strong>。拖动窗口边缘，观察文字如何随宽度换行。</p>"
+        "<blockquote>引用可以包含行内代码，例如 <code>html_t</code>。</blockquote>"
+        "<h2>列表</h2><ol><li>读入 HTML 文本</li><li>创建控件</li><li>释放原始节点树</li></ol>"
+        "<ul><li>缩窄窗口查看自动换行</li><li>滚动鼠标滚轮查看其余内容</li></ul>"
+        "<h2>代码与转义</h2><pre><code>if(doc){\n    html_unload(doc);\n}</code></pre>"
+        "<p>HTML 实体：&lt;strong&gt; &amp; &lt;/strong&gt;<br>反斜杠原文：\\*text\\*</p>"
+        "<h2>图片</h2><img src='tests/html_sample.svg' alt='山景示例图'>"
+        "<p>无图片时显示替代文字：<img alt='山景示例图'></p>"
+        "<p>缩略图与内联 SVG</p><img src='tests/html_sample.svg' width='82' alt='缩略图'>"
+        "<svg viewBox='0 0 40 40' width='32' height='32'><circle cx='20' cy='20' r='18' fill='#258778'/>"
+        "<path d='M10 20 L17 27 L30 13' fill='none' stroke='#ffffff' stroke-width='4'/></svg>"
+        "<h2>多语言</h2><p lang='ja'>こんにちは、世界。</p><p lang='ko'>안녕하세요, 세계!</p>"
+        "<p lang='fr'>Bonjour le monde !</p><p lang='ru'>Привет, мир!</p>"
+        "<p lang='ar' dir='rtl'>مرحبا بالعالم</p><p lang='he' dir='auto'>שלום עולם</p>"
+        "<a href='#top'>返回顶部</a></body></html>")
+    );
+    if(!view){
+        return 0;
+    }
+    if(view->title&&*view->title){
+        SDL_SetWindowTitle(sdlgui_get_window(),view->title);
+    }
+    view->l.name="html-sample";
+    view->on_link=showcase_html_link;
+    view->data=view;
+    return 1;
+}
+
+static void on_html_open(int status,void *data){
+    (void)status;
+    (void)data;
+    layout_window_t *previous=sdlgui_window_current();
+    layout_window_t *window=sdlgui_window_create(_("HTML 测试"),640,480,SDLGUI_DEFAULT_WINDOW_FLAG);
+    int ok=window&&sdlgui_window_set_current(window)&&showcase_html_page(layout_root_get());
+    if(ok){
+        sdlgui_set_min_window_size(260,180);
+    }
+    sdlgui_window_set_current(previous);
+    if(!ok){
+        sdlgui_window_close(window);
+        sdlgui_message(_("无法打开 HTML 测试页"));
+    }
 }
 
 static void on_open_window(int status,void *data){
@@ -594,10 +656,10 @@ static void showcase_layout(void *p){
     /* 提示消息 */
     set_label_box(view->message_section,x,y,left_w,22.0f);
     y+=26.0f;
-    float message_w=wide?150.0f:SDL_min(150.0f,left_w);
+    float message_w=(left_w-gap*2)/3;
     set_box(layout_base(view->message_button),x,y,message_w,32.0f);
-    set_box(layout_base(view->menu_button),x+message_w+gap,y,
-        SDL_min(150.0f,SDL_max(60.0f,left_w-message_w-gap)),32.0f);
+    set_box(layout_base(view->menu_button),x+message_w+gap,y,message_w,32.0f);
+    set_box(layout_base(view->html_button),x+(message_w+gap)*2,y,message_w,32.0f);
     y+=32.0f+14.0f;
 
     float progress_h=view->progress->l.height;
@@ -704,12 +766,12 @@ static int showcase_event(void *p,layout_event_t ev,...){
 
 /* 默认的西文字体可能没有展示页所需的汉字。 */
 static void add_chinese_fallback(TTF_Font *font,float size){
-    if(TTF_FontHasGlyph(font,0x5f00)){
+    if(!font||TTF_FontHasGlyph(font,0x5f00)){
         return;
     }
     const char *names[]={"Noto Sans CJK SC","Microsoft YaHei","PingFang SC",NULL};
     for(int i=0;names[i];i++){
-        TTF_Font *fallback=theme_obtain_font(names[i],size);
+        TTF_Font *fallback=theme_obtain_font_ex(names[i],size,TTF_GetFontStyle(font));
         if(fallback&&fallback!=font&&TTF_FontHasGlyph(fallback,0x5f00)){
             TTF_AddFallbackFont(font,fallback);
             return;
@@ -791,6 +853,8 @@ static int build_page(void){
     }
     view->window_button=widget_button_create(parent,150.0f,ALIGN_POS_FREE,ALIGN_SIZE_FIXED,
         "新窗口",on_open_window,NULL);
+    view->html_button=widget_button_create(parent,130.0f,ALIGN_POS_FREE,ALIGN_SIZE_FIXED,
+        _("HTML 测试"),on_html_open,NULL);
     view->subtitle_button=widget_button_create_subtitle(parent,190.0f,ALIGN_POS_FREE,ALIGN_SIZE_FIXED,
         "副标题",on_button,"副标题按钮被点击");
     view->text_window_button=widget_button_create(parent,190.0f,ALIGN_POS_FREE,ALIGN_SIZE_FIXED,
@@ -986,6 +1050,7 @@ static int build_page(void){
     SHOWCASE_FAILED(view->icon_button);
     SHOWCASE_FAILED(view->button_section);
     SHOWCASE_FAILED(view->window_button);
+    SHOWCASE_FAILED(view->html_button);
     SHOWCASE_FAILED(view->subtitle_button);
     SHOWCASE_FAILED(view->text_window_button);
     SHOWCASE_FAILED(view->message_box_button);
@@ -1840,14 +1905,8 @@ static int check_controller_point(void){
     return ok&&(remaining>0?point->shown:!point->shown);
 }
 
-static int check_open_window(void){
-    const layout_t *selector=&showcase->selector->l.l;
-    if(selector->type[0]!=WIDGET_SELECTOR||!layout_is(selector,LAYOUT_LIST)||
-        !layout_is(selector,LAYOUT_DEFAULT)||layout_is(selector,LAYOUT_BUTTON)){
-        return 0;
-    }
-    sdlgui_render_frame();
-    check_click(layout_base(showcase->window_button));
+static int check_child_window(widget_button_t *trigger){
+    check_click(layout_base(trigger));
     int count=0;
     SDL_Window **windows=SDL_GetWindows(&count);
     layout_window_t *child=NULL;
@@ -1860,6 +1919,93 @@ static int check_open_window(void){
     }
     SDL_free(windows);
     if(sdlgui_window_current()!=sdlgui_window_main()||!child||!sdlgui_window_set_current(child)){
+        return 0;
+    }
+    return 1;
+}
+
+static int check_html_window(void){
+    if(!check_child_window(showcase->html_button)){
+        return 0;
+    }
+    sdlgui_render_frame();
+    widget_html_t *html=(widget_html_t *)layout_find(layout_root_get(),"html-sample");
+    if(!layout_is(html,WIDGET_HTML)||!html->title||strcmp(SDL_GetWindowTitle(sdlgui_get_window()),html->title)||
+        html->l.height<=0||html->content_height<=html->l.height){
+        return 0;
+    }
+    sdlgui_set_mouse_pos(html->l.x+4,html->l.y+4);
+    sdlgui_set_mouse_button(1,0,0,0,0);
+    sdlgui_render_frame();
+    sdlgui_set_mouse_button(0,0,0,0,0);
+    sdlgui_render_frame();
+    float bottom=html->content_height-html->l.height;
+    if(html->offset!=bottom){
+        return 0;
+    }
+    sdlgui_set_mouse_wheel(0,1);
+    sdlgui_render_frame();
+    if(html->offset>=bottom){
+        return 0;
+    }
+    html->offset=0;
+    /* 从链接拖到标题，不能触发页内跳转。 */
+    sdlgui_set_mouse_pos(html->l.x+1,html->l.y+3);
+    sdlgui_set_mouse_button(1,0,0,0,0);
+    sdlgui_render_frame();
+    sdlgui_set_mouse_pos(html->l.x+90,html->l.y+36);
+    sdlgui_render_frame();
+    sdlgui_set_mouse_button(0,0,0,0,0);
+    sdlgui_render_frame();
+    size_t start,end;
+    if(html->offset||!draft_text_selection_range(&html->text,&start,&end)||
+        !memchr(html->text.context+start,'\n',end-start)){
+        return 0;
+    }
+    SDL_Event key={.key={.type=SDL_EVENT_KEY_DOWN,.windowID=SDL_GetWindowID(sdlgui_get_window()),
+        .key=SDLK_A,.mod=SDL_KMOD_CTRL}};
+    sdlgui_handle_event(&key);
+    if(!draft_text_selection_range(&html->text,&start,&end)||start||end!=strlen(html->text.context)||
+        !strstr(html->text.context,"if(doc){\n    html_unload(doc);\n}")){
+        return 0;
+    }
+    key.key.key=SDLK_ESCAPE;
+    sdlgui_handle_event(&key);
+    sdlgui_render_frame();
+    /* 短行右侧的空白仍属于本行，跨行选区应保留代码缩进。 */
+    const char *code=strstr(html->text.context,"if(doc){");
+    selection_span_t *first=html->spans;
+    while(first&&first->start!=(size_t)(code-html->text.context)){
+        first=first->next;
+    }
+    if(!first||!first->next||!first->next->next){
+        return 0;
+    }
+    selection_span_t *last=first->next->next;
+    html->offset=SDL_min(bottom,first->rect.y);
+    sdlgui_set_mouse_pos(html->l.x+first->rect.x,html->l.y+first->rect.y-html->offset+3);
+    sdlgui_set_mouse_button(1,0,0,0,0);
+    sdlgui_render_frame();
+    sdlgui_set_mouse_pos(html->l.x+last->rect.x+80,html->l.y+last->rect.y-html->offset+3);
+    sdlgui_render_frame();
+    sdlgui_set_mouse_button(0,0,0,0,0);
+    sdlgui_render_frame();
+    if(!draft_text_selection_range(&html->text,&start,&end)||start!=first->start||end!=last->end){
+        return 0;
+    }
+    sdlgui_window_close(sdlgui_window_current());
+    sdlgui_render_frame();
+    return sdlgui_window_current()==sdlgui_window_main();
+}
+
+static int check_open_window(void){
+    const layout_t *selector=&showcase->selector->l.l;
+    if(selector->type[0]!=WIDGET_SELECTOR||!layout_is(selector,LAYOUT_LIST)||
+        !layout_is(selector,LAYOUT_DEFAULT)||layout_is(selector,LAYOUT_BUTTON)){
+        return 0;
+    }
+    sdlgui_render_frame();
+    if(!check_child_window(showcase->window_button)){
         return 0;
     }
     SDL_WindowID id=SDL_GetWindowID(sdlgui_get_window());
@@ -2136,7 +2282,7 @@ int main(int argc,char *argv[]){
     layout_root_update();
 
     if(check){
-        int ok=check_controller_point()&&check_open_window()&&check_button_widgets()&&check_window_mode()&&check_table()&&check_file_input()&&check_input_selection()&&check_input_handles()&&check_selection()&&check_progress()&&
+        int ok=check_controller_point()&&check_open_window()&&check_html_window()&&check_button_widgets()&&check_window_mode()&&check_table()&&check_file_input()&&check_input_selection()&&check_input_handles()&&check_selection()&&check_progress()&&
             check_switch(0)&&check_item_tab()&&check_menu();
         draft_corner_badge_t *badge=draft_create_corner_badge(
             ALIGN_POS_TOP_LEFT,ALIGN_SIZE_FIXED,42,theme_get_color_at("color",2,0x74a7ffff),theme_obtain_font(NULL,16),"A"
