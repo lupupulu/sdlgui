@@ -22,7 +22,7 @@ SDLGUI 是一个 C99 界面库，基于 SDL3、SDL3_ttf 和 SDL3_image。
    - `widget_progress_create(parent,200.0f,ALIGN_POS_CENTER,ALIGN_SIZE_FIXED,0.6f)` 创建完成度为 60% 的横向进度条。用 `widget_progress_set_value()` 更新比例，范围为 0 到 1。主题可配置 `progress.height`、`progress.rrect`、`progress.track` 和 `progress.fill`。
    - 安装开始时调用 `widget_progress_set_busy(progress,1)`。进度达到 100% 后，进度条上的斜条纹向右循环滚动，进度回落时自动暂停。安装结束时调用 `widget_progress_set_busy(progress,0)`，保留当前进度。主题项 `progress.animation_time` 指定循环周期，默认 1400 毫秒，设为 0 可禁用动画。
    - `widget_controller_point_create()` 创建手柄光标，默认主题用双层同心圆图标，详见下方“手柄光标”。
-5. `input.h`：输入框布局和输入框控件，支持文本编辑、选区、复制剪切、横向滚动、占位文字、左侧图标、清除按钮和输入法候选窗定位。
+5. `input.h`：输入框布局和输入框控件，支持文本编辑、选区、复制剪切、横向滚动、占位文字、左侧图标、清除按钮和输入法候选窗定位；`layout_input_t.edit_cursor` 控制悬停时是否自动切换编辑光标。
 6. `selection.h`：输入框和普通文本共用的选择手势、选词、剪贴板复制和选区绘制。
 7. `vwindow.h`：按宿主窗口的宽窄模式创建内嵌子窗口或独立窗口。
 8. 内置资源：嵌入默认字体、缺省图标和 CDS。CDS 是库的内部依赖，公开头文件不包含 CDS 头文件；Linux/macOS 动态库隐藏 CDS 符号，不导出 `confc_*`、`ini_*` 等内部接口。
@@ -319,6 +319,8 @@ widget_controller_point_t *point=widget_controller_point_create(
 调用 `widget_sidebar_set_collapsible(sidebar,0)` 可隐藏按钮并禁止手动和程序收展，窄窗口下自动收起以保留正文。传入 `1` 恢复收展。`widget_button_icon_file_create` 和 `widget_button_icon_folder_create` 共用主题的 `folder` 图标，分别打开系统文件和文件夹单选对话框。选择成功后回调收到按钮和临时 UTF-8 路径，需长期保存时请复制。展示页主窗口的普通输入框下方可选择文件，在“新窗口 → 选择路径”中可选择文件夹。
 
 普通输入框、搜索框和文件路径输入框共用 `config.toml` 中的 `[input]` 行高 `height`，默认 40 px。未配置时依次使用 `item.height`、`button.height` 和 32 px。
+
+`layout_input_t.edit_cursor`（由 `layout_input_set_edit_cursor()` 开关）控制鼠标进入输入框时是否自动切换为编辑（I 形）光标，默认关闭；`widget_input` 控件创建时开启。`widget_input_create_text()` 接受带 `\icon` 标记的字符串，开头的图标作为左侧图标，其余文字作为占位文字；搜索框使用 `\search` 创建。搜索、清除和复选框边框图标来自主题资源 `search`、`clear`、`checkbox`。
 
 `widget_file_input_create` 把可编辑输入框与右侧文件选择按钮组合为一行。选中文件后自动填入路径，取消选择保留原文。用 `widget_input_get_text(field->input)` 读取当前路径，或用 `widget_input_set_text(field->input,path)` 设置初始值。
 

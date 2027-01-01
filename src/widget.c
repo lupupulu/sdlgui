@@ -4482,9 +4482,19 @@ int widget_checkbox_set_text(widget_checkbox_t *cb,const char *text){
 }
 
 static void widget_checkbox_icon(draft_texture_t *icon,uint32_t color,float opacity){
-    SDL_SetTextureColorMod(icon->tex,color>>24,(color>>16)&255,(color>>8)&255);
-    SDL_SetTextureAlphaMod(icon->tex,(uint8_t)((color&255)*opacity+0.5f));
+    if(icon==NULL||icon->tex==NULL){
+        return;
+    }
+    SDL_Texture *texture=icon->tex;
+    uint8_t r,g,b,a;
+    SDL_GetTextureColorMod(texture,&r,&g,&b);
+    SDL_GetTextureAlphaMod(texture,&a);
+    SDL_SetTextureColorMod(texture,color>>24,(color>>16)&255,(color>>8)&255);
+    SDL_SetTextureAlphaMod(texture,(uint8_t)((color&255)*opacity+0.5f));
     draft_draw_texture(icon);
+    /* 勾号和边框纹理来自主题缓存，可能与其他控件共享。 */
+    SDL_SetTextureColorMod(texture,r,g,b);
+    SDL_SetTextureAlphaMod(texture,a);
 }
 
 static void widget_checkbox_colors(widget_checkbox_t *cb){
@@ -4527,14 +4537,7 @@ static void widget_checkbox_draw(void *p){
         float size=side*(0.55f+0.45f*mark);
         cb->correct->width=cb->correct->height=size;
         cb->correct->align_pos.horizon_offset=left+(side-size)*0.5f;
-        /* 勾号纹理由主题共享，动画不能改变其他控件的着色。 */
-        SDL_Texture *tex=cb->correct->tex;
-        uint8_t r,g,b,a;
-        SDL_GetTextureColorMod(tex,&r,&g,&b);
-        SDL_GetTextureAlphaMod(tex,&a);
         widget_checkbox_icon(cb->correct,cb->check_color,mark);
-        SDL_SetTextureColorMod(tex,r,g,b);
-        SDL_SetTextureAlphaMod(tex,a);
     }
     if(cb->text&&l->width>side+8.0f){
         cb->text->align_pos.horizon_offset=side+8.0f;
@@ -4573,15 +4576,8 @@ widget_checkbox_t *widget_checkbox_create(void *parent,align_pos_t align_pos,ali
     cb->corner_radius=theme_get_size("checkbox.rrect");
     widget_checkbox_colors(cb);
 
-    /* 用透明描边保留空心区域，独立于父布局底色和系统字体。 */
-    char outline[256];
-    float radius=cb->corner_radius<0?size/2:SDL_min(size/2,cb->corner_radius);
-    SDL_snprintf(outline,sizeof(outline),
-        "<svg xmlns='http://www.w3.org/2000/svg' width='64' height='64'>"
-        "<rect x='3' y='3' width='58' height='58' rx='%d' fill='none' stroke='white' stroke-width='6'/></svg>",
-        SDL_max(0,(int)SDL_roundf(radius/size*64)-3)
-    );
-    cb->outline=draft_create_picture_from_memory(ALIGN_POS_LEFT,ALIGN_SIZE_FIXED,outline,SDL_strlen(outline),size,size);
+    /* 空心描边使用主题图标，避免在源码里内联 SVG。 */
+    cb->outline=draft_create_texture(ALIGN_POS_LEFT,ALIGN_SIZE_FIXED,theme_obtain_icon("checkbox",size),size,size);
     SDL_Texture *check=theme_obtain_icon("check",size);
     cb->correct=draft_create_texture(ALIGN_POS_LEFT,ALIGN_SIZE_FIXED,check,size,size);
     cb->box=draft_create_rrect(ALIGN_POS_LEFT,ALIGN_SIZE_FIXED,size,size,cb->corner_radius,cb->on_color,0);

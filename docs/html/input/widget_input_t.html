@@ -6,8 +6,8 @@
 </head><body>
 <div class="breadcrumb"><a href="../index.html">SDLGUI 参考手册</a> / <a href="../input.html">input.h</a> / widget_input_t</div>
 <h1>widget_input_t</h1>
-<p class="meta"><span class="kind">结构体</span> · <a href="../input.html">input.h</a> · 定义于 <code>input.h:160</code></p>
-<p>主题化输入框控件：在 <code>layout_input_t</code> 上增加圆角背景、焦点边框渐变、占位文字、闪烁光标、左侧图标、清除按钮和选区；内部输入布局、背景和占位文字等由控件管理，左侧图标默认借用调用方纹理。</p>
+<p class="meta"><span class="kind">结构体</span> · <a href="../input.html">input.h</a> · 定义于 <code>input.h:164</code></p>
+<p>主题化输入框控件：在 <code>layout_input_t</code> 上增加圆角背景、焦点边框渐变、占位文字、闪烁光标、左侧图标、清除按钮和选区；内部输入布局、背景和占位文字等由控件管理，左侧图标默认借用调用方纹理，并默认开启编辑光标。</p>
 <pre class="language-c"><code>typedef struct widget_input_t {
     layout_t l;
     layout_input_t *input;  /* 文字、焦点、键盘与输入法，归控件所有 */
@@ -60,7 +60,7 @@
     unsigned narrow_tap:1;
     unsigned last_focused:1;
     unsigned caret_visible:1;
-    unsigned icon_owned:1;  /* 图标纹理由控件创建，绘制时按 icon_color 染色 */
+    unsigned icon_owned:1;  /* 按 icon_color 染色；主题图标仍只借用纹理 */
     input_change_func change_callback;
     void *change_data;
     input_callback_func submit_callback;
@@ -192,7 +192,7 @@
 <p class="member-type"><code>unsigned</code></p>
 <h3>icon_owned:1</h3>
 <p class="member-type"><code>unsigned</code></p>
-<p>图标纹理由控件创建，绘制时按 icon_color 染色</p>
+<p>按 icon_color 染色；主题图标仍只借用纹理</p>
 <h3>change_callback</h3>
 <p class="member-type"><code>input_change_func</code></p>
 <h3>change_data</h3>

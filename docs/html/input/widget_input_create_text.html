@@ -1,0 +1,23 @@
+<!DOCTYPE HTML PUBLIC "-//W3C//DTD HTML 4.01 Transitional//EN" "http://www.w3.org/TR/html4/loose.dtd">
+<html lang="zh-CN"><head>
+<meta http-equiv="Content-Type" content="text/html; charset=utf-8">
+<title>widget_input_create_text</title>
+<link rel="stylesheet" href="../style.css">
+</head><body>
+<div class="breadcrumb"><a href="../index.html">SDLGUI 参考手册</a> / <a href="../input.html">input.h</a> / widget_input_create_text</div>
+<h1>widget_input_create_text</h1>
+<p class="meta"><span class="kind">函数</span> · <a href="../input.html">input.h</a> · 定义于 <code>input.h:258</code></p>
+<p>与 <code>widget_input_create()</code> 相同，但字符串支持 <code>\icon</code> 标记：开头图标作为左侧图标，其余文字作为占位文字。</p>
+<pre class="language-c"><code>widget_input_t *widget_input_create_text(
+    void *parent,
+    float width,
+    align_pos_t align_pos,
+    align_size_t align_size,
+    const char *text,
+    input_change_func change_callback,
+    void *change_data,
+    input_callback_func submit_callback,
+    void *submit_data
+);</code></pre>
+<div class="footer"><a href="../index.html">SDLGUI 参考手册</a> · <a href="../input.html">input.h</a></div>
+</body></html>

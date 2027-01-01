@@ -76,6 +76,7 @@ typedef struct layout_input_t{
     input_key_filter_func key_filter; /* 可选的按键前置过滤，见 input_key_filter_func */
     void *key_filter_data;
 
+    unsigned edit_cursor:1; /* 悬停时自动切换为编辑（I 形）光标；默认关闭 */
     unsigned focused:1;
     unsigned last_left:1;
 }layout_input_t;
@@ -139,6 +140,9 @@ void layout_input_set_cursor_at(layout_input_t *input,float x);
 void layout_input_scroll_into_view(layout_input_t *input);
 /* 设置最大字节数并立即截断；0 表示不限制。 */
 void layout_input_set_max_bytes(layout_input_t *input,size_t max_bytes);
+/* 开关“鼠标进入输入框时自动切换为编辑（I 形）光标”；默认关闭。
+ * 关闭时若当前悬停光标由本输入框设置，会立即恢复默认光标。 */
+void layout_input_set_edit_cursor(layout_input_t *input,int enable);
 
 
 /* 释放输入框的全局焦点、悬停和光标资源；sdlgui_quit() 调用。 */
@@ -216,7 +220,7 @@ typedef struct widget_input_t{
     unsigned narrow_tap:1;
     unsigned last_focused:1;
     unsigned caret_visible:1;
-    unsigned icon_owned:1;       /* 图标纹理由控件创建，绘制时按 icon_color 染色 */
+    unsigned icon_owned:1;       /* 按 icon_color 染色；主题图标仍只借用纹理 */
 
     input_change_func change_callback;
     void *change_data;
@@ -249,6 +253,12 @@ widget_input_t *widget_input_create(void *parent,float width,align_pos_t align_p
     const char *placeholder,
     input_change_func change_callback,void *change_data,
     input_callback_func submit_callback,void *submit_data);
+/* 与 widget_input_create() 相同，但 text 支持 \icon 图标标记：开头的一个
+ * \icon 创建为左侧图标，其余文字作为占位字符串。例如 "\search 搜索"。 */
+widget_input_t *widget_input_create_text(void *parent,float width,align_pos_t align_pos,align_size_t align_size,
+    const char *text,
+    input_change_func change_callback,void *change_data,
+    input_callback_func submit_callback,void *submit_data);
 
 struct widget_button_icon_t;
 
@@ -268,7 +278,7 @@ widget_file_input_t *widget_file_input_create(void *parent,float width,align_pos
     input_change_func change_callback,void *change_data,
     input_callback_func submit_callback,void *submit_data);
 
-/* 搜索框：主题输入框 + 程序化生成的放大镜图标 + 清除按钮。 */
+/* 搜索框：通过 widget_input_create_text() 创建，带主题 search 图标和清除按钮。 */
 widget_input_t *widget_search_input_create(void *parent,float width,align_pos_t align_pos,align_size_t align_size,
     const char *placeholder,
     input_change_func change_callback,void *change_data,

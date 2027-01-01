@@ -509,6 +509,7 @@ html/input/layout_input_set_cursor.html
 html/input/layout_input_set_cursor_at.html
 html/input/layout_input_scroll_into_view.html
 html/input/layout_input_set_max_bytes.html
+html/input/layout_input_set_edit_cursor.html
 html/input/input_quit.html
 html/input/layout_input_root_mouse.html
 html/input/input_cursor_suppress.html
@@ -516,6 +517,7 @@ html/input/input_widget_event.html
 html/input/input_widget_draw_selection.html
 html/input/widget_input_create_raw.html
 html/input/widget_input_create.html
+html/input/widget_input_create_text.html
 html/input/widget_file_input_create.html
 html/input/widget_search_input_create.html
 html/input/widget_input_set_text.html

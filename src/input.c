@@ -758,6 +758,17 @@ void layout_input_set_max_bytes(layout_input_t *input,size_t max_bytes){
     }
 }
 
+void layout_input_set_edit_cursor(layout_input_t *input,int enable){
+    if(input==NULL){
+        return;
+    }
+    input->edit_cursor=enable?1u:0u;
+    if(!input->edit_cursor&&sdlgui_current!=NULL&&sdlgui_current->state->input_hover==input){
+        sdlgui_window_cursor(SDL_GetDefaultCursor());
+        sdlgui_current->state->input_hover=NULL;
+    }
+}
+
 /* Shift+方向键扩展选区；普通方向键先收起选区 */
 static void input_extend_from_key(layout_input_t *input,int shift){
     if(input==NULL){
@@ -962,15 +973,20 @@ static void input_mouse(void *p){
                 selection_menu_open_input(input,x,y);
             }
         }
-        if(sdlgui_current->state->input_hover!=input||(sdlgui_current->state->input_text_cursor!=NULL&&
-            SDL_GetCursor()!=sdlgui_current->state->input_text_cursor)){
-            if(sdlgui_current->state->input_text_cursor==NULL){
-                sdlgui_current->state->input_text_cursor=SDL_CreateSystemCursor(SDL_SYSTEM_CURSOR_TEXT);
+        if(input->edit_cursor){
+            if(sdlgui_current->state->input_hover!=input||(sdlgui_current->state->input_text_cursor!=NULL&&
+                SDL_GetCursor()!=sdlgui_current->state->input_text_cursor)){
+                if(sdlgui_current->state->input_text_cursor==NULL){
+                    sdlgui_current->state->input_text_cursor=SDL_CreateSystemCursor(SDL_SYSTEM_CURSOR_TEXT);
+                }
+                if(sdlgui_current->state->input_text_cursor!=NULL){
+                    sdlgui_window_cursor(sdlgui_current->state->input_text_cursor);
+                }
+                sdlgui_current->state->input_hover=input;
             }
-            if(sdlgui_current->state->input_text_cursor!=NULL){
-                sdlgui_window_cursor(sdlgui_current->state->input_text_cursor);
-            }
-            sdlgui_current->state->input_hover=input;
+        }else if(sdlgui_current->state->input_hover==input){
+            sdlgui_window_cursor(SDL_GetDefaultCursor());
+            sdlgui_current->state->input_hover=NULL;
         }
         if(sdlgui_current->state->input_left_pressed){
             layout_input_focus(input);
@@ -1094,19 +1110,10 @@ layout_input_t *layout_input_create(void *parent,float w,float h,align_pos_t ali
 }
 
 
-#define INPUT_ICON_CROSS 0
-#define INPUT_ICON_SEARCH 1
 #define INPUT_DEFAULT_BLINK 1000
 
 static void input_widget_update(void *p);
 static float input_theme_height(void);
-
-typedef struct {
-    float ax;
-    float ay;
-    float bx;
-    float by;
-}input_icon_stroke_t;
 
 static int input_widget_contains(const layout_t *l,float x,float y){
     if(l==NULL){
@@ -1140,122 +1147,24 @@ static void input_widget_draw_color(uint32_t color){
     SDL_SetRenderDrawBlendMode(r,SDL_BLENDMODE_BLEND);
 }
 
-/* 点到圆头线段的最短距离，用于按覆盖率生成图标 */
-static float input_icon_stroke_distance(float px,float py,const input_icon_stroke_t *stroke){
-    float dx=stroke->bx-stroke->ax;
-    float dy=stroke->by-stroke->ay;
-    float length2=dx*dx+dy*dy;
-    float t=0.0f;
-    if(length2>0.0f){
-        t=((px-stroke->ax)*dx+(py-stroke->ay)*dy)/length2;
-        if(t<0.0f){
-            t=0.0f;
-        }else if(t>1.0f){
-            t=1.0f;
-        }
+/* 主题图标由所有控件共享，按控件颜色临时染色，画完恢复原值。
+ * 控件自己生成的纹理也走这里，调用方不需要区分所有权。 */
+static void input_widget_tint_draw(draft_texture_t *draft,uint32_t color,uint8_t alpha){
+    if(draft==NULL||draft->tex==NULL){
+        return;
     }
-
-    float offset_x=stroke->ax+t*dx-px;
-    float offset_y=stroke->ay+t*dy-py;
-    return SDL_sqrtf(offset_x*offset_x+offset_y*offset_y);
-}
-
-/* 在物理像素表面上画圆环和若干线段，输出白色 + 覆盖率 alpha。
- * 绘制时再用 SDL_SetTextureColorMod() 染色，这样一套纹理能适配任何主题色。 */
-static void input_icon_paint(SDL_Surface *surface,int size,
-    float ring_x,float ring_y,float ring_radius,
-    const input_icon_stroke_t *strokes,int stroke_count,float half_width){
-    for(int y=0;y<size;y++){
-        for(int x=0;x<size;x++){
-            float px=(float)x+0.5f;
-            float py=(float)y+0.5f;
-            float distance=1.0e9f;
-
-            for(int i=0;i<stroke_count;i++){
-                float d=input_icon_stroke_distance(px,py,&strokes[i]);
-                if(d<distance){
-                    distance=d;
-                }
-            }
-            if(ring_radius>0.0f){
-                float dx=px-ring_x;
-                float dy=py-ring_y;
-                float d=SDL_fabsf(SDL_sqrtf(dx*dx+dy*dy)-ring_radius);
-                if(d<distance){
-                    distance=d;
-                }
-            }
-
-            float coverage=half_width+0.5f-distance;
-            if(coverage<=0.0f){
-                continue;
-            }
-            if(coverage>1.0f){
-                coverage=1.0f;
-            }
-            SDL_WriteSurfacePixel(surface,x,y,255,255,255,
-                (uint8_t)SDL_roundf(coverage*255.0f));
-        }
-    }
-}
-
-/* 生成内置图标：× 或放大镜。纹理按物理像素生成，绘制时缩放到逻辑尺寸，
- * 这样高分屏上不需要依赖字体字形或主题资源里的图片。 */
-static SDL_Texture *input_icon_create(int kind,float size){
-    SDL_Renderer *r=sdlgui_get_renderer();
-    if(r==NULL||size<=0.0f){
-        return NULL;
-    }
-
-    float scale=sdlgui_get_scale();
-    if(scale<=0.0f){
-        scale=1.0f;
-    }
-    int pixels=(int)SDL_roundf(size*scale);
-    if(pixels<4){
-        pixels=4;
-    }
-
-    SDL_Surface *surface=SDL_CreateSurface(pixels,pixels,SDL_PIXELFORMAT_RGBA32);
-    if(surface==NULL){
-        return NULL;
-    }
-    SDL_ClearSurface(surface,0.0f,0.0f,0.0f,0.0f);
-
-    float extent=(float)pixels;
-    float half=SDL_max(1.0f,extent*0.07f);
-    float inset=extent*0.26f;
-    input_icon_stroke_t strokes[2];
-    int count=0;
-    float ring_x=0.0f;
-    float ring_y=0.0f;
-    float ring_radius=0.0f;
-
-    if(kind==INPUT_ICON_SEARCH){
-        ring_radius=extent*0.24f;
-        ring_x=extent*0.42f;
-        ring_y=extent*0.42f;
-        float diagonal=ring_radius*0.7071f;
-        strokes[0]=(input_icon_stroke_t){
-            .ax=ring_x+diagonal,.ay=ring_y+diagonal,
-            .bx=extent-inset,.by=extent-inset
-        };
-        count=1;
-    }else{
-        strokes[0]=(input_icon_stroke_t){
-            .ax=inset,.ay=inset,.bx=extent-inset,.by=extent-inset
-        };
-        strokes[1]=(input_icon_stroke_t){
-            .ax=extent-inset,.ay=inset,.bx=inset,.by=extent-inset
-        };
-        count=2;
-    }
-
-    input_icon_paint(surface,pixels,ring_x,ring_y,ring_radius,strokes,count,half);
-
-    SDL_Texture *texture=SDL_CreateTextureFromSurface(r,surface);
-    SDL_DestroySurface(surface);
-    return texture;
+    SDL_Texture *texture=draft->tex;
+    uint8_t r,g,b,a;
+    SDL_GetTextureColorMod(texture,&r,&g,&b);
+    SDL_GetTextureAlphaMod(texture,&a);
+    SDL_SetTextureColorMod(texture,
+        (uint8_t)((color>>24)&0xFF),
+        (uint8_t)((color>>16)&0xFF),
+        (uint8_t)((color>>8)&0xFF));
+    SDL_SetTextureAlphaMod(texture,alpha);
+    draft_draw_texture(draft);
+    SDL_SetTextureColorMod(texture,r,g,b);
+    SDL_SetTextureAlphaMod(texture,a);
 }
 
 /* 选区高亮画在背景之后、文字之前；裁剪到文字区，滚动时一起移动 */
@@ -1313,14 +1222,10 @@ static void input_widget_draw(void *p){
     icon->x=widget->l.x+widget->padding;
     icon->y=widget->l.y+(widget->l.height-icon->height)/2.0f;
     if(widget->icon_owned){
-        uint32_t color=widget->icon_color;
-        SDL_SetTextureColorMod(icon->tex,
-            (uint8_t)((color>>24)&0xFF),
-            (uint8_t)((color>>16)&0xFF),
-            (uint8_t)((color>>8)&0xFF));
-        SDL_SetTextureAlphaMod(icon->tex,(uint8_t)(color&0xFF));
+        input_widget_tint_draw(icon,widget->icon_color,(uint8_t)(widget->icon_color&0xFF));
+    }else{
+        draft_draw_texture(icon);
     }
-    draft_draw_texture(icon);
 }
 
 /* 占位文字放在独立子布局里，裁剪范围等于文字区，不会盖到图标或清除按钮上 */
@@ -1367,20 +1272,14 @@ static void input_overlay_draw(void *p){
             draft_draw_rrect(widget->clear_bg);
         }
 
-        SDL_Texture *texture=widget->clear_icon->tex;
         uint32_t color=widget->clear_color;
         uint8_t alpha=(uint8_t)(color&0xFF);
         if(!widget->clear_hover){
             alpha=(uint8_t)((uint32_t)alpha*3u/5u);
         }
-        SDL_SetTextureColorMod(texture,
-            (uint8_t)((color>>24)&0xFF),
-            (uint8_t)((color>>16)&0xFF),
-            (uint8_t)((color>>8)&0xFF));
-        SDL_SetTextureAlphaMod(texture,alpha);
         widget->clear_icon->x=center_x-widget->clear_icon->width/2.0f;
         widget->clear_icon->y=center_y-widget->clear_icon->height/2.0f;
-        draft_draw_texture(widget->clear_icon);
+        input_widget_tint_draw(widget->clear_icon,color,alpha);
     }
 
     /* 窄窗口不绘制编辑竖线，选区把手由根布局上的独立控件绘制。 */
@@ -1756,7 +1655,8 @@ void widget_input_set_clear(widget_input_t *widget,int enable){
     }
 
     float size=widget->clear_size>0.0f?widget->clear_size:16.0f;
-    SDL_Texture *texture=input_icon_create(INPUT_ICON_CROSS,size);
+    /* 清除按钮图标来自主题，纹理由图标缓存持有，这里只借用。 */
+    SDL_Texture *texture=theme_obtain_icon("clear",size);
     if(texture==NULL){
         widget->show_clear=0;
         return;
@@ -1764,11 +1664,9 @@ void widget_input_set_clear(widget_input_t *widget,int enable){
 
     draft_texture_t *draft=draft_create_texture(ALIGN_POS_FREE,ALIGN_SIZE_FIXED,texture,size,size);
     if(draft==NULL){
-        SDL_DestroyTexture(texture);
         widget->show_clear=0;
         return;
     }
-    draft->owns_texture=1;
     widget->clear_icon=draft;
 }
 
@@ -1835,35 +1733,6 @@ void widget_input_set_caret_blink(widget_input_t *widget,uint64_t blink_time){
     }
     widget->caret_blink_time=blink_time;
     input_restart_caret(widget);
-}
-
-/* 控件创建的图标纹理归控件所有（清除按钮、放大镜），clear 时随 draft 一起销毁 */
-static int input_widget_take_icon(widget_input_t *widget,SDL_Texture *texture,float size){
-    if(widget==NULL||texture==NULL){
-        if(texture!=NULL){
-            SDL_DestroyTexture(texture);
-        }
-        return 0;
-    }
-
-    if(widget->icon!=NULL){
-        draft_texture_clear(widget->icon);
-        free(widget->icon);
-        widget->icon=NULL;
-    }
-
-    draft_texture_t *draft=draft_create_texture(ALIGN_POS_FREE,ALIGN_SIZE_FIXED,texture,size,size);
-    if(draft==NULL){
-        SDL_DestroyTexture(texture);
-        widget->icon_owned=0;
-        return 0;
-    }
-
-    draft->owns_texture=1;
-    widget->icon=draft;
-    widget->icon_owned=1;
-    widget->icon_size=size;
-    return 1;
 }
 
 /* 回车从 layout_input 转发到控件的 submit_callback */
@@ -2002,6 +1871,7 @@ widget_input_t *widget_input_create_raw(void *parent,float w,float h,float r,ali
         layout_delete((layout_t *)widget);
         return NULL;
     }
+    layout_input_set_edit_cursor(widget->input,1);
 
     input_widget_update(widget);
     return widget;
@@ -2061,6 +1931,71 @@ widget_input_t *widget_input_create(void *parent,float width,align_pos_t align_p
     }
 
     widget_input_set_placeholder(widget,placeholder);
+    return widget;
+}
+
+/* 拆出 text 开头的一个 \icon 标记。没有有效标记时图标为 NULL，文字保持原样。
+ * 返回 0 表示分配图标名失败。 */
+static int input_split_icon_text(const char *text,char **icon,const char **rest){
+    *icon=NULL;
+    *rest=text!=NULL?text:"";
+    if(text==NULL||text[0]!='\\'||text[1]=='\0'||text[1]=='\\'){
+        return 1;
+    }
+
+    const char *start=text+1;
+    int valid=(*start>='A'&&*start<='Z')||(*start>='a'&&*start<='z')||*start=='_';
+    if(!valid){
+        return 1;
+    }
+
+    const char *end=start+1;
+    while((*end>='A'&&*end<='Z')||(*end>='a'&&*end<='z')||
+          (*end>='0'&&*end<='9')||*end=='_'){
+        end++;
+    }
+
+    size_t length=(size_t)(end-start);
+    char *name=malloc(length+1);
+    if(name==NULL){
+        return 0;
+    }
+    memcpy(name,start,length);
+    name[length]='\0';
+
+    /* 图标名后的一个空格属于分隔符，不显示在占位文字里。 */
+    if(*end==' '){
+        end++;
+    }
+    *icon=name;
+    *rest=end;
+    return 1;
+}
+
+widget_input_t *widget_input_create_text(void *parent,float width,align_pos_t align_pos,align_size_t align_size,
+    const char *text,
+    input_change_func change_callback,void *change_data,
+    input_callback_func submit_callback,void *submit_data){
+    char *icon=NULL;
+    const char *placeholder=NULL;
+    if(!input_split_icon_text(text,&icon,&placeholder)){
+        return NULL;
+    }
+
+    widget_input_t *widget=widget_input_create(parent,width,align_pos,align_size,placeholder,
+        change_callback,change_data,submit_callback,submit_data);
+    if(widget!=NULL&&icon!=NULL){
+        float size=widget->icon_size>0.0f?widget->icon_size:16.0f;
+        SDL_Texture *texture=theme_obtain_icon(icon,size);
+        if(texture!=NULL){
+            widget_input_set_icon(widget,texture);
+            if(widget->icon!=NULL){
+                /* 图标来自主题缓存，仅借用纹理，按控件颜色染色。 */
+                widget->icon_owned=1;
+            }
+        }
+    }
+    free(icon);
     return widget;
 }
 
@@ -2124,15 +2059,17 @@ widget_input_t *widget_search_input_create(void *parent,float width,align_pos_t 
     const char *placeholder,
     input_change_func change_callback,void *change_data,
     input_callback_func submit_callback,void *submit_data){
-    widget_input_t *widget=widget_input_create(parent,width,align_pos,align_size,placeholder,
+    char *text=NULL;
+    if(SDL_asprintf(&text,"\\search %s",placeholder!=NULL?placeholder:"")<0){
+        return NULL;
+    }
+    widget_input_t *widget=widget_input_create_text(parent,width,align_pos,align_size,text,
         change_callback,change_data,submit_callback,submit_data);
+    SDL_free(text);
     if(widget==NULL){
         return NULL;
     }
-
-    float size=widget->icon_size>0.0f?widget->icon_size:16.0f;
-    SDL_Texture *icon=input_icon_create(INPUT_ICON_SEARCH,size);
-    if(icon!=NULL&&input_widget_take_icon(widget,icon,size)){
+    if(widget->icon!=NULL){
         widget->icon_color=widget->placeholder_color;
     }
     widget_input_set_clear(widget,1);

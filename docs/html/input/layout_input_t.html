@@ -7,7 +7,7 @@
 <div class="breadcrumb"><a href="../index.html">SDLGUI 参考手册</a> / <a href="../input.html">input.h</a> / layout_input_t</div>
 <h1>layout_input_t</h1>
 <p class="meta"><span class="kind">结构体</span> · <a href="../input.html">input.h</a> · 定义于 <code>input.h:57</code></p>
-<p>输入框布局：处理焦点、键盘输入、选区、横向滚动和文字 draft，背景与光标由外部绘制；文本和光标位置按 UTF-8 字节计。</p>
+<p>输入框布局：处理焦点、键盘输入、选区、横向滚动和文字 draft，背景与光标由外部绘制；文本和光标位置按 UTF-8 字节计，<code>edit_cursor</code> 控制悬停时是否自动切换编辑光标。</p>
 <pre class="language-c"><code>typedef struct layout_input_t {
     layout_t l;
     struct input_buffer_t *buffer;  /* 文本与光标：CDS 行编辑（data/pos），归本布局所有 */
@@ -24,6 +24,7 @@
     void *data;
     input_key_filter_func key_filter;  /* 可选的按键前置过滤，见 input_key_filter_func */
     void *key_filter_data;
+    unsigned edit_cursor:1;  /* 悬停时自动切换为编辑（I 形）光标；默认关闭 */
     unsigned focused:1;
     unsigned last_left:1;
 } layout_input_t;</code></pre>
@@ -66,6 +67,9 @@
 <p>可选的按键前置过滤，见 input_key_filter_func</p>
 <h3>key_filter_data</h3>
 <p class="member-type"><code>void *</code></p>
+<h3>edit_cursor:1</h3>
+<p class="member-type"><code>unsigned</code></p>
+<p>悬停时自动切换为编辑（I 形）光标；默认关闭</p>
 <h3>focused:1</h3>
 <p class="member-type"><code>unsigned</code></p>
 <h3>last_left:1</h3>

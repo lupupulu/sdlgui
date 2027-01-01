@@ -2051,6 +2051,10 @@
 <param name="Local" value="html/input/layout_input_set_max_bytes.html">
 </OBJECT>
 <LI><OBJECT type="text/sitemap">
+<param name="Name" value="layout_input_set_edit_cursor">
+<param name="Local" value="html/input/layout_input_set_edit_cursor.html">
+</OBJECT>
+<LI><OBJECT type="text/sitemap">
 <param name="Name" value="input_quit">
 <param name="Local" value="html/input/input_quit.html">
 </OBJECT>
@@ -2077,6 +2081,10 @@
 <LI><OBJECT type="text/sitemap">
 <param name="Name" value="widget_input_create">
 <param name="Local" value="html/input/widget_input_create.html">
+</OBJECT>
+<LI><OBJECT type="text/sitemap">
+<param name="Name" value="widget_input_create_text">
+<param name="Local" value="html/input/widget_input_create_text.html">
 </OBJECT>
 <LI><OBJECT type="text/sitemap">
 <param name="Name" value="widget_file_input_create">
