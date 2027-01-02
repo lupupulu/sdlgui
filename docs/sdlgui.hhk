@@ -1740,6 +1740,42 @@
 <param name="Local" value="html/widget/widget_checkbox_text_t.html">
 </OBJECT>
 <LI><OBJECT type="text/sitemap">
+<param name="Name" value="widget_control_bar_callback_func">
+<param name="Local" value="html/widget/widget_control_bar_callback_func.html">
+</OBJECT>
+<LI><OBJECT type="text/sitemap">
+<param name="Name" value="widget_control_bar_create">
+<param name="Local" value="html/widget/widget_control_bar_create.html">
+</OBJECT>
+<LI><OBJECT type="text/sitemap">
+<param name="Name" value="widget_control_bar_get">
+<param name="Local" value="html/widget/widget_control_bar_get.html">
+</OBJECT>
+<LI><OBJECT type="text/sitemap">
+<param name="Name" value="widget_control_bar_map_func">
+<param name="Local" value="html/widget/widget_control_bar_map_func.html">
+</OBJECT>
+<LI><OBJECT type="text/sitemap">
+<param name="Name" value="widget_control_bar_set">
+<param name="Local" value="html/widget/widget_control_bar_set.html">
+</OBJECT>
+<LI><OBJECT type="text/sitemap">
+<param name="Name" value="widget_control_bar_set_label_gap">
+<param name="Local" value="html/widget/widget_control_bar_set_label_gap.html">
+</OBJECT>
+<LI><OBJECT type="text/sitemap">
+<param name="Name" value="widget_control_bar_set_precision">
+<param name="Local" value="html/widget/widget_control_bar_set_precision.html">
+</OBJECT>
+<LI><OBJECT type="text/sitemap">
+<param name="Name" value="widget_control_bar_set_snap">
+<param name="Local" value="html/widget/widget_control_bar_set_snap.html">
+</OBJECT>
+<LI><OBJECT type="text/sitemap">
+<param name="Name" value="widget_control_bar_t">
+<param name="Local" value="html/widget/widget_control_bar_t.html">
+</OBJECT>
+<LI><OBJECT type="text/sitemap">
 <param name="Name" value="widget_controller_point_create">
 <param name="Local" value="html/widget/widget_controller_point_create.html">
 </OBJECT>
@@ -1826,6 +1862,10 @@
 <LI><OBJECT type="text/sitemap">
 <param name="Name" value="widget_input_t">
 <param name="Local" value="html/input/widget_input_t.html">
+</OBJECT>
+<LI><OBJECT type="text/sitemap">
+<param name="Name" value="widget_item_bar_create">
+<param name="Local" value="html/widget/widget_item_bar_create.html">
 </OBJECT>
 <LI><OBJECT type="text/sitemap">
 <param name="Name" value="widget_item_create_raw">

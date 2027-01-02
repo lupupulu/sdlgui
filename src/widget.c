@@ -20,6 +20,7 @@
  */
 
 #include <stdint.h>
+#include <stdio.h>
 #include <SDL3/SDL.h>
 #include <SDL3_ttf/SDL_ttf.h>
 #include "widget.h"
@@ -32,6 +33,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <math.h>
+#include <float.h>
 
 #undef widget_menu_enable
 #undef widget_menu_add_item
@@ -53,6 +55,7 @@ const char *layout_type_name_widget(layout_type_t type){
     case WIDGET_HTML: return "widget_html";
     case WIDGET_BUTTON_ICON: return "widget_button_icon";
     case WIDGET_BUTTON: return "widget_button";
+    case WIDGET_CONTROL_BAR: return "widget_control_bar";
     case WIDGET_SWITCH: return "widget_switch";
     case WIDGET_SELECTOR: return "widget_selector";
     case WIDGET_SELECTOR_LABEL: return "widget_selector_label";
@@ -496,6 +499,308 @@ widget_button_t *widget_button_create_subtitle(void *parent,float width,align_po
         callback,
         data
     );
+}
+
+static void control_bar_clear_labels(widget_control_bar_t *bar){
+    for(int i=0;i<bar->label_count;i++){
+        draft_text_clear(&bar->labels[i]);
+        free(bar->labels[i].context);
+    }
+    free(bar->labels);
+    bar->labels=NULL;
+    bar->label_count=0;
+}
+
+static void control_bar_format(widget_control_bar_t *bar,char *text,size_t size,double value){
+    snprintf(text,size,"%.*f",SDL_clamp(bar->precision,0,15),value);
+}
+
+/* 两端给文字各留半个字串的空间，绘制与鼠标换算共用同一段行程。 */
+static void control_bar_measure(widget_control_bar_t *bar){
+    bar->inset=bar->knob->width/2;
+    if(!bar->label_font){
+        return;
+    }
+    for(int i=0;i<2;i++){
+        char text[DBL_MAX_10_EXP+32];
+        control_bar_format(bar,text,sizeof(text),bar->f?bar->f(i,bar->data):i);
+        int width=0;
+        if(TTF_GetStringSize(bar->label_font,text,0,&width,NULL)){
+            float half=ceilf(width/(2*sdlgui_get_scale()));
+            bar->inset=SDL_max(bar->inset,half);
+        }
+    }
+}
+
+static float control_bar_travel(widget_control_bar_t *bar){
+    float travel=bar->l.width-bar->input->l.width-bar->gap-2*bar->inset;
+    return SDL_max(0.0f,travel);
+}
+
+static void control_bar_labels(widget_control_bar_t *bar,int count){
+    if(bar->label_count==count){
+        return;
+    }
+    control_bar_clear_labels(bar);
+    bar->labels=calloc(count,sizeof(*bar->labels));
+    if(!bar->labels){
+        return;
+    }
+    bar->label_count=count;
+    for(int i=0;i<count;i++){
+        double ratio=count>1?(double)i/(count-1):0;
+        double value=bar->f?bar->f(ratio,bar->data):ratio;
+        if(!isfinite(value)){
+            continue;
+        }
+        char text[DBL_MAX_10_EXP+32];
+        control_bar_format(bar,text,sizeof(text),value);
+        char *copy=malloc(strlen(text)+1);
+        if(copy){
+            strcpy(copy,text);
+            draft_text_init(&bar->labels[i],ALIGN_POS_FREE,ALIGN_SIZE_FIXED,
+                bar->label_font,copy,0,0,theme_get_text_color(TEXT_DESCRIPTION)
+            );
+        }
+    }
+}
+
+static void control_bar_text(widget_control_bar_t *bar){
+    /* 定点格式还要容纳 double 的全部整数位、符号和小数点。 */
+    char text[DBL_MAX_10_EXP+32];
+    control_bar_format(bar,text,sizeof(text),bar->value);
+    widget_input_set_text(bar->input,text);
+}
+
+void widget_control_bar_set_precision(widget_control_bar_t *bar,int precision){
+    if(bar){
+        bar->precision=SDL_clamp(precision,0,15);
+        control_bar_clear_labels(bar);
+        control_bar_measure(bar);
+        control_bar_text(bar);
+    }
+}
+
+static void control_bar_apply(widget_control_bar_t *bar,double ratio,int notify){
+    if(!isfinite(ratio)){
+        control_bar_text(bar);
+        return;
+    }
+    ratio=SDL_clamp(ratio,0.0,1.0);
+    if(bar->snap&&bar->n>0){
+        double steps=bar->n-1;
+        ratio=steps?round(ratio*steps)/steps:0.0;
+    }
+    double value=bar->f?bar->f(ratio,bar->data):ratio;
+    if(!isfinite(value)){
+        control_bar_text(bar);
+        return;
+    }
+    int changed=bar->value!=value;
+    bar->ratio=ratio;
+    bar->value=value;
+    control_bar_text(bar);
+    if(changed&&notify&&bar->callback){
+        bar->callback(value,bar->data);
+    }
+}
+
+static void control_bar_value(widget_control_bar_t *bar,double value,int notify){
+    if(!isfinite(value)){
+        control_bar_text(bar);
+        return;
+    }
+    double first=bar->f?bar->f(0,bar->data):0;
+    double last=bar->f?bar->f(1,bar->data):1;
+    /* 先限制输入范围，避免逆映射在定义域外求值。 */
+    value=SDL_clamp(value,SDL_min(first,last),SDL_max(first,last));
+    control_bar_apply(bar,bar->g?bar->g(value,bar->data):value,notify);
+}
+
+static void control_bar_submit(const char *text,void *data){
+    char *end;
+    double value=strtod(text,&end);
+    if(end==text||*end){
+        control_bar_text(data);
+        return;
+    }
+    control_bar_value(data,value,1);
+}
+
+void widget_control_bar_set(widget_control_bar_t *bar,double value){
+    if(bar){
+        control_bar_value(bar,value,0);
+    }
+}
+
+double widget_control_bar_get(const widget_control_bar_t *bar){
+    return bar?bar->value:0;
+}
+
+void widget_control_bar_set_snap(widget_control_bar_t *bar,int snap){
+    if(bar){
+        bar->snap=snap&&bar->n>0;
+        control_bar_apply(bar,bar->ratio,0);
+    }
+}
+
+static float control_bar_label_space(const widget_control_bar_t *bar){
+    if(!bar->label_font){
+        return 0;
+    }
+    return bar->label_gap+ceilf(TTF_GetFontHeight(bar->label_font)/sdlgui_get_scale());
+}
+
+void widget_control_bar_set_label_gap(widget_control_bar_t *bar,float gap){
+    if(!bar||!isfinite(gap)){
+        return;
+    }
+    bar->label_gap=SDL_max(0.0f,gap);
+    float body=SDL_max(bar->track_height,bar->knob->height);
+    float height=body+control_bar_label_space(bar);
+    bar->l.height=SDL_max(height,bar->input->l.height);
+}
+
+static void control_bar_draw(widget_control_bar_t *bar){
+    float travel=control_bar_travel(bar);
+    if(travel<=0){
+        return;
+    }
+    float start=bar->l.x+bar->inset;
+    float center=bar->l.y+(bar->l.height-control_bar_label_space(bar))/2;
+    float offset=travel*bar->ratio;
+    draft_default_t rect={
+        .align_pos=ALIGN_POS_FREE,.align_size=ALIGN_SIZE_FIXED,
+        .x=start,.y=center-bar->track_height/2,.width=travel,
+        .height=bar->track_height,.color=bar->track_color
+    };
+    draft_draw_rect(&rect);
+    rect.width=offset;
+    rect.color=bar->fill_color;
+    draft_draw_rect(&rect);
+
+    if(bar->n!=0){
+        rect.width=1;
+        rect.height=bar->knob->height*0.6f;
+        rect.y=center-rect.height/2;
+        float interval=SDL_max(bar->interval,2*bar->inset+4);
+        int steps=bar->n>0?bar->n-1:SDL_max(1,(int)floorf(travel/interval));
+        /* 超过像素密度时保留原始档位用于吸附，避免为重叠刻度分配纹理。 */
+        steps=SDL_min(steps,(int)ceilf(travel));
+        control_bar_labels(bar,steps+1);
+        float right=bar->l.x;
+        for(int i=0;i<=steps;i++){
+            float x=steps?travel*i/steps:0;
+            rect.x=start+x-rect.width/2;
+            rect.color=x<=offset?bar->fill_color:bar->track_color;
+            draft_draw_rect(&rect);
+            if(bar->labels){
+                draft_text_t *label=&bar->labels[i];
+                label->x=start+x-label->width/2;
+                label->y=center+SDL_max(bar->track_height,bar->knob->height)/2+bar->label_gap;
+                /* 窄窗口优先保留端点，避免相邻数字叠在一起。 */
+                if(label->x>=right&&(i==steps||label->x+label->width+4<=start+travel-bar->labels[steps].width/2)){
+                    draft_draw_text(label);
+                    right=label->x+label->width+4;
+                }
+            }
+        }
+    }
+    bar->knob->x=start+offset-bar->knob->width/2;
+    bar->knob->y=center-bar->knob->height/2;
+    draft_draw_texture(bar->knob);
+}
+
+static void control_bar_mouse(widget_control_bar_t *bar){
+    int pressed=sdlgui_get_mouse_left();
+    float x=sdlgui_get_mouse_x()-bar->l.x;
+    float y=sdlgui_get_mouse_y()-bar->l.y;
+    float travel=control_bar_travel(bar);
+    sdlgui_window_state_t *state=sdlgui_current->state;
+    if(!pressed||travel<=0){
+        if(state->mouse_owner==&bar->l){
+            layout_mouse_release();
+        }
+        return;
+    }
+    /* 只有按下时命中的控制条可以开始拖动，按住移入不算按下。 */
+    if(!state->mouse_owner&&state->mouse_left_pressed&&x>=0&&
+        x<=travel+2*bar->inset&&y>=0&&y<=bar->l.height){
+        state->mouse_owner=&bar->l;
+        bar->dragging=1;
+    }
+    if(state->mouse_owner==&bar->l){
+        control_bar_apply(bar,(x-bar->inset)/travel,1);
+    }
+}
+
+static int control_bar_event(void *p,layout_event_t ev,...){
+    widget_control_bar_t *bar=p;
+    switch(ev){
+    case LAYOUT_EV_UPDATE: layout_update(p);return 0;
+    case LAYOUT_EV_DRAW: control_bar_draw(bar);return 0;
+    case LAYOUT_EV_MOUSE_UPDATE: control_bar_mouse(bar);return 0;
+    case LAYOUT_EV_CLEAR:
+        control_bar_clear_labels(bar);
+        free(bar->knob);
+        return 0;
+    default: return LAYOUT_EVENT_UNHANDLED;
+    }
+}
+
+const layout_type_t widget_control_bar_type[]={WIDGET_CONTROL_BAR,LAYOUT_DEFAULT,TYPE_END};
+
+widget_control_bar_t *widget_control_bar_create(void *parent,float width,align_pos_t pos,align_size_t size,
+    int n,int snap,widget_control_bar_map_func f,widget_control_bar_map_func g,
+    widget_control_bar_callback_func callback,void *data){
+    if((!f)!=(!g)){
+        return NULL;
+    }
+    float h=theme_get_size("control_bar.icon_height");
+    float input_w=theme_get_size("control_bar.input_width");
+    if(h<=0||input_w<=0){
+        return NULL;
+    }
+    SDL_Texture *icon=theme_obtain_icon("knob",h);
+    if(!icon){
+        return NULL;
+    }
+    widget_control_bar_t *bar=layout_create_typed(widget_control_bar_type,
+        sizeof(*bar),parent?parent:layout_root_get(),width,h,control_bar_event,pos,size
+    );
+    if(!bar){
+        return NULL;
+    }
+    bar->knob=draft_create_texture(ALIGN_POS_FREE,ALIGN_SIZE_FIXED,icon,h,h);
+    bar->input=widget_input_create(bar,input_w,ALIGN_POS_RIGHT,ALIGN_SIZE_FIXED,
+        NULL,NULL,NULL,control_bar_submit,bar
+    );
+    if(n!=0){
+        bar->label_font=theme_obtain_font(theme_get_font(TEXT_DESCRIPTION),theme_get_text_size(TEXT_DESCRIPTION));
+    }
+    bar->interval=theme_get_size("control_bar.interval");
+    bar->track_height=theme_get_size("control_bar.height");
+    bar->gap=theme_get_size("control_bar.gap");
+    bar->value=f?f(0,data):0;
+    if(!bar->knob||!bar->input||(n&&!bar->label_font)||(n<0&&bar->interval<=0)||bar->track_height<=0||
+        !isfinite(bar->value)||(f&&!isfinite(f(1,data)))){
+        layout_detach(&bar->l);
+        layout_delete(&bar->l);
+        return NULL;
+    }
+    widget_control_bar_set_label_gap(bar,theme_get_size("control_bar.label_gap"));
+    bar->track_color=theme_get_color("control_bar.track");
+    bar->fill_color=theme_get_color("control_bar.fill");
+    bar->n=n;
+    bar->precision=2;
+    bar->snap=snap&&n>0;
+    bar->f=f;
+    bar->g=g;
+    bar->callback=callback;
+    bar->data=data;
+    control_bar_measure(bar);
+    control_bar_text(bar);
+    return bar;
 }
 
 static void widget_switch_draw(void *p){
@@ -3231,6 +3536,12 @@ static void widget_item_update(void *p){
     layout_update(&item->l);
     if(item->widget!=NULL){
         layout_t *control=item->widget;
+        if(item->type==WIDGET_ITEM_BAR){
+            float available=SDL_max(0.0f,item->l.width-2*WIDGET_ITEM_SIDE_MARGIN-WIDGET_ITEM_CONTROL_GAP);
+            /* 保留期望宽度，窗口变宽后可恢复原来的行项布局。 */
+            control->width=item->bar_width>0?SDL_min(available,item->bar_width):available*2/3;
+            item->l.height=SDL_max(item->l.height,control->height);
+        }
         layout_update(control);
         item->widget_width=control->width;
         item->widget_height=control->height;
@@ -3307,6 +3618,9 @@ const layout_type_t widget_item_type[]={WIDGET_ITEM,LAYOUT_DEFAULT,TYPE_END};
 
 widget_item_t *widget_item_create_raw(void *parent,float h,
     const char *text,const char *description,int type,void *widget){
+    if(type==WIDGET_ITEM_BAR&&widget&&!layout_is(widget,WIDGET_CONTROL_BAR)){
+        return NULL;
+    }
     if(h<=0.0f){
         h=widget_item_theme_height();
     }
@@ -3339,6 +3653,13 @@ widget_item_t *widget_item_create_raw(void *parent,float h,
         item->widget=widget;
         item->widget_width=((layout_t *)widget)->width;
         item->widget_height=((layout_t *)widget)->height;
+        if(type==WIDGET_ITEM_BAR){
+            item->bar_width=item->widget_width;
+        }
+        if((type==WIDGET_ITEM_TAB||type==WIDGET_ITEM_BAR)&&layout_is(widget,WIDGET_CONTROL_BAR)){
+            widget_control_bar_set_label_gap(widget,theme_get_size("item.bar.gap"));
+            item->l.height=SDL_max(item->l.height,layout_base(widget)->height);
+        }
     }
 
     if(type==WIDGET_ITEM_TAB){
@@ -3393,6 +3714,27 @@ widget_item_t *widget_item_switch_create(void *parent,const char *text,const cha
     layout_base(sw)->align_size=ALIGN_SIZE_FIXED;
     item->widget=sw;
 
+    widget_item_update(item);
+    return item;
+}
+
+widget_item_t *widget_item_bar_create(void *parent,const char *text,const char *description,
+    float width,int n,int snap,widget_control_bar_map_func f,widget_control_bar_map_func g,
+    widget_control_bar_callback_func callback,void *data){
+    widget_item_t *item=widget_item_base(parent,text,description,WIDGET_ITEM_BAR);
+    if(!item){
+        return NULL;
+    }
+    item->bar_width=width;
+    item->widget=widget_control_bar_create(item,width>0?width:item->l.width,ALIGN_POS_FREE,ALIGN_SIZE_FIXED,
+        n,snap,f,g,callback,data
+    );
+    if(!item->widget){
+        layout_detach(&item->l);
+        layout_delete(&item->l);
+        return NULL;
+    }
+    widget_control_bar_set_label_gap(item->widget,theme_get_size("item.bar.gap"));
     widget_item_update(item);
     return item;
 }

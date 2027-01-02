@@ -49,7 +49,8 @@ enum {
     WIDGET_TABLE=0x1012,
     WIDGET_CONTROLLER_POINT=0x1013,
     WIDGET_CHECKBOX_TEXT=0x1014,
-    WIDGET_BUTTON_ICON=0x1015
+    WIDGET_BUTTON_ICON=0x1015,
+    WIDGET_CONTROL_BAR=0x1018
 };
 
 typedef struct widget_button_t{
@@ -158,6 +159,51 @@ widget_switch_t *widget_switch_create(void *parent,align_pos_t align_pos,align_s
 
 /* 程序化设置状态；会启动旋钮动画，但不触发 callback。 */
 void widget_switch_set(widget_switch_t *sw,int on);
+
+struct widget_input_t;
+/* 正向映射接收长度占比，逆向映射接收数值。 */
+typedef double (*widget_control_bar_map_func)(double x,void *data);
+/* 用户改变数值时调用。 */
+typedef void (*widget_control_bar_callback_func)(double value,void *data);
+
+/* 水平数值控制条，输入框按回车提交。 */
+typedef struct widget_control_bar_t{
+    layout_t l;
+    struct widget_input_t *input;
+    draft_texture_t *knob; /* 借用主题图标纹理 */
+    float interval,track_height,gap;
+    float label_gap; /* 控制条本体下缘到刻度文字的垂直间距 */
+    float inset; /* 刻度中心到轨道区域边缘的距离 */
+    TTF_Font *label_font; /* 借用主题说明文字字体 */
+    draft_text_t *labels; /* 控件持有刻度文字和纹理 */
+    int label_count;
+    uint32_t track_color,fill_color;
+    int n,snap,dragging,last_left;
+    int precision; /* 输入框显示的小数位数，默认 2 */
+    double ratio,value;
+    widget_control_bar_map_func f,g;
+    widget_control_bar_callback_func callback;
+    void *data;
+}widget_control_bar_t;
+extern const layout_type_t widget_control_bar_type[];
+
+/* n 为等距刻度数（含两端，1 仅起点），0 不显示刻度，负数按主题间距自动绘制。
+ * 仅 n 为正数时允许吸附。
+ * f 和 g 是互逆的连续单调映射，可同时传 NULL 表示恒等映射。
+ * 初值为 f(0)，映射与回调共用借用的 data。 */
+widget_control_bar_t *widget_control_bar_create(void *parent,float width,align_pos_t pos,align_size_t size,
+    int n,int snap,widget_control_bar_map_func f,widget_control_bar_map_func g,
+    widget_control_bar_callback_func callback,void *data);
+/* 设置数值，按长度占比限幅并应用吸附，不触发回调。 */
+void widget_control_bar_set(widget_control_bar_t *bar,double value);
+/* 读取当前数值。 */
+double widget_control_bar_get(const widget_control_bar_t *bar);
+/* 切换强制对齐，立即更新当前值，不触发回调。 */
+void widget_control_bar_set_snap(widget_control_bar_t *bar,int snap);
+/* 设置显示小数位数（限制在 0 到 15），立即刷新输入框，保留实际数值且不触发回调。 */
+void widget_control_bar_set_precision(widget_control_bar_t *bar,int precision);
+/* 设置控制条本体与刻度文字之间的逻辑像素间距，负值按 0 处理，并更新控件高度。 */
+void widget_control_bar_set_label_gap(widget_control_bar_t *bar,float gap);
 
 
 typedef struct widget_checkbox_t{
@@ -446,13 +492,15 @@ typedef struct widget_item_t{
         WIDGET_ITEM_SWITCH,
         WIDGET_ITEM_WITH_BUTTON,
         WIDGET_ITEM_SELECTOR,
-        WIDGET_ITEM_TAB
+        WIDGET_ITEM_TAB,
+        WIDGET_ITEM_BAR
     }type;
     char *text;              /* 主字符串，支持 \icon 与文字混排，由 item 释放 */
     char *description;       /* 描述字符串，仅显示普通文字，由 item 释放 */
     void *widget;            /* 右侧控件，作为 item 的子布局 */
     float widget_width;      /* 右侧控件宽度 */
     float widget_height;     /* 右侧控件高度 */
+    float bar_width;         /* 控制条期望宽度，非正时根据行宽分配 */
     uint32_t background;     /* 行背景色，0 表示不绘制 */
     layout_button_t *button; /* TAB 覆盖整块区域的按钮，允许调用方修改 */
 
@@ -471,6 +519,7 @@ extern const layout_type_t widget_item_icon_type[];
  * description 仅显示普通文字并使用主题 text_size[3]/fonts[3]。
  * widget 会被挂到 item 下并记录其尺寸。宽度始终与 parent 一致，由父布局
  * （通常是列表）负责摆放位置；h<=0 时使用主题 item.height。
+ * WIDGET_ITEM_BAR 接收已有的 widget_control_bar_t，保留其回调和数值。
  * type 为 WIDGET_ITEM_TAB 且 widget 为 NULL 时右侧自动使用 arrow 图标。 */
 widget_item_t *widget_item_create_raw(void *parent,float h,
     const char *text,const char *description,int type,void *widget);
@@ -480,6 +529,11 @@ widget_item_t *widget_item_switch_create(void *parent,const char *text,const cha
     widget_switch_callback_func callback,void *data);
 widget_item_t *widget_item_with_button_create(void *parent,const char *text,const char *description,
     const char *button,button_callback_func callback,void *data);
+/* 右侧控制条，width<=0 时使用可用宽度的三分之二。
+ * 其余参数与 widget_control_bar_create 相同，创建后通过 item->widget 访问控制条。 */
+widget_item_t *widget_item_bar_create(void *parent,const char *text,const char *description,
+    float width,int n,int snap,widget_control_bar_map_func f,widget_control_bar_map_func g,
+    widget_control_bar_callback_func callback,void *data);
 /* 右侧 selector；每一项宽度取主题 selector_item_width。 */
 widget_item_t *widget_item_selector_create(void *parent,const char *text,const char *description,
     widget_selector_callback_func callback,void *data,...);

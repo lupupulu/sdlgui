@@ -50,6 +50,7 @@ typedef struct {
 
     layout_label_t *checkbox_section;
     widget_checkbox_text_t *checkbox_text;
+    widget_control_bar_t *bars[3];
     widget_switch_t *switch_widget;
     layout_label_t *switch_label;
 
@@ -534,9 +535,19 @@ static layout_t *showcase_vlist_item(size_t index,void *data){
     return &row->l;
 }
 
+static double bar_value(double ratio,void *data){
+    (void)data;
+    return 100*ratio*ratio;
+}
+
+static double bar_ratio(double value,void *data){
+    (void)data;
+    return SDL_sqrt(value/100);
+}
+
 static widget_item_t *showcase_item_list_item(size_t index,void *data){
     showcase_t *view=data;
-    switch(index%4){
+    switch(index%5){
     case 0:{
         widget_switch_t *sw=widget_switch_create(NULL,ALIGN_POS_FREE,ALIGN_SIZE_FIXED,
             on_item_switch,NULL);
@@ -565,6 +576,15 @@ static widget_item_t *showcase_item_list_item(size_t index,void *data){
         }
         return widget_item_create_raw(NULL,0.0f,"行项选择器","主字符串和右侧选择器",
             WIDGET_ITEM_SELECTOR,selector);
+    }
+    case 4:{
+        widget_item_t *item=widget_item_bar_create(NULL,_("控制条"),_("拖动或输入数值"),
+            0,5,1,bar_value,bar_ratio,NULL,NULL
+        );
+        if(item){
+            widget_control_bar_set(item->widget,25);
+        }
+        return item;
     }
     default:{
         widget_item_t *item=widget_item_create_raw(NULL,0.0f,"打开标签页","点击整行进入标签页",
@@ -733,19 +753,18 @@ static void showcase_layout(void *p){
     /* 行项 */
     set_label_box(view->item_section,x,column_bottom,left_w,22.0f);
     column_bottom+=26.0f;
-    float item_h=theme_get_size("item.height");
-    if(item_h<=0.0f){
-        item_h=theme_get_size("button.height");
-    }
-    if(item_h<=0.0f){
-        item_h=32.0f;
-    }
-    float items_h=item_h*4.0f;
+    float items_h=layout_list_get_content_height(widget_item_list_get_list(view->item_list));
     set_box(&view->item_list->l,x,column_bottom,left_w,items_h);
     column_bottom+=items_h+14.0f;
 
     set_box(&view->table->l,x,column_bottom,inner,160.0f);
     column_bottom+=174.0f;
+    for(int i=0;i<3;i++){
+        layout_t *bar=&view->bars[i]->l;
+        set_box(bar,x,column_bottom,left_w,bar->height);
+        column_bottom+=bar->height+6.0f;
+    }
+
     set_label_box(view->footer,x,column_bottom,left_w,22.0f);
     column_bottom+=22.0f+margin;
 
@@ -866,6 +885,14 @@ static int build_page(void){
         ALIGN_POS_LEFT,subtitle_font,"复选框与消息开关",theme_get_text_color(TEXT_TITLE));
     view->checkbox_text=widget_checkbox_text_create(parent,ALIGN_POS_FREE,ALIGN_SIZE_FIXED,
         "启用选项",on_checkbox,NULL);
+    /* 分别展示固定吸附、无刻度和自动刻度。 */
+    const int ticks[]={5,0,-1};
+    for(int i=0;i<3;i++){
+        view->bars[i]=widget_control_bar_create(parent,240,ALIGN_POS_FREE,ALIGN_SIZE_FIXED,
+            ticks[i],1,bar_value,bar_ratio,NULL,NULL
+        );
+        widget_control_bar_set(view->bars[i],25);
+    }
     view->switch_widget=widget_switch_create(parent,ALIGN_POS_FREE,ALIGN_SIZE_FIXED,
         on_switch,NULL);
     view->switch_label=layout_label_create(parent,100.0f,22.0f,ALIGN_POS_FREE,ALIGN_SIZE_FIXED,
@@ -918,7 +945,7 @@ static int build_page(void){
     view->item_section=layout_label_create(parent,100.0f,22.0f,ALIGN_POS_FREE,ALIGN_SIZE_FIXED,
         ALIGN_POS_LEFT,subtitle_font,"行项",theme_get_text_color(TEXT_TITLE));
     view->item_list=widget_item_list_create(parent,100.0f,160.0f,
-        ALIGN_POS_FREE,ALIGN_SIZE_FIXED,4,showcase_item_list_item,view);
+        ALIGN_POS_FREE,ALIGN_SIZE_FIXED,5,showcase_item_list_item,view);
 
     view->message_section=layout_label_create(parent,100.0f,22.0f,ALIGN_POS_FREE,ALIGN_SIZE_FIXED,
         ALIGN_POS_LEFT,subtitle_font,"提示消息",theme_get_text_color(TEXT_TITLE));
@@ -1056,6 +1083,9 @@ static int build_page(void){
     SHOWCASE_FAILED(view->message_box_button);
     SHOWCASE_FAILED(view->checkbox_section);
     SHOWCASE_FAILED(view->checkbox_text);
+    for(int i=0;i<3;i++){
+        SHOWCASE_FAILED(view->bars[i]);
+    }
     SHOWCASE_FAILED(view->switch_widget);
     SHOWCASE_FAILED(view->switch_label);
     SHOWCASE_FAILED(view->progress);
@@ -1628,9 +1658,55 @@ static int check_sidebar_toggle(void){
     return ok&&view->collapsible&&layout_base(view->toggle)->enable;
 }
 
+static void count_button_click(int status,void *data){
+    if(status==BUTTON_STATUS_TRIGGER){
+        (*(int *)data)++;
+    }
+}
+
+static int check_button_release(void){
+    int clicks=0;
+    widget_button_t *button=widget_button_create(NULL,120,ALIGN_POS_FREE,ALIGN_SIZE_FIXED,
+        _("按钮"),count_button_click,&clicks
+    );
+    if(!button){
+        return 0;
+    }
+    layout_t *l=layout_base(button);
+    layout_dispatch(l,LAYOUT_EV_UPDATE);
+    float x=l->x+l->width/2;
+    float y=l->y+l->height/2;
+    button->duration=0;
+    sdlgui_set_mouse_pos(x,y);
+    layout_dispatch(l,LAYOUT_EV_MOUSE_UPDATE);
+    sdlgui_set_mouse_button(1,0,0,0,0);
+    layout_dispatch(l,LAYOUT_EV_MOUSE_UPDATE);
+    sdlgui_set_mouse_pos(-1,-1);
+    layout_dispatch(l,LAYOUT_EV_MOUSE_UPDATE);
+    sdlgui_set_mouse_button(0,0,0,0,0);
+    layout_dispatch(l,LAYOUT_EV_MOUSE_UPDATE);
+    layout_dispatch(l,LAYOUT_EV_ANIMATE);
+    int ok=clicks==0&&button->l.status==BUTTON_STATUS_OUT&&!button->trigger_hold&&
+        button->background->color==button->base_color;
+
+    /* 拖出后返回按钮内松开，仍应且仅应触发一次。 */
+    sdlgui_set_mouse_pos(x,y);
+    layout_dispatch(l,LAYOUT_EV_MOUSE_UPDATE);
+    sdlgui_set_mouse_button(1,0,0,0,0);
+    layout_dispatch(l,LAYOUT_EV_MOUSE_UPDATE);
+    sdlgui_set_mouse_pos(-1,-1);
+    layout_dispatch(l,LAYOUT_EV_MOUSE_UPDATE);
+    sdlgui_set_mouse_pos(x,y);
+    sdlgui_set_mouse_button(0,0,0,0,0);
+    layout_dispatch(l,LAYOUT_EV_MOUSE_UPDATE);
+    ok=ok&&clicks==1&&button->l.status==BUTTON_STATUS_TRIGGER;
+    layout_delete(l);
+    return ok;
+}
+
 static int check_button_widgets(void){
     widget_checkbox_text_t *cb=showcase->checkbox_text;
-    if(!check_button_layout(&showcase->icon_button->l,WIDGET_BUTTON_ICON)||
+    if(!check_button_release()||!check_button_layout(&showcase->icon_button->l,WIDGET_BUTTON_ICON)||
         !check_button_layout(&showcase->window_button->l,WIDGET_BUTTON)||
         !check_button_layout(&showcase->switch_widget->l,WIDGET_SWITCH)||
         !cb||!layout_is(&cb->l.l,WIDGET_CHECKBOX_TEXT)||
@@ -2017,6 +2093,113 @@ static int check_open_window(void){
     return !sdlgui_window_find(id)&&sdlgui_window_current()==sdlgui_window_main();
 }
 
+static int check_control_bar(void){
+    widget_control_bar_t *bar=showcase->bars[0];
+    for(int i=1;i<3;i++){
+        widget_control_bar_t *continuous=showcase->bars[i];
+        widget_control_bar_set(continuous,36);
+        if(continuous->snap||SDL_fabs(continuous->ratio-0.6)>0.00001){
+            return 0;
+        }
+    }
+    widget_input_t *input=bar->input;
+    widget_input_set_text(input,"36");
+    input->submit_callback(widget_input_get_text(input),input->submit_data);
+    if(widget_control_bar_get(bar)!=25||strcmp(widget_input_get_text(input),"25.00")){
+        return 0;
+    }
+    widget_control_bar_set_snap(bar,0);
+    input->submit_callback("36",input->submit_data);
+    if(SDL_fabs(bar->value-36)>0.00001){
+        return 0;
+    }
+    input->submit_callback("nan",input->submit_data);
+    if(strcmp(widget_input_get_text(input),"36.00")){
+        return 0;
+    }
+    input->submit_callback("39.0625",input->submit_data);
+    if(strcmp(widget_input_get_text(input),"39.06")||bar->value!=39.0625){
+        return 0;
+    }
+    widget_control_bar_set_precision(bar,0);
+    if(strcmp(widget_input_get_text(input),"39")){
+        return 0;
+    }
+    widget_control_bar_set_precision(bar,4);
+    if(strcmp(widget_input_get_text(input),"39.0625")||bar->ratio!=0.625){
+        return 0;
+    }
+    widget_control_bar_set_precision(bar,2);
+    widget_control_bar_set_snap(bar,1);
+    layout_tab_set_slide(showcase->tab,10000);
+    layout_root_update();
+    layout_root_update();
+    sdlgui_render_frame();
+    widget_control_bar_t *automatic=showcase->bars[2];
+    if(bar->label_count!=5||showcase->bars[1]->label_count!=0||automatic->label_count<2||
+        bar->label_font!=theme_obtain_font(theme_get_font(TEXT_DESCRIPTION),theme_get_text_size(TEXT_DESCRIPTION))){
+        return 0;
+    }
+    const char *values[]={"0.00","6.25","25.00","56.25","100.00"};
+    float travel=bar->l.width-bar->input->l.width-bar->gap-2*bar->inset;
+    for(int i=0;i<5;i++){
+        draft_text_t *label=&bar->labels[i];
+        float tick=bar->l.x+bar->inset+travel*i/4;
+        if(!label->cache||strcmp(label->context,values[i])||
+            SDL_fabsf(label->x+label->width/2-tick)>0.01f||
+            label->y<bar->knob->y+bar->knob->height||label->y+label->height>bar->l.y+bar->l.height+0.01f){
+            return 0;
+        }
+    }
+    float original_gap=bar->label_gap;
+    if(original_gap!=theme_get_size("control_bar.label_gap")){
+        return 0;
+    }
+    widget_control_bar_set_label_gap(bar,3);
+    layout_dispatch(bar,LAYOUT_EV_DRAW);
+    float distance=bar->labels[0].y-bar->knob->y-bar->knob->height;
+    widget_control_bar_set_label_gap(bar,original_gap);
+    if(SDL_fabsf(distance-3)>0.01f){
+        return 0;
+    }
+    widget_control_bar_t *other=showcase->bars[1];
+    sdlgui_window_state_t *state=sdlgui_current->state;
+    int ok=1;
+    for(int i=0;i<5;i++){
+        sdlgui_set_mouse_pos(bar->l.x+1,bar->l.y+bar->l.height/2);
+        sdlgui_set_mouse_button(1,0,0,0,0);
+        layout_root_mouse();
+        ok=ok&&bar->value==0&&state->mouse_owner==&bar->l;
+        sdlgui_set_mouse_pos(other->l.x+other->l.width-other->input->l.width-other->gap-1,
+            other->l.y+other->l.height/2
+        );
+        layout_event_func event=bar->l.event;
+        if(i==1){
+            bar->l.active=0;
+        }else if(i==2){
+            bar->l.enable=0;
+        }else if(i==3){
+            bar->l.event=NULL;
+        }else if(i==4){
+            bar->l.event=layout_default_event;
+        }
+        layout_root_mouse();
+        bar->l.active=1;
+        bar->l.enable=1;
+        bar->l.event=event;
+        layout_root_mouse();
+        ok=ok&&bar->value==(i==0?100:0)&&!other->dragging&&
+            SDL_fabs(other->value-36)<0.00001&&state->mouse_owner==(i==0?&bar->l:NULL);
+        sdlgui_set_mouse_button(0,0,0,0,0);
+        layout_root_mouse();
+        ok=ok&&!state->mouse_owner&&!bar->dragging;
+    }
+    layout_tab_set_slide(showcase->tab,0);
+    layout_root_update();
+    layout_root_update();
+    return ok;
+}
+
 static int check_switch(int on){
     widget_switch_t *sw=showcase->switch_widget;
     layout_t *l=layout_base(sw);
@@ -2082,8 +2265,44 @@ static int check_item_tab(void){
         return 0;
     }
 
+    widget_control_bar_t *existing=widget_control_bar_create(NULL,220,ALIGN_POS_FREE,ALIGN_SIZE_FIXED,
+        0,0,NULL,NULL,NULL,NULL
+    );
+    if(!existing){
+        return 0;
+    }
+    widget_control_bar_set_precision(existing,3);
+    widget_control_bar_set(existing,0.125);
+    widget_item_t *raw=widget_item_create_raw(NULL,0,_("控制条"),NULL,WIDGET_ITEM_BAR,existing);
+    if(!raw){
+        return 0;
+    }
+    int preserved=raw->widget==existing&&existing->l.parent==(sublayout_t *)raw&&
+        existing->l.width==220&&existing->value==0.125&&existing->precision==3;
+    layout_delete(&raw->l);
+    if(!preserved){
+        return 0;
+    }
+
+    widget_control_bar_t *tab_bar=widget_control_bar_create(NULL,220,ALIGN_POS_FREE,ALIGN_SIZE_FIXED,
+        3,1,NULL,NULL,NULL,NULL
+    );
+    if(!tab_bar){
+        return 0;
+    }
+    widget_item_t *tab_row=widget_item_create_raw(NULL,0,_("控制条"),NULL,WIDGET_ITEM_TAB,tab_bar);
+    if(!tab_row){
+        return 0;
+    }
+    int compact=tab_bar->label_gap==theme_get_size("item.bar.gap")&&
+        tab_bar->label_gap<showcase->bars[0]->label_gap;
+    layout_delete(&tab_row->l);
+    if(!compact){
+        return 0;
+    }
+
     layout_list_t *item_list=widget_item_list_get_list(showcase->item_list);
-    if(item_list==NULL||item_list->sons.size!=4||item_list->can_be_slided){
+    if(item_list==NULL||item_list->sons.size!=5||item_list->can_be_slided){
         return 0;
     }
     widget_item_t *item0=(widget_item_t *)item_list->sons.arr[0];
@@ -2095,6 +2314,32 @@ static int check_item_tab(void){
 
     layout_tab_set_slide(showcase->tab,10000.0f);
     layout_root_update();
+    widget_item_t *bar_row=(widget_item_t *)item_list->sons.arr[4];
+    widget_control_bar_t *bar=bar_row->widget;
+    if(bar_row->type!=WIDGET_ITEM_BAR||!layout_is(bar,WIDGET_CONTROL_BAR)||
+        bar->l.parent!=(sublayout_t *)bar_row||bar->l.height>bar_row->l.height||
+        bar->l.x<=bar_row->l.x||bar->l.x+bar->l.width>bar_row->l.x+bar_row->l.width){
+        return 0;
+    }
+    if(bar->label_gap!=theme_get_size("item.bar.gap")){
+        return 0;
+    }
+    float y=bar->l.y+bar->l.height/2;
+    sdlgui_set_mouse_pos(bar->l.x+1,y);
+    sdlgui_set_mouse_button(1,0,0,0,0);
+    layout_root_mouse();
+    int grabbed=sdlgui_current->state->mouse_owner==&bar->l;
+    sdlgui_set_mouse_pos(bar->l.x+bar->l.width,y);
+    layout_root_mouse();
+    sdlgui_set_mouse_button(0,0,0,0,0);
+    layout_root_mouse();
+    if(!grabbed||bar->value!=100||bar->dragging){
+        return 0;
+    }
+    bar->input->submit_callback("25",bar->input->submit_data);
+    if(bar->value!=25){
+        return 0;
+    }
     widget_item_t *row=showcase->item_tab_row;
     if(row==NULL||row->button==NULL||row->text==NULL||row->description==NULL||
        row->widget_width<=0.0f||row->widget_height<=0.0f){
@@ -2283,7 +2528,7 @@ int main(int argc,char *argv[]){
 
     if(check){
         int ok=check_controller_point()&&check_open_window()&&check_html_window()&&check_button_widgets()&&check_window_mode()&&check_table()&&check_file_input()&&check_input_selection()&&check_input_handles()&&check_selection()&&check_progress()&&
-            check_switch(0)&&check_item_tab()&&check_menu();
+            check_control_bar()&&check_switch(0)&&check_item_tab()&&check_menu();
         draft_corner_badge_t *badge=draft_create_corner_badge(
             ALIGN_POS_TOP_LEFT,ALIGN_SIZE_FIXED,42,theme_get_color_at("color",2,0x74a7ffff),theme_obtain_font(NULL,16),"A"
         );

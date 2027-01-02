@@ -1,0 +1,93 @@
+<!DOCTYPE HTML PUBLIC "-//W3C//DTD HTML 4.01 Transitional//EN" "http://www.w3.org/TR/html4/loose.dtd">
+<html lang="zh-CN"><head>
+<meta http-equiv="Content-Type" content="text/html; charset=utf-8">
+<title>widget_control_bar_t</title>
+<link rel="stylesheet" href="../style.css">
+</head><body>
+<div class="breadcrumb"><a href="../index.html">SDLGUI 参考手册</a> / <a href="../widget.html">widget.h</a> / <a href="group-button.html">按钮与开关</a> / widget_control_bar_t</div>
+<h1>widget_control_bar_t</h1>
+<p class="meta"><span class="kind">结构体</span> · <a href="../widget.html">widget.h</a> · <a href="group-button.html">按钮与开关</a> · 定义于 <code>widget.h:170</code></p>
+<p>水平数值控制条，输入框按回车提交。</p>
+<pre class="language-c"><code>typedef struct widget_control_bar_t {
+    layout_t l;
+    struct widget_input_t *input;
+    draft_texture_t *knob;  /* 借用主题图标纹理 */
+    float interval;
+    float track_height;
+    float gap;
+    float label_gap;  /* 控制条本体下缘到刻度文字的垂直间距 */
+    float inset;  /* 刻度中心到轨道区域边缘的距离 */
+    TTF_Font *label_font;  /* 借用主题说明文字字体 */
+    draft_text_t *labels;  /* 控件持有刻度文字和纹理 */
+    int label_count;
+    uint32_t track_color;
+    uint32_t fill_color;
+    int n;
+    int snap;
+    int dragging;
+    int last_left;
+    int precision;  /* 输入框显示的小数位数，默认 2 */
+    double ratio;
+    double value;
+    widget_control_bar_map_func f;
+    widget_control_bar_map_func g;
+    widget_control_bar_callback_func callback;
+    void *data;
+} widget_control_bar_t;</code></pre>
+<h2>成员</h2>
+<h3>l</h3>
+<p class="member-type"><code>layout_t</code></p>
+<h3>input</h3>
+<p class="member-type"><code>struct widget_input_t *</code></p>
+<h3>knob</h3>
+<p class="member-type"><code>draft_texture_t *</code></p>
+<p>借用主题图标纹理</p>
+<h3>interval</h3>
+<p class="member-type"><code>float</code></p>
+<h3>track_height</h3>
+<p class="member-type"><code>float</code></p>
+<h3>gap</h3>
+<p class="member-type"><code>float</code></p>
+<h3>label_gap</h3>
+<p class="member-type"><code>float</code></p>
+<p>控制条本体下缘到刻度文字的垂直间距</p>
+<h3>inset</h3>
+<p class="member-type"><code>float</code></p>
+<p>刻度中心到轨道区域边缘的距离</p>
+<h3>label_font</h3>
+<p class="member-type"><code>TTF_Font *</code></p>
+<p>借用主题说明文字字体</p>
+<h3>labels</h3>
+<p class="member-type"><code>draft_text_t *</code></p>
+<p>控件持有刻度文字和纹理</p>
+<h3>label_count</h3>
+<p class="member-type"><code>int</code></p>
+<h3>track_color</h3>
+<p class="member-type"><code>uint32_t</code></p>
+<h3>fill_color</h3>
+<p class="member-type"><code>uint32_t</code></p>
+<h3>n</h3>
+<p class="member-type"><code>int</code></p>
+<h3>snap</h3>
+<p class="member-type"><code>int</code></p>
+<h3>dragging</h3>
+<p class="member-type"><code>int</code></p>
+<h3>last_left</h3>
+<p class="member-type"><code>int</code></p>
+<h3>precision</h3>
+<p class="member-type"><code>int</code></p>
+<p>输入框显示的小数位数，默认 2</p>
+<h3>ratio</h3>
+<p class="member-type"><code>double</code></p>
+<h3>value</h3>
+<p class="member-type"><code>double</code></p>
+<h3>f</h3>
+<p class="member-type"><code>widget_control_bar_map_func</code></p>
+<h3>g</h3>
+<p class="member-type"><code>widget_control_bar_map_func</code></p>
+<h3>callback</h3>
+<p class="member-type"><code>widget_control_bar_callback_func</code></p>
+<h3>data</h3>
+<p class="member-type"><code>void *</code></p>
+<div class="footer"><a href="../index.html">SDLGUI 参考手册</a> · <a href="../widget.html">widget.h</a> · <a href="group-button.html">按钮与开关</a></div>
+</body></html>

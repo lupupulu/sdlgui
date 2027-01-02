@@ -374,9 +374,42 @@ int layout_set_overlay(layout_t *parent,layout_t *child){
     return 1;
 }
 
+void layout_mouse_release(void){
+    layout_t *owner=sdlgui_current->state->mouse_owner;
+    if(owner==NULL){
+        return;
+    }
+    sdlgui_current->state->mouse_owner=NULL;
+    owner->mouse_tracking=0;
+    if(layout_is(owner,WIDGET_CONTROL_BAR)){
+        ((widget_control_bar_t *)owner)->dragging=0;
+    }
+}
+
+static int layout_mouse_owner_valid(layout_t *owner){
+    if(!owner->active||!owner->enable||!owner->event||owner->overlay){
+        return 0;
+    }
+    /* 独占派发绕过普通遍历，仍须遵守祖先的挂起和模态限制。 */
+    for(layout_t *l=owner;l;l=(layout_t *)l->parent){
+        layout_t *parent=(layout_t *)l->parent;
+        if(l->delete_pending||!layout_mouse_traversable(l)||
+            (parent&&parent->overlay&&parent->overlay!=l)){
+            return 0;
+        }
+    }
+    return 1;
+}
+
 void layout_detach(layout_t *child){
     if(child==NULL||child->parent==NULL){
         return;
+    }
+    for(layout_t *l=sdlgui_current->state->mouse_owner;l;l=(layout_t *)l->parent){
+        if(l==child){
+            layout_mouse_release();
+            break;
+        }
     }
     layout_t *parent=(layout_t *)child->parent;
     if(parent->overlay==child){
@@ -444,6 +477,9 @@ int layout_attach_batch(layout_t *parent,layout_t **children,size_t count){
 }
 
 void layout_delete(layout_t *l){
+    if(sdlgui_current->state->mouse_owner==l){
+        layout_mouse_release();
+    }
     if(sdlgui_current->state->scroll_gesture_target==l){
         sdlgui_current->state->scroll_gesture_target=NULL;
     }
@@ -508,7 +544,7 @@ static int layout_contains_mouse(const layout_t *l){
  * - 离开时左键仍按住：继续跟踪，直到松开；避免拖拽状态卡住
  * 其余情况不发送更新。 */
 static void layout_mouse_dispatch(layout_t *son,int within_clip){
-    if(son==NULL||!layout_mouse_traversable(son)){
+    if(sdlgui_current->state->mouse_owner||son==NULL||!layout_mouse_traversable(son)){
         return;
     }
 
@@ -529,7 +565,7 @@ static void layout_mouse_dispatch(layout_t *son,int within_clip){
             layout_mouse_dispatch(child,outside?within_clip:inside);
         }
     }
-    if(!visit){
+    if(!visit||sdlgui_current->state->mouse_owner){
         return;
     }
     if(son->enable&&son->active&&!son->overlay){
@@ -656,6 +692,22 @@ void layout_mouse(void *p){
         return;
     }
 
+    sdlgui_window_state_t *state=sdlgui_current->state;
+    int left=sdlgui_get_mouse_left();
+    state->mouse_left_pressed=left&&!state->mouse_last_left;
+    state->mouse_last_left=left;
+    layout_t *owner=state->mouse_owner;
+    if(owner){
+        if(layout_mouse_owner_valid(owner)){
+            int result=layout_dispatch(owner,LAYOUT_EV_MOUSE_UPDATE);
+            /* 回调可能已经删除控件或主动释放所有权。 */
+            if(state->mouse_owner==owner&&(result==LAYOUT_EVENT_UNHANDLED||!layout_mouse_owner_valid(owner))){
+                layout_mouse_release();
+            }
+            return;
+        }
+        layout_mouse_release();
+    }
     if(!layout_mouse_traversable(l)){
         return;
     }
@@ -867,7 +919,8 @@ int layout_button_event(void *p,layout_event_t ev,...){
 
 /* 基础布局由 layout_create_typed 初始化。单个判定框和可变参数共用同一套状态。 */
 static void layout_button_bind(layout_button_t *l,button_callback_func callback,void *data,bbox_t **boxes,size_t count){
-    l->need_bounce=1;
+    /* 默认要求按下和松开都命中按钮，拖出后松开只清除悬停状态。 */
+    l->need_bounce=2;
     l->status=BUTTON_STATUS_OUT;
     l->callback=callback;
     l->data=data;

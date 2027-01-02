@@ -29,6 +29,9 @@ int main(void){
     CHECK(theme_get_color("html.link")==0x000080FF);
     CHECK(theme_get_color("html.code")==0xC0C0C0FF);
     CHECK(theme_get_size("html.gap")==8.0f);
+    CHECK(theme_get_color("control_bar.fill")==0x000080FF);
+    CHECK(theme_get_size("control_bar.label_gap")==6.0f);
+    CHECK(theme_get_size("control_bar.interval")==32.0f);
     CHECK(theme_get_color("progress.fill")==0x000080FF);
     CHECK(theme_get_color("controller_point.confirm")==0x000080FF);
     CHECK(theme_get_size("controller_point.size")==32.0f);
@@ -47,6 +50,7 @@ int main(void){
     CHECK(theme_get_color("button_icon.highlight")==0xDFDFDFFF);
     CHECK(theme_get_size("button.rrect")==0.0f);
     CHECK(theme_get_size("item.height")==40.0f);
+    CHECK(theme_get_size("item.bar.gap")==1.0f);
     CHECK(theme_get_size("input.height")==40.0f);
     CHECK(theme_get_text_size(TEXT_TITLE)==18.0f);
     CHECK(theme_get_text_size(TEXT_SUBTITLE)==14.0f);
@@ -73,6 +77,7 @@ int main(void){
     CHECK(load_theme("version='0.0.4'\nname='bad'\ntext_size=[18,14,13,0]\n[slices]\nbad='test-slice.toml'\n",palette));
 
     CHECK(load_theme("version='0.0.4'\nname='current'\ntext_size=[18,14,13,10]\n"
+        "[item]\nbar.gap=3\n"
         "[input]\nheight=37\n"
         "[button]\nheight=26\nanimation_time=4294967297\n[slider]\nwidth=11\n"
         "[confirm]\ndefault_width=400\ndefault_height=500\nmin_width=300\nmin_height=200\n"
@@ -84,6 +89,7 @@ int main(void){
     CHECK(theme_get_size("progress.height")==0.0f);
     CHECK(theme_get_size("button.height")==26.0f);
     CHECK(theme_get_size("input.height")==37.0f);
+    CHECK(theme_get_size("item.bar.gap")==3.0f);
     CHECK(theme_get_time("button.animation_time")==UINT64_C(4294967297));
     CHECK(theme_get_size("confirm.default_width")==400.0f);
     CHECK(theme_get_size("confirm.default_height")==500.0f);

@@ -62,6 +62,8 @@ typedef struct sdlgui_window_state_t {
     float ui_scale;
     int ui_scale_locked,logical_width,logical_height;
     int wide_width;
+    layout_t *mouse_owner; /* 借用，拖动时独占本窗口的鼠标更新。 */
+    int mouse_last_left,mouse_left_pressed;
     layout_t *scroll_gesture_target;
     float mouse_pos[2],mouse_wheel[2];
     int mouse_buttons[5];
@@ -103,6 +105,7 @@ int sdlgui_titlebar_height(layout_window_t *w);
 int sdlgui_titlebar_event(layout_window_t *w,const SDL_Event *event);
 void sdlgui_titlebar_draw(layout_window_t *w);
 
+void layout_mouse_release(void);
 int layout_attach_batch(layout_t *parent,layout_t **children,size_t count);
 
 #endif

@@ -6,16 +6,17 @@
 </head><body>
 <div class="breadcrumb"><a href="../index.html">SDLGUI 参考手册</a> / <a href="../widget.html">widget.h</a> / <a href="group-item.html">行项与列表</a> / widget_item_t</div>
 <h1>widget_item_t</h1>
-<p class="meta"><span class="kind">结构体</span> · <a href="../widget.html">widget.h</a> · <a href="group-item.html">行项与列表</a> · 定义于 <code>widget.h:443</code></p>
+<p class="meta"><span class="kind">结构体</span> · <a href="../widget.html">widget.h</a> · <a href="group-item.html">行项与列表</a> · 定义于 <code>widget.h:489</code></p>
 <p>通用设置行：左侧主文字和可选描述，右侧可放开关、按钮、选择器或标签页入口等子控件；文字会被复制，右侧控件由行项管理。</p>
 <pre class="language-c"><code>typedef struct widget_item_t {
     layout_t l;
-    enum { WIDGET_ITEM_SWITCH, WIDGET_ITEM_WITH_BUTTON, WIDGET_ITEM_SELECTOR, WIDGET_ITEM_TAB } type;
+    enum { WIDGET_ITEM_SWITCH, WIDGET_ITEM_WITH_BUTTON, WIDGET_ITEM_SELECTOR, WIDGET_ITEM_TAB, WIDGET_ITEM_BAR } type;
     char *text;  /* 主字符串，支持 \icon 与文字混排，由 item 释放 */
     char *description;  /* 描述字符串，仅显示普通文字，由 item 释放 */
     void *widget;  /* 右侧控件，作为 item 的子布局 */
     float widget_width;  /* 右侧控件宽度 */
     float widget_height;  /* 右侧控件高度 */
+    float bar_width;  /* 控制条期望宽度，非正时根据行宽分配 */
     uint32_t background;  /* 行背景色，0 表示不绘制 */
     layout_button_t *button;  /* TAB 覆盖整块区域的按钮，允许调用方修改 */
     draft_texture_t *text_draft;  /* 内部绘制状态 */
@@ -28,7 +29,7 @@
 <h3>l</h3>
 <p class="member-type"><code>layout_t</code></p>
 <h3>type</h3>
-<p class="member-type"><code>enum { WIDGET_ITEM_SWITCH, WIDGET_ITEM_WITH_BUTTON, WIDGET_ITEM_SELECTOR, WIDGET_ITEM_TAB }</code></p>
+<p class="member-type"><code>enum { WIDGET_ITEM_SWITCH, WIDGET_ITEM_WITH_BUTTON, WIDGET_ITEM_SELECTOR, WIDGET_ITEM_TAB, WIDGET_ITEM_BAR }</code></p>
 <h3>text</h3>
 <p class="member-type"><code>char *</code></p>
 <p>主字符串，支持 \icon 与文字混排，由 item 释放</p>
@@ -44,6 +45,9 @@
 <h3>widget_height</h3>
 <p class="member-type"><code>float</code></p>
 <p>右侧控件高度</p>
+<h3>bar_width</h3>
+<p class="member-type"><code>float</code></p>
+<p>控制条期望宽度，非正时根据行宽分配</p>
 <h3>background</h3>
 <p class="member-type"><code>uint32_t</code></p>
 <p>行背景色，0 表示不绘制</p>

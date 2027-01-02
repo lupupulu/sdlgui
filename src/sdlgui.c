@@ -1149,7 +1149,7 @@ static int sdlgui_dispatch_event(const SDL_Event *event){
         }else if(event->type==SDL_EVENT_FINGER_MOTION&&sdlgui_current->state->touch_active){
             int logical_w=0,logical_h=0;
             sdlgui_get_logical_size(&logical_w,&logical_h);
-            if(sdlgui_current->state->selection_handle_drag){
+            if(sdlgui_current->state->selection_handle_drag||sdlgui_current->state->mouse_owner){
                 sdlgui_current->state->touch_moved=0;
             }else if(!sdlgui_current->state->touch_moved&&SDL_fabsf((event->tfinger.y-sdlgui_current->state->touch_start_y)*(float)logical_h)>10.0f){
                 sdlgui_current->state->touch_moved=1;
@@ -1208,6 +1208,8 @@ static int sdlgui_dispatch_event(const SDL_Event *event){
         sdlgui_window_close(sdlgui_current);
         return 1;
     case SDL_EVENT_WINDOW_FOCUS_LOST:
+        layout_mouse_release();
+        sdlgui_current->state->mouse_last_left=0;
         memset(sdlgui_current->state->mouse_buttons,0,sizeof(sdlgui_current->state->mouse_buttons));
         layout_scroll_end();
         sdlgui_current->state->selection_handle_drag=0;

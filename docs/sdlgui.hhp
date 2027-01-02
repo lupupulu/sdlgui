@@ -347,6 +347,9 @@ html/widget/widget_button_icon_t.html
 html/widget/widget_button_file_callback_func.html
 html/widget/widget_switch_callback_func.html
 html/widget/widget_switch_t.html
+html/widget/widget_control_bar_map_func.html
+html/widget/widget_control_bar_callback_func.html
+html/widget/widget_control_bar_t.html
 html/widget/widget_checkbox_t.html
 html/widget/widget_checkbox_text_t.html
 html/widget/widget_size_func.html
@@ -362,6 +365,12 @@ html/widget/widget_button_icon_save_create.html
 html/widget/widget_switch_create_raw.html
 html/widget/widget_switch_create.html
 html/widget/widget_switch_set.html
+html/widget/widget_control_bar_create.html
+html/widget/widget_control_bar_set.html
+html/widget/widget_control_bar_get.html
+html/widget/widget_control_bar_set_snap.html
+html/widget/widget_control_bar_set_precision.html
+html/widget/widget_control_bar_set_label_gap.html
 html/widget/widget_checkbox_create.html
 html/widget/widget_checkbox_set.html
 html/widget/widget_checkbox_set_text.html
@@ -425,6 +434,7 @@ html/widget/widget_message_t.html
 html/widget/widget_item_create_raw.html
 html/widget/widget_item_switch_create.html
 html/widget/widget_item_with_button_create.html
+html/widget/widget_item_bar_create.html
 html/widget/widget_item_selector_create.html
 html/widget/widget_item_tab_create.html
 html/widget/widget_item_list_create.html
