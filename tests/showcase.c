@@ -53,6 +53,8 @@ typedef struct {
     widget_control_bar_t *bars[3];
     widget_switch_t *switch_widget;
     layout_label_t *switch_label;
+    widget_switch_t *disabled_switch;
+    layout_label_t *disabled_label;
 
     widget_progress_t *progress;
     widget_progress_t *installing;
@@ -654,7 +656,16 @@ static void showcase_layout(void *p){
     float switch_h=layout_base(view->switch_widget)->height;
     float row_h=SDL_max(switch_h,22.0f);
     set_box(layout_base(view->switch_widget),x,y+(row_h-switch_h)/2.0f,switch_w,switch_h);
-    set_label_box(view->switch_label,x+switch_w+12.0f,y+(row_h-22.0f)/2.0f,SDL_max(80.0f,left_w-switch_w-12.0f),22.0f);
+    int stacked=left_w<2.0f*(switch_w+gap+80.0f)+gap;
+    float column=stacked?left_w:(left_w-gap)/2.0f;
+    float label_w=SDL_max(1.0f,column-switch_w-gap);
+    set_label_box(view->switch_label,x+switch_w+gap,y+(row_h-22.0f)/2.0f,label_w,22.0f);
+    if(stacked){
+        y+=row_h+gap;
+    }
+    float disabled_x=stacked?x:x+column+gap;
+    set_box(layout_base(view->disabled_switch),disabled_x,y+(row_h-switch_h)/2.0f,switch_w,switch_h);
+    set_label_box(view->disabled_label,disabled_x+switch_w+gap,y+(row_h-22.0f)/2.0f,label_w,22.0f);
     y+=row_h+12.0f;
 
     /* 选择器 */
@@ -898,6 +909,12 @@ static int build_page(void){
     view->switch_label=layout_label_create(parent,100.0f,22.0f,ALIGN_POS_FREE,ALIGN_SIZE_FIXED,
         ALIGN_POS_LEFT,body_font,"消息开关",theme_get_text_color(TEXT_CONTEXT));
     set_switch_immediate(view->switch_widget,showcase_messages);
+    view->disabled_switch=widget_switch_create(parent,ALIGN_POS_FREE,ALIGN_SIZE_FIXED,NULL,NULL);
+    if(!view->disabled_switch||!layout_prohibition_create_fill(view->disabled_switch)){
+        return 0;
+    }
+    view->disabled_label=layout_label_create(parent,100.0f,22.0f,ALIGN_POS_FREE,ALIGN_SIZE_FIXED,
+        ALIGN_POS_LEFT,body_font,"已禁用",theme_get_text_color(TEXT_SUBTITLE));
 
     view->progress=widget_progress_create(parent,200.0f,ALIGN_POS_FREE,ALIGN_SIZE_FIXED,0.6f);
     view->installing=widget_progress_create(parent,200.0f,ALIGN_POS_FREE,ALIGN_SIZE_FIXED,1.0f);
@@ -1088,6 +1105,7 @@ static int build_page(void){
     }
     SHOWCASE_FAILED(view->switch_widget);
     SHOWCASE_FAILED(view->switch_label);
+    SHOWCASE_FAILED(view->disabled_label);
     SHOWCASE_FAILED(view->progress);
     SHOWCASE_FAILED(view->installing);
     SHOWCASE_FAILED(view->progress_label);
@@ -2206,6 +2224,16 @@ static int check_switch(int on){
     /* 先结束切换主题后恢复开关状态的动画。 */
     l->animation_start=SDL_GetTicks()-sw->animation_time;
     layout_root_update();
+    layout_t *disabled=layout_base(showcase->disabled_switch);
+    sdlgui_set_mouse_pos(disabled->x+disabled->width/2,disabled->y+disabled->height/2);
+    layout_root_update();
+    sdlgui_set_mouse_button(1,0,0,0,0);
+    layout_root_update();
+    sdlgui_set_mouse_button(0,0,0,0,0);
+    layout_root_update();
+    if(showcase->disabled_switch->on||disabled->animating){
+        return 0;
+    }
     sw->animation_time=10000;
     sdlgui_set_mouse_pos(l->x+l->width/2,l->y+l->height/2);
     layout_root_update();

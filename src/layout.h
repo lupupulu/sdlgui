@@ -40,7 +40,8 @@ enum {
     LAYOUT_LIST=6,
     LAYOUT_VLIST=7,
     LAYOUT_TAB=8,
-    LAYOUT_SUBWINDOW=10
+    LAYOUT_SUBWINDOW=10,
+    LAYOUT_PROHIBITION=11
 };
 
 struct sdlgui_window_state_t;
@@ -89,6 +90,16 @@ void layout_update(void *l); /* 更新对齐并推进本布局的动画 */
 void layout_set_animation(layout_t *layout,int enabled);
 void layout_mouse(void *l);  /* 调用子布局的 mouse，并递归遍历子布局的子树 */
 
+
+/* 透明点击拦截层，命中后独占鼠标直到所有按键松开。 */
+typedef struct layout_prohibition_t{
+    layout_t l;
+}layout_prohibition_t;
+extern const layout_type_t layout_prohibition_type[];
+/* 在指定区域拦截点击，优先于父布局及其其他子布局。 */
+layout_prohibition_t *layout_prohibition_create(void *parent,float w,float h,align_pos_t align_pos,align_size_t align_size);
+/* 覆盖整个父布局并随其缩放，禁用或删除拦截层可恢复点击。 */
+layout_prohibition_t *layout_prohibition_create_fill(void *parent);
 
 typedef struct layout_rect_t{
     layout_t l;

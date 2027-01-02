@@ -40,6 +40,7 @@ const char *layout_type_name_layout(layout_type_t type){
     switch(type){
     case LAYOUT_DEFAULT: return "layout";
     case LAYOUT_WINDOW: return "layout_window";
+    case LAYOUT_PROHIBITION: return "layout_prohibition";
     case LAYOUT_RECT: return "layout_rect";
     case LAYOUT_LABEL: return "layout_label";
     case LAYOUT_BUTTON: return "layout_button";
@@ -538,6 +539,58 @@ static int layout_contains_mouse(const layout_t *l){
     return mx>=l->x&&mx<=l->x+l->width&&my>=l->y&&my<=l->y+l->height;
 }
 
+static int layout_mouse_button_down(void){
+    const int *buttons=sdlgui_current->state->mouse_buttons;
+    return buttons[0]||buttons[1]||buttons[2]||buttons[3]||buttons[4];
+}
+
+static int layout_prohibition_event(void *p,layout_event_t ev,...){
+    if(ev!=LAYOUT_EV_MOUSE_UPDATE){
+        return layout_default_event(p,ev);
+    }
+    if(layout_mouse_button_down()){
+        sdlgui_current->state->mouse_owner=p;
+    }else if(sdlgui_current->state->mouse_owner==p){
+        layout_mouse_release();
+    }
+    return 0;
+}
+
+const layout_type_t layout_prohibition_type[]={LAYOUT_PROHIBITION,LAYOUT_DEFAULT,TYPE_END};
+
+layout_prohibition_t *layout_prohibition_create(void *parent,float w,float h,align_pos_t align_pos,align_size_t align_size){
+    layout_t *p=parent?parent:&sdlgui_current->l;
+    return layout_create_typed(
+        layout_prohibition_type,sizeof(layout_prohibition_t),p,w,h,
+        layout_prohibition_event,align_pos,align_size
+    );
+}
+
+layout_prohibition_t *layout_prohibition_create_fill(void *parent){
+    layout_t *p=parent?parent:&sdlgui_current->l;
+    return layout_prohibition_create(p,p->width,p->height,ALIGN_POS_CENTER,ALIGN_SIZE_FILL);
+}
+
+/* 普通子布局按创建顺序接收鼠标，先检查拦截层以免已有控件提前响应。 */
+static int layout_prohibition_hit(layout_t *parent,int inside,int within_clip){
+    if(!within_clip||!layout_mouse_button_down()){
+        return 0;
+    }
+    for(size_t i=parent->son_size;i>0;i--){
+        layout_t *child=parent->sons[i-1];
+        if(!child||(parent->overlay&&parent->overlay!=child)||!layout_is(child,LAYOUT_PROHIBITION)||
+            !child->enable||!child->active||child->suspended||child->delete_pending){
+            continue;
+        }
+        layout_align((sublayout_t *)child);
+        if((inside||layout_aligned_outside((sublayout_t *)child))&&layout_contains_mouse(child)){
+            layout_dispatch(child,LAYOUT_EV_MOUSE_UPDATE);
+            return 1;
+        }
+    }
+    return 0;
+}
+
 /* 派发一个子布局的鼠标更新：
  * - 鼠标在子布局内：正常递归/调用 mouse
  * - 刚离开：额外调用一次，让 hover/按下状态能清掉
@@ -552,6 +605,15 @@ static void layout_mouse_dispatch(layout_t *son,int within_clip){
     int inside=within_clip&&layout_contains_mouse(son);
     son->mouse_inside=inside;
 
+    if(layout_is(son,LAYOUT_PROHIBITION)){
+        if(inside&&son->enable&&son->active){
+            layout_dispatch(son,LAYOUT_EV_MOUSE_UPDATE);
+        }
+        return;
+    }
+    if(layout_prohibition_hit(son,inside,within_clip)){
+        return;
+    }
     int tracking=son->mouse_tracking;
     int button_down=sdlgui_get_mouse_left()!=0;
     int visit=inside||was_inside||tracking;
@@ -709,6 +771,9 @@ void layout_mouse(void *p){
         layout_mouse_release();
     }
     if(!layout_mouse_traversable(l)){
+        return;
+    }
+    if(layout_prohibition_hit(l,1,1)){
         return;
     }
     layout_t *selection_overlay=NULL;
